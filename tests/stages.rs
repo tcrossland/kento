@@ -19,6 +19,15 @@ fn settings(rectify: &str) -> String {
     )
 }
 
+/// Settings with `inks` (a JSON array), `space` and `blocks` (its JSON object) as given, and no rectifying.
+fn sorting(inks: &str, space: &str, blocks: &str) -> String {
+    format!(
+        r##"{{"version": 1, "frame": [600, 400], "inks": {inks}, "space": "{space}", "blocks": {blocks}}}"##
+    )
+}
+
+const THREE_INKS: &str = r##"["#F7E8D0", "#1B2A4A", "#6F9FB5"]"##;
+
 /// Each case: its name, its original and its settings.
 fn cases() -> Vec<(&'static str, &'static str, String)> {
     vec![
@@ -59,6 +68,53 @@ fn cases() -> Vec<(&'static str, &'static str, String)> {
             settings(r#"{}"#).replace(
                 r#""blocks""#,
                 r#""key": {"width": 900, "height": 604, "window": 5}, "blocks""#,
+            ),
+        ),
+        (
+            "png-oklab",
+            "great-wave-crop.png",
+            sorting(
+                THREE_INKS,
+                "Oklab",
+                r#"{"width": 140, "height": 100, "median": 7, "mode": 7}"#,
+            ),
+        ),
+        (
+            "png-windows",
+            "great-wave-crop.png",
+            sorting(
+                THREE_INKS,
+                "sRGB",
+                r#"{"width": 140, "height": 100, "median": 3, "mode": 5}"#,
+            ),
+        ),
+        (
+            "png-no-windows",
+            "great-wave-crop.png",
+            sorting(
+                THREE_INKS,
+                "sRGB",
+                r#"{"width": 140, "height": 100, "median": 0, "mode": 0}"#,
+            ),
+        ),
+        (
+            "jpeg-only",
+            "great-wave.jpg",
+            sorting(
+                THREE_INKS,
+                "sRGB",
+                r#"{"width": 300, "height": 200, "median": 5, "mode": 5,
+                    "only": [{"ink": 2, "boxes": [[100, 50, 400, 250.5], [450, 300, 590, 390]]}]}"#,
+            ),
+        ),
+        (
+            "jpeg-only-oklab",
+            "great-wave.jpg",
+            sorting(
+                r##"["#F7E8D0", "#1B2A4A", "#6F9FB5", "#B8453A"]"##,
+                "Oklab",
+                r#"{"width": 300, "height": 200, "median": 5, "mode": 5,
+                    "only": [{"ink": 2, "boxes": [[0, 0, 300, 200]]}, {"ink": 3, "boxes": []}]}"#,
             ),
         ),
         (
@@ -201,7 +257,7 @@ fn a_command_line_mistake_exits_2() {
 }
 
 #[test]
-fn without_stages_there_is_nothing_to_write_yet() {
+fn without_stages_only_the_outputs_are_written() {
     let dir = scratch("no-stages");
     let settings_file = dir.join("settings.json");
     std::fs::write(&settings_file, settings("{}")).unwrap();
@@ -214,15 +270,23 @@ fn without_stages_there_is_nothing_to_write_yet() {
         Path::new("-o"),
         &out,
     ]);
-    assert_eq!(ran.status.code(), Some(1));
-    assert_eq!(
-        String::from_utf8_lossy(&ran.stderr),
-        "kento: nothing to write: kento pixels makes only its stages so far; pass --stages\n"
-    );
     assert!(
-        !out.exists(),
-        "no directory is made when nothing is written"
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
     );
+    let mut written: Vec<_> = std::fs::read_dir(&out)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    written.sort();
+    assert_eq!(written, ["blocks.pgm"]);
+    // 300 × 200 inks, the second ink's index being the largest value.
+    let grid = std::fs::read(out.join("blocks.pgm")).unwrap();
+    let header = b"P5\n300 200\n1\n";
+    assert!(grid.starts_with(header));
+    assert_eq!(grid.len(), header.len() + 300 * 200);
+    assert!(grid[header.len()..].iter().all(|&ink| ink <= 1));
 }
 
 #[cfg(unix)]

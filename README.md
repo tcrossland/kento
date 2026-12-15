@@ -4,7 +4,7 @@ A command-line program that traces a scanned artwork into flat vector shapes, an
 
 The name is from Japanese woodblock printing: *kentō* are the registration marks cut into every block, so that each colour prints in exactly the same place.
 
-**Status:** early. `kento pixels` decodes a JPEG or PNG original and crops its region; it doesn't sort pixels into inks or trace anything yet.
+**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid; the line and the spray, and tracing, are still to come.
 
 ## What it does
 

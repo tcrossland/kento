@@ -6,9 +6,11 @@ const USAGE: &str = "\
 usage: kento pixels <settings.json> <original> -o <dir> [--stages]
        kento --help | --version
 
-  pixels    decode an original, rectify it (its region, corners, levels and saturation) and resize it
-            to the blocks' and the key's sizes, as netpbm files in <dir>; sorting its pixels into inks,
-            the line and the spray is still to come, so for now it writes only its stages
+  pixels    decode an original, rectify it (its region, corners, levels and saturation), resize it
+            to the blocks' and the key's sizes and sort its pixels into inks (a median, each pixel's
+            nearest ink, the mode of the inks about it, and `only`), as netpbm files in <dir>:
+            blocks.pgm, each pixel's ink as its index in the settings' inks; the line and the spray
+            are still to come
   --stages  write every intermediate picture, numbered in the order they are made; two made from
             the same picture share a number";
 
@@ -84,11 +86,6 @@ fn pixels(settings: &Path, original: &Path, out: &Path, stages: bool) -> Result<
         .map_err(|_| format!("{}: not UTF-8 text", settings.display()))?;
     let settings = kento::settings::parse(&text).map_err(|e| e.to_string())?;
     let made = kento::pixels(&read(original)?, &settings).map_err(|e| e.to_string())?;
-    if made.outputs.is_empty() && !stages {
-        return Err(
-            "nothing to write: kento pixels makes only its stages so far; pass --stages".into(),
-        );
-    }
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let files = made.outputs.iter().chain(if stages {
         made.stages.iter()
