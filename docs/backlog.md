@@ -11,7 +11,7 @@ outcome to CHANGELOG.md (Unreleased), then delete the line here. Now names the
 active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- (none — no active plan)
+- [ ] The pixel stage: `kento pixels`, comic-spec's pixel work with our own image operations — plan: docs/plans/pixel-stage.md — feat — value: H, effort: H — why now: comic-spec's trace check fails on drift between two ImageMagick builds
 
 ## Next
 
