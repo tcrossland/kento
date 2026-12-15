@@ -1,6 +1,6 @@
 # Plan: the pixel stage   (approved 2026-12-15)
 
-**Status:** in progress — Stage 1 of 6
+**Status:** in progress — Stage 2 of 6
 
 ## Goal
 
@@ -33,7 +33,7 @@ kento pixels <settings.json> <original> -o <dir> [--stages]
 
 ---
 
-## Stage 1 — Crate, CLI, decoding and cross-platform CI   [current]
+## Stage 1 — Crate, CLI, decoding and cross-platform CI   [done]
 Suggested model: Sonnet 5.5 (settled design, easy to check).
 - [x] Cargo crate `kento`, a binary with a library behind it — files: `Cargo.toml`, `src/`
 - [x] Settings schema v1, parsed strictly — files: `src/settings.rs`
@@ -46,7 +46,7 @@ Suggested model: Sonnet 5.5 (settled design, easy to check).
 - Acceptance: CI is green on both platforms and the decoded fixtures hash the same on both. If zune-jpeg's SIMD
   paths differ, decode through zune-jpeg with SIMD off.
 
-## Stage 2 — Rectify   [not started]
+## Stage 2 — Rectify   [current]
 Suggested model: Opus 5.5 (matching ImageMagick's meaning, with careful floating point).
 - [ ] `levelled`: black and white points, as `-level`
 - [ ] `saturation`: as `-modulate 100,S`, in HSL
@@ -101,7 +101,8 @@ Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tes
   last block from padding, so a JPEG must now end with its end-of-image marker. A file with data after that
   marker is refused too; whether any of comic-spec's originals has such data shows at Stage 6. Grey and 4:4:4
   JPEG fixtures join the SIMD test and the stage hashes, so CI's x86_64 job checks AVX2 on each colour path the
-  fixtures have.
+  fixtures have. On 7815d28, before commit, the Definition of Done commands passed on macOS aarch64 (39 tests in
+  debug and in release), and CI run 49521298913 passed on both platforms, with SIMD on and off identical.
 
 ## Decisions
 - 2026-12-15 — Mode per ink, not per channel — on a grid of ink indices it is simpler, and it drops the second
