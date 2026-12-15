@@ -6,6 +6,7 @@ use serde::Deserialize;
 
 use crate::decode::{MOST_PIXELS, MOST_SIDE};
 use crate::error::Error;
+use crate::window::MOST_WINDOW;
 
 /// The one version of the settings kento reads.
 pub const VERSION: u32 = 1;
@@ -325,6 +326,9 @@ fn sized(what: &str, width: u32, height: u32) -> Result<(), Error> {
 fn window(what: &str, size: u32, none_allowed: bool) -> Result<(), Error> {
     match size {
         0 if none_allowed => Ok(()),
+        n if n > MOST_WINDOW => Err(Error::Settings(format!(
+            "{what} is {n}: a window is at most {MOST_WINDOW}"
+        ))),
         n if n % 2 == 1 => Ok(()),
         n => Err(Error::Settings(format!(
             "{what} is {n}: a window is odd{}",
@@ -418,6 +422,11 @@ mod tests {
             refused(&with(|v| v["blocks"]["median"] = 6.into())).contains("blocks.median is 6")
         );
         assert!(parse(&with(|v| v["blocks"]["median"] = 0.into())).is_ok());
+        assert!(parse(&with(|v| v["blocks"]["median"] = 255.into())).is_ok());
+        assert!(
+            refused(&with(|v| v["blocks"]["mode"] = 257.into()))
+                .contains("blocks.mode is 257: a window is at most 255")
+        );
         let no_window =
             with(|v| v["key"] = serde_json::json!({"width": 60, "height": 40, "window": 0}));
         assert!(refused(&no_window).contains("key.window is 0: a window is odd"));
