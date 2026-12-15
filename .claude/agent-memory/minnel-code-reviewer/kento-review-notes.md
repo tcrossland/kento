@@ -32,3 +32,16 @@ steps for the second platform before accepting a cross-platform claim; compare s
 comic-spec's `scripts/trace_art.py`; to compare against an older commit, `git archive <sha> | tar -x` into a
 scratch folder and build with `--offline`; check the PR body and plan "Dependencies" line when a dependency is
 added (both went stale after zune-jpeg and png were added).
+
+Stage 2 (rectify) facts verified 2026-12-15 on the uncommitted tree over 7f632f0; recheck if src/rectify.rs has moved:
+- `levelled` and `saturated` match ImageMagick 7.1.2-38 (Q16-HDRI) byte for byte on 65,536 random RGB pixels, for
+  nine level pairs and ten saturations up to 1000%. `squared` has no half-pixel offset against `-distort
+  Perspective` (offset 0 gave the least mean difference, about 0.5 levels, max 14 to 21). Method: build kento
+  release, write PNGs with PIL (`python3 -I` needs PYTHONPATH for local modules), compare .ppm outputs.
+- aarch64 release disassembly of `squared`: separate fmul/fadd/fdiv, no fused multiply-add. Heckbert denominator at
+  the square's four corners was positive for 550k fuzzed quads the convexity check accepted (min 2e-15, near
+  triangles). clippy.toml's disallowed-methods fire (checked in a scratch crate); `sqrt`, `mul_add` are not flagged.
+- Peak RSS at 100 MP (10000 x 10000 PNG) with corners, levels and saturation: 1.65 GB, `{}` 1.35 GB.
+- Convexity check is a bare `> 0.0` on float cross products, so near-collinear decimal points (for example 0.1 and
+  0.2 with 0.3 scaled) can pass; the map then returns flat garbage without an error.
+- sed on macOS needs `sed -i ''`.
