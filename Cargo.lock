@@ -146,9 +146,11 @@ name = "kento"
 version = "0.1.0"
 dependencies = [
  "image",
+ "png",
  "serde",
  "serde_json",
  "sha2",
+ "zune-jpeg",
 ]
 
 [[package]]

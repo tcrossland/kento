@@ -89,9 +89,13 @@ Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tes
 - 2026-12-15, Stage 1 — Checked by hand on macOS aarch64: the PNG fixture's decoding and crop match ImageMagick's
   byte for byte; the baseline JPEG's decoding differs from ImageMagick's in 796 of 967,200 pixels, by at most 5
   levels, as two JPEG decoders may.
-- 2026-12-15, Stage 1 — Definition of Done commands run on macOS aarch64, on the uncommitted stage 1 tree on
-  `feat/pixel-stage`: `cargo fmt --check` passed, `cargo clippy --all-targets -- -D warnings` passed,
-  `cargo build --release` passed, `cargo test --release` passed (29 tests). Linux x86_64 waits for CI.
+- 2026-12-15, Stage 1 — Definition of Done commands run on macOS aarch64 on bf2233e: `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo build --release` and `cargo test --release` (29 tests)
+  passed. CI passed on macOS arm64 and Linux x86_64, so the hashes recorded on aarch64 hold on x86_64.
+- 2026-12-15, Stage 1 — After the review: JPEGs are decoded through zune-jpeg directly, in strict mode, so a
+  damaged file is refused rather than filled with grey; an original over 16,384 pixels a side or 100 megapixels
+  is refused before its pixels are decoded; a test checks zune-jpeg gives the same pixels with its AVX2 and NEON
+  code off. The stage hashes didn't change: `image` was already decoding through zune-jpeg.
 
 ## Decisions
 - 2026-12-15 — Mode per ink, not per channel — on a grid of ink indices it is simpler, and it drops the second
@@ -100,6 +104,8 @@ Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tes
   retuning, and exact on every platform.
 - 2026-12-15 — Our own image operations, not `imageproc` or `fast_image_resize` — their platform-specific SIMD
   paths are the drift this project removes.
+- 2026-12-15 — Originals up to 16,384 pixels a side and 100 megapixels (300 MB decoded) — room for a large
+  museum scan (the Met's Great Wave is 3,859 × 2,594), and small enough that a crafted file can't exhaust memory.
 - 2026-12-15 — Netpbm output — self-describing, trivial to parse and viewable; `trace_art.py` already reads PPM.
 
 ## Corrections

@@ -118,7 +118,8 @@ pub struct Blocks {
     pub median: u32,
     /// The mode window after, on the inks, odd; 0 is none.
     pub mode: u32,
-    /// Inks kept to boxes: outside them, their pixels go to the nearest ink that isn't so kept.
+    /// Inks kept to boxes: outside them, their pixels go to the nearest ink that isn't so kept. The paper is
+    /// never kept to boxes, so one ink is always free.
     #[serde(default)]
     pub only: Vec<Only>,
 }
@@ -231,9 +232,6 @@ fn checked(s: Settings) -> Result<Settings, Error> {
         if only.ink == 0 {
             return fail("blocks.only names the paper, ink 0".into());
         }
-    }
-    if b.only.len() + 1 >= s.inks.len() {
-        return fail("blocks.only keeps every ink but the paper to boxes: one must be free".into());
     }
     match &s.key {
         Some(k) => {
@@ -392,9 +390,15 @@ mod tests {
     }
 
     #[test]
-    fn only_leaves_an_ink_free() {
+    fn only_may_keep_every_ink_but_the_paper() {
         let text = with(|v| v["blocks"]["only"] = serde_json::json!([{"ink": 1, "boxes": []}]));
-        assert!(refused(&text).contains("one must be free"));
+        assert_eq!(parse(&text).unwrap().blocks.only[0].ink, 1);
+    }
+
+    #[test]
+    fn only_is_never_the_paper() {
+        let text = with(|v| v["blocks"]["only"] = serde_json::json!([{"ink": 0, "boxes": []}]));
+        assert!(refused(&text).contains("names the paper"));
     }
 
     #[test]

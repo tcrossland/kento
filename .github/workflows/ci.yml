@@ -22,6 +22,8 @@ jobs:
             arch: x86_64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
+    env:
+      CARGO_INCREMENTAL: 0   # a CI build gains nothing from incremental files, and they would swell the cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -30,11 +32,26 @@ jobs:
         run: test "$(uname -m)" = "${{ matrix.arch }}"
       - name: Install the toolchain rust-toolchain.toml names
         run: rustup toolchain install --no-self-update
+      - name: Cache Cargo's downloads and the dependencies' builds
+        # Keyed by the platform, the toolchain and the locked dependencies: a change to any of them builds
+        # afresh from the nearest older cache. kento's own code is rebuilt on every run, so a cached build
+        # can't stand in for the code under test.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: cargo-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-${{ matrix.arch }}-
       - name: Format
         run: cargo fmt --check
       - name: Lint
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Build
         run: cargo build --locked --release
-      - name: Test
+      - name: Test, debug build
+        run: cargo test --locked
+      - name: Test, release build
         run: cargo test --locked --release   # the binary users run, so the hashes are of its output

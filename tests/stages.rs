@@ -164,3 +164,53 @@ fn a_command_line_mistake_exits_2() {
     assert_eq!(ran.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&ran.stderr).starts_with("kento: pixels takes two paths"));
 }
+
+#[test]
+fn without_stages_there_is_nothing_to_write_yet() {
+    let dir = scratch("no-stages");
+    let settings_file = dir.join("settings.json");
+    std::fs::write(&settings_file, settings("{}")).unwrap();
+    let original = Path::new(FIXTURES).join("great-wave-crop.png");
+    let out = dir.join("out");
+    let ran = kento(&[
+        Path::new("pixels"),
+        &settings_file,
+        &original,
+        Path::new("-o"),
+        &out,
+    ]);
+    assert_eq!(ran.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stderr),
+        "kento: nothing to write: kento pixels makes only its stages so far; pass --stages\n"
+    );
+    assert!(
+        !out.exists(),
+        "no directory is made when nothing is written"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_path_that_is_not_utf8_is_read_as_a_path() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let dir = scratch("not-utf8");
+    let settings_file = dir.join("settings.json");
+    std::fs::write(&settings_file, settings("{}")).unwrap();
+    let original = dir.join(OsStr::from_bytes(b"\xff.png"));
+    let ran = kento(&[
+        Path::new("pixels"),
+        &settings_file,
+        &original,
+        Path::new("-o"),
+        &dir.join("out"),
+    ]);
+    assert_eq!(
+        ran.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert!(String::from_utf8_lossy(&ran.stderr).contains("No such file"));
+}

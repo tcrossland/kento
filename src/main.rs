@@ -1,3 +1,4 @@
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -5,8 +6,9 @@ const USAGE: &str = "\
 usage: kento pixels <settings.json> <original> -o <dir> [--stages]
        kento --help | --version
 
-  pixels    sort an original's pixels into inks, the line and the spray, as netpbm files in <dir>
-  --stages  also write every intermediate picture, numbered in the order they are made";
+  pixels    decode an original and crop its region, as netpbm files in <dir>; sorting its pixels into
+            inks, the line and the spray is still to come, so for now it writes only its stages
+  --stages  write every intermediate picture, numbered in the order they are made";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq, Eq)]
@@ -21,19 +23,27 @@ enum Asked {
     },
 }
 
-fn asked(args: &[String]) -> Result<Asked, String> {
-    match args.first().map(String::as_str) {
+/// What the arguments ask for. They are read as the system gives them, so a path that isn't UTF-8 is still a
+/// path; an option or a command must be UTF-8.
+fn asked(args: &[OsString]) -> Result<Asked, String> {
+    match args.first().map(|a| a.to_str().unwrap_or("")) {
         None | Some("--help" | "-h") => Ok(Asked::Help),
         Some("--version" | "-V") => Ok(Asked::Version),
         Some("pixels") => {
             let (mut positional, mut out, mut stages) = (Vec::new(), None, false);
             let mut rest = args[1..].iter();
             while let Some(arg) = rest.next() {
-                match arg.as_str() {
-                    "-o" | "--out" => out = Some(rest.next().ok_or("-o needs a directory")?.into()),
-                    "--stages" => stages = true,
-                    flag if flag.starts_with('-') && flag.len() > 1 => {
-                        return Err(format!("unknown option {flag}"));
+                match arg.to_str() {
+                    Some("-o" | "--out") => {
+                        // a directory whose name starts with `-` is given as `./-name`
+                        let dir = rest
+                            .next()
+                            .filter(|d| !d.as_encoded_bytes().starts_with(b"-"));
+                        out = Some(PathBuf::from(dir.ok_or("-o needs a directory")?));
+                    }
+                    Some("--stages") => stages = true,
+                    _ if is_option(arg) => {
+                        return Err(format!("unknown option {}", arg.to_string_lossy()));
                     }
                     _ => positional.push(PathBuf::from(arg)),
                 }
@@ -52,8 +62,14 @@ fn asked(args: &[String]) -> Result<Asked, String> {
                 stages,
             })
         }
-        Some(other) => Err(format!("unknown command {other}")),
+        Some(_) => Err(format!("unknown command {}", args[0].to_string_lossy())),
     }
+}
+
+/// Whether an argument is an option: it starts with `-` and is more than `-` alone.
+fn is_option(arg: &OsStr) -> bool {
+    let bytes = arg.as_encoded_bytes();
+    bytes.len() > 1 && bytes[0] == b'-'
 }
 
 fn read(path: &Path) -> Result<Vec<u8>, String> {
@@ -65,6 +81,11 @@ fn pixels(settings: &Path, original: &Path, out: &Path, stages: bool) -> Result<
         .map_err(|_| format!("{}: not UTF-8 text", settings.display()))?;
     let settings = kento::settings::parse(&text).map_err(|e| e.to_string())?;
     let made = kento::pixels(&read(original)?, &settings).map_err(|e| e.to_string())?;
+    if made.outputs.is_empty() && !stages {
+        return Err(
+            "nothing to write: kento pixels makes only its stages so far; pass --stages".into(),
+        );
+    }
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let files = made.outputs.iter().chain(if stages {
         made.stages.iter()
@@ -79,7 +100,7 @@ fn pixels(settings: &Path, original: &Path, out: &Path, stages: bool) -> Result<
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     match asked(&args) {
         Ok(Asked::Help) => {
             println!("{USAGE}");
@@ -112,8 +133,8 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
 
-    fn args(line: &str) -> Vec<String> {
-        line.split_whitespace().map(String::from).collect()
+    fn args(line: &str) -> Vec<OsString> {
+        line.split_whitespace().map(OsString::from).collect()
     }
 
     #[test]
@@ -147,6 +168,21 @@ mod tests {
         assert_eq!(
             asked(&args("pixels s.json o.jpg -o")),
             Err("-o needs a directory".into())
+        );
+        assert_eq!(
+            asked(&args("pixels s.json o.jpg -o --stages")),
+            Err("-o needs a directory".into())
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_path_need_not_be_utf8() {
+        use std::os::unix::ffi::OsStringExt;
+        let odd = OsString::from_vec(b"\xff.png".to_vec());
+        let line = [args("pixels s.json"), vec![odd.clone()], args("-o out")].concat();
+        assert!(
+            matches!(asked(&line), Ok(Asked::Pixels { original, .. }) if original.as_os_str() == odd)
         );
     }
 

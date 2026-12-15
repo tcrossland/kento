@@ -1,28 +1,139 @@
 //! The original, decoded to 8-bit sRGB. JPEG and PNG are the formats read; any other is refused.
+//!
+//! Decoding is the one step kento doesn't write itself. JPEG goes through zune-jpeg in strict mode, which refuses a
+//! damaged file rather than filling what is missing with grey. zune-jpeg picks AVX2 or NEON code at run time;
+//! `Simd::Off` turns that off, so the tests can check both paths give the same bytes.
+
+use std::io::Cursor;
+
+use zune_jpeg::JpegDecoder;
+use zune_jpeg::zune_core::bytestream::ZCursor;
+use zune_jpeg::zune_core::colorspace::ColorSpace;
+use zune_jpeg::zune_core::options::DecoderOptions;
 
 use crate::error::Error;
 use crate::raster::Rgb;
 
+/// The widest and tallest original read, in pixels.
+pub const MOST_SIDE: u32 = 16_384;
+/// The most pixels an original may have: 100 megapixels, 300 MB once decoded.
+pub const MOST_PIXELS: u64 = 100_000_000;
+
+/// Whether the JPEG decoder may use the platform's vector instructions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Simd {
+    On,
+    Off,
+}
+
 /// The original's pixels, from the bytes of its file. Grey and 16-bit pictures become 8-bit RGB, and an alpha
 /// channel is dropped. The pixels are taken as they are stored: no colour profile is applied, and an EXIF
-/// orientation is not, as ImageMagick doesn't without being asked.
+/// orientation is not, as ImageMagick doesn't without being asked. A file over `MOST_SIDE` a side or
+/// `MOST_PIXELS` in all is refused before its pixels are decoded.
 pub fn decode(file: &[u8]) -> Result<Rgb, Error> {
-    let format = image::guess_format(file).map_err(|e| Error::Decode(e.to_string()))?;
-    if !matches!(format, image::ImageFormat::Jpeg | image::ImageFormat::Png) {
+    decode_with(file, Simd::On)
+}
+
+/// As `decode`, with the JPEG decoder's vector instructions on or off.
+pub fn decode_with(file: &[u8], simd: Simd) -> Result<Rgb, Error> {
+    match image::guess_format(file) {
+        Ok(image::ImageFormat::Jpeg) => jpeg(file, simd),
+        Ok(image::ImageFormat::Png) => png(file),
+        Ok(other) => Err(Error::Decode(format!(
+            "{other:?} is not read: only JPEG and PNG are"
+        ))),
+        Err(e) => Err(Error::Decode(e.to_string())),
+    }
+}
+
+fn jpeg(file: &[u8], simd: Simd) -> Result<Rgb, Error> {
+    let options = DecoderOptions::default()
+        .set_strict_mode(true)
+        .set_use_unsafe(simd == Simd::On)
+        .set_max_width(MOST_SIDE as usize)
+        .set_max_height(MOST_SIDE as usize)
+        .jpeg_set_out_colorspace(ColorSpace::RGB);
+    let failed = |e: zune_jpeg::errors::DecodeErrors| Error::Decode(format!("JPEG: {e}"));
+    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(file), options);
+    decoder.decode_headers().map_err(failed)?;
+    let (width, height) = decoder
+        .dimensions()
+        .ok_or_else(|| Error::Decode("JPEG: no dimensions in its headers".into()))?;
+    let (width, height) = within(width as u64, height as u64)?;
+    if decoder.output_colorspace() != Some(ColorSpace::RGB) {
         return Err(Error::Decode(format!(
-            "{format:?} is not read: only JPEG and PNG are"
+            "JPEG: it decodes to {:?}, not RGB",
+            decoder.output_colorspace()
         )));
     }
-    let picture = image::load_from_memory_with_format(file, format)
-        .map_err(|e| Error::Decode(e.to_string()))?
+    let data = decoder.decode().map_err(failed)?;
+    Ok(Rgb::new(width, height, data))
+}
+
+fn png(file: &[u8]) -> Result<Rgb, Error> {
+    let failed = |e: image::ImageError| Error::Decode(format!("PNG: {e}"));
+    // `into_decoder` reads only the header: the size is checked before any pixel is decoded
+    let reader = image::ImageReader::with_format(Cursor::new(file), image::ImageFormat::Png);
+    let decoder = reader.into_decoder().map_err(failed)?;
+    let (width, height) = image::ImageDecoder::dimensions(&decoder);
+    within(width as u64, height as u64)?;
+    let picture = image::DynamicImage::from_decoder(decoder)
+        .map_err(failed)?
         .into_rgb8();
     let (width, height) = picture.dimensions();
     Ok(Rgb::new(width, height, picture.into_raw()))
 }
 
+/// The size, if an original that size is read.
+fn within(width: u64, height: u64) -> Result<(u32, u32), Error> {
+    if width == 0 || height == 0 {
+        return Err(Error::Decode(format!(
+            "it is {width} × {height}: no pixels"
+        )));
+    }
+    if width > MOST_SIDE as u64 || height > MOST_SIDE as u64 || width * height > MOST_PIXELS {
+        return Err(Error::Decode(format!(
+            "it is {width} × {height}: kento reads up to {MOST_SIDE} pixels a side and {} megapixels",
+            MOST_PIXELS / 1_000_000
+        )));
+    }
+    Ok((width as u32, height as u32))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
+
+    fn fixture(name: &str) -> Vec<u8> {
+        std::fs::read(format!("{FIXTURES}/{name}")).unwrap()
+    }
+
+    /// A PNG of `width` × `height` grey pixels, all 0.
+    fn grey_png(width: u32, height: u32) -> Vec<u8> {
+        let mut file = Vec::new();
+        let mut encoder = png::Encoder::new(&mut file, width, height);
+        encoder.set_color(png::ColorType::Grayscale);
+        let mut writer = encoder.write_header().unwrap();
+        writer
+            .write_image_data(&vec![0; width as usize * height as usize])
+            .unwrap();
+        writer.finish().unwrap();
+        file
+    }
+
+    /// The start of a PNG that says it is `width` × `height`: its header and an empty first block of pixels,
+    /// all a decoder reads before it decodes any pixel.
+    fn png_header(width: u32, height: u32) -> Vec<u8> {
+        let mut file = Vec::new();
+        let mut encoder = png::Encoder::new(&mut file, width, height);
+        encoder.set_color(png::ColorType::Grayscale);
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_chunk(png::chunk::IDAT, &[]).unwrap();
+        drop(writer);
+        file
+    }
 
     #[test]
     fn a_file_that_is_no_picture_is_refused() {
@@ -35,5 +146,46 @@ mod tests {
         assert!(
             matches!(decode(gif), Err(Error::Decode(why)) if why.contains("only JPEG and PNG"))
         );
+    }
+
+    #[test]
+    fn a_truncated_jpeg_is_refused() {
+        let whole = fixture("great-wave.jpg");
+        assert!(decode(&whole).is_ok());
+        let cut = &whole[..100_000];
+        assert!(matches!(decode(cut), Err(Error::Decode(why)) if why.starts_with("JPEG: ")));
+    }
+
+    #[test]
+    fn a_truncated_png_is_refused() {
+        let whole = fixture("great-wave-crop.png");
+        assert!(matches!(
+            decode(&whole[..whole.len() / 2]),
+            Err(Error::Decode(_))
+        ));
+    }
+
+    #[test]
+    fn an_original_too_large_is_refused_before_it_is_decoded() {
+        let refused = decode(&png_header(12_000, 9_000));
+        assert!(matches!(refused, Err(Error::Decode(why)) if why.contains("12000 × 9000")));
+        let too_wide = decode(&png_header(MOST_SIDE + 1, 1));
+        assert!(matches!(too_wide, Err(Error::Decode(why)) if why.contains("16385 × 1")));
+    }
+
+    #[test]
+    fn grey_becomes_rgb() {
+        let picture = decode(&grey_png(3, 2)).unwrap();
+        assert_eq!((picture.width, picture.height), (3, 2));
+        assert_eq!(picture.data, vec![0; 18]);
+    }
+
+    #[test]
+    fn the_jpeg_decoder_gives_the_same_pixels_with_its_vector_code_off() {
+        for name in ["great-wave.jpg", "great-wave-progressive.jpg"] {
+            let file = fixture(name);
+            let (on, off) = (decode_with(&file, Simd::On), decode_with(&file, Simd::Off));
+            assert!(on.unwrap() == off.unwrap(), "{name}");
+        }
     }
 }

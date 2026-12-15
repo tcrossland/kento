@@ -1,7 +1,8 @@
 //! kento: a tracer that turns a scanned artwork into flat vector shapes, byte-identical on every machine.
 //!
-//! The pixel stage, `pixels`, is being built operation by operation; each one kento does so far is its own
-//! code, so its arithmetic is the same on every platform.
+//! The pixel stage, `pixels`, is being built operation by operation. Every image operation is kento's own code,
+//! so its arithmetic is the same on every platform. Decoding is the exception: it goes through zune-jpeg and
+//! `image` (`decode`), and the tests check its output on each platform CI runs on.
 
 pub mod decode;
 pub mod error;
