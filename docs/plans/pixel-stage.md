@@ -1,6 +1,6 @@
 # Plan: the pixel stage   (approved 2026-12-15)
 
-**Status:** in progress — Stage 4 of 6
+**Status:** in progress — Stage 5 of 6
 
 ## Goal
 
@@ -60,7 +60,7 @@ Suggested model: Opus 5.5 (filter design and exactness); Sonnet 5.5 if fixed poi
 - Acceptance: a flat picture stays flat, the weights of each output pixel sum to one in fixed point, and the
   hashes are identical across platforms.
 
-## Stage 4 — Blocks   [current]
+## Stage 4 — Blocks   [done]
 Suggested model: Sonnet 5.5 (well specified).
 - [x] Median on a sliding histogram, a channel at a time, edge pixels repeated
 - [x] Nearest ink: sRGB by integer distance, Oklab through `libm`; the first ink wins a tie
@@ -68,7 +68,7 @@ Suggested model: Sonnet 5.5 (well specified).
 - [x] `only`: a block kept to boxes gives its pixels outside them to the nearest free ink
 - Acceptance: `blocks.pgm` for the fixtures identical across platforms; unit tests for each filter.
 
-## Stage 5 — Line and spray   [not started]
+## Stage 5 — Line and spray   [current]
 Suggested model: Sonnet 5.5 (well specified).
 - [ ] Grey as Rec. 709 luma on the encoded values, in integers
 - [ ] `key_smooth` median, the neighbourhood median, the difference clamped at 0, the threshold
@@ -185,6 +185,12 @@ Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tes
   Checked by the reviewer: `libm::cbrt` agrees between hardware and software fused multiply-add over every colour
   kento can produce, and median, mode and nearest match a Python brute force byte for byte on 8 shapes.
   Largest settings on macOS aarch64: 16,384 × 6,103 blocks with 256 inks, median 7 and mode 7 took 15 s and 2.2 GB.
+- 2026-12-15, Stage 4 — Definition of Done commands run on macOS aarch64 on the tree committed as 71963c9 (after
+  the review's fixes, before commit): `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
+  `cargo build --locked --release`, `cargo test --locked` and `cargo test --locked --release` (91 tests each)
+  passed. CI run 49534621878 passed on 732dc06 on Linux aarch64 and x86_64, so the stage hashes recorded on macOS,
+  `blocks.pgm` and the new stages among them, hold on both. The review wasn't re-run: its one Warning was a missing
+  test, now added.
 
 ## Decisions
 - 2026-12-15 — Mode per ink, not per channel — on a grid of ink indices it is simpler, and it drops the second
