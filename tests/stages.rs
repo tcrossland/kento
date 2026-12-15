@@ -36,6 +36,31 @@ fn cases() -> Vec<(&'static str, &'static str, String)> {
             "great-wave-crop.png",
             settings(r#"{"region": [10, 20, 150, 100]}"#),
         ),
+        (
+            "png-corners",
+            "great-wave-crop.png",
+            settings(
+                r#"{"corners": {"points": [[-10, 5], [150, -8.5], [170, 125], [12.25, 110]], "size": [140, 100]}}"#,
+            ),
+        ),
+        (
+            "png-levelled",
+            "great-wave-crop.png",
+            settings(r#"{"levelled": [14, 90]}"#),
+        ),
+        (
+            "png-saturation",
+            "great-wave-crop.png",
+            settings(r#"{"saturation": 160}"#),
+        ),
+        (
+            "jpeg-photograph",
+            "great-wave.jpg",
+            settings(
+                r#"{"region": [100, 50, 1100, 750], "levelled": [6, 90], "saturation": 145,
+                    "corners": {"points": [[40, 30], [960, 12], [985, 690], [20, 660]], "size": [900, 630]}}"#,
+            ),
+        ),
     ]
 }
 
@@ -144,7 +169,7 @@ fn a_region_is_the_rectified_size() {
 fn bad_settings_fail_with_the_reason() {
     let dir = scratch("bad-settings");
     let settings_file = dir.join("settings.json");
-    std::fs::write(&settings_file, settings(r#"{"levelled": [2, 98]}"#)).unwrap();
+    std::fs::write(&settings_file, settings(r#"{"levelled": [60, 40]}"#)).unwrap();
     let original = Path::new(FIXTURES).join("great-wave-crop.png");
     let ran = kento(&[
         Path::new("pixels"),
@@ -156,7 +181,7 @@ fn bad_settings_fail_with_the_reason() {
     assert_eq!(ran.status.code(), Some(1));
     assert_eq!(
         String::from_utf8_lossy(&ran.stderr),
-        "kento: settings: rectify.levelled is not supported yet\n"
+        "kento: settings: levelled is 60% to 40%: it must rise within 0% to 100%\n"
     );
 }
 

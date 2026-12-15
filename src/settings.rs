@@ -4,6 +4,7 @@
 
 use serde::Deserialize;
 
+use crate::decode::{MOST_PIXELS, MOST_SIDE};
 use crate::error::Error;
 
 /// The one version of the settings kento reads.
@@ -202,21 +203,24 @@ fn checked(s: Settings) -> Result<Settings, Error> {
     {
         return fail(format!("the region {:?} has no area", [x0, y0, x1, y1]));
     }
-    if let Some(c) = &r.corners
-        && c.size.contains(&0)
-    {
-        return fail("the corners' size has no area".into());
+    if let Some(c) = &r.corners {
+        corners(c)?;
     }
-    if let Some([black, white]) = r.levelled
-        && !(0.0 <= black && black < white && white <= 100.0)
-    {
-        return fail(format!(
-            "levelled is {black}% to {white}%: it must rise within 0% to 100%"
-        ));
+    if let Some([black, white]) = r.levelled {
+        if !(0.0 <= black && black < white && white <= 100.0) {
+            return fail(format!(
+                "levelled is {black}% to {white}%: it must rise within 0% to 100%"
+            ));
+        }
+        if (black * 100.0).round() >= (white * 100.0).round() {
+            return fail(format!(
+                "levelled is {black}% to {white}%: they must differ by at least a hundredth of a percent"
+            ));
+        }
     }
-    if r.saturation < 0.0 {
+    if !(0.0..=MOST_SATURATION).contains(&r.saturation) {
         return fail(format!(
-            "saturation is {}%: it can't be negative",
+            "saturation is {}%: it must be 0% to {MOST_SATURATION}%",
             r.saturation
         ));
     }
@@ -260,6 +264,53 @@ fn checked(s: Settings) -> Result<Settings, Error> {
         }
     }
     Ok(s)
+}
+
+/// How far from the origin a corner may lie, in pixels, a side: far beyond any picture kento reads, so a corner
+/// further out is a mistake.
+pub const MOST_REACH: f64 = 1_048_576.0;
+
+/// The sine of the least turn a corner may make: about 0.06°, so a corner is a corner and not a point on a straight
+/// edge.
+pub const MOST_FLAT: f64 = 1e-3;
+
+/// The most saturation asked for, in percent.
+pub const MOST_SATURATION: f64 = 1000.0;
+
+/// Corners within reach, convex and clockwise, so the map from the square onto them is defined over the whole
+/// square, and a size no larger than an original may be.
+fn corners(c: &Corners) -> Result<(), Error> {
+    let [width, height] = c.size;
+    sized("the corners' size", width, height)?;
+    if width.max(height) > MOST_SIDE || u64::from(width) * u64::from(height) > MOST_PIXELS {
+        return Err(Error::Settings(format!(
+            "the corners' size is {width} × {height}: it must be at most {MOST_SIDE} a side and \
+             {MOST_PIXELS} pixels in all"
+        )));
+    }
+    if c.points.iter().flatten().any(|v| v.abs() > MOST_REACH) {
+        return Err(Error::Settings(format!(
+            "the corners {:?} reach more than {MOST_REACH} pixels from the origin",
+            c.points
+        )));
+    }
+    // Each corner must turn right by more than a sliver: the sine of the turn over MOST_FLAT, compared squared, so
+    // three points meant to lie in a line are refused however their decimals round.
+    let p = c.points;
+    let turns_right = (0..4).all(|i| {
+        let ([ax, ay], [bx, by], [cx, cy]) = (p[i], p[(i + 1) % 4], p[(i + 2) % 4]);
+        let (ux, uy, vx, vy) = (bx - ax, by - ay, cx - bx, cy - by);
+        let cross = ux * vy - uy * vx;
+        cross > 0.0
+            && cross * cross > MOST_FLAT * MOST_FLAT * (ux * ux + uy * uy) * (vx * vx + vy * vy)
+    });
+    if !turns_right {
+        return Err(Error::Settings(format!(
+            "the corners {:?} aren't a convex quadrilateral given clockwise from the top left",
+            c.points
+        )));
+    }
+    Ok(())
 }
 
 fn sized(what: &str, width: u32, height: u32) -> Result<(), Error> {
@@ -411,5 +462,63 @@ mod tests {
     fn levels_rise() {
         let text = with(|v| v["rectify"] = serde_json::json!({"levelled": [60, 40]}));
         assert!(refused(&text).contains("must rise"));
+    }
+
+    #[test]
+    fn levels_differ_by_a_hundredth_of_a_percent() {
+        let text = with(|v| v["rectify"] = serde_json::json!({"levelled": [50.001, 50.004]}));
+        assert!(refused(&text).contains("at least a hundredth"));
+        let text = with(|v| v["rectify"] = serde_json::json!({"levelled": [50, 50.01]}));
+        assert!(parse(&text).is_ok());
+    }
+
+    #[test]
+    fn saturation_is_0_to_1000_percent() {
+        for (percent, ok) in [(-1.0, false), (0.0, true), (1000.0, true), (1000.5, false)] {
+            let text = with(|v| v["rectify"] = serde_json::json!({ "saturation": percent }));
+            assert_eq!(parse(&text).is_ok(), ok, "{percent}");
+        }
+    }
+
+    fn with_corners(points: serde_json::Value, size: [u32; 2]) -> String {
+        with(|v| v["rectify"] = serde_json::json!({"corners": {"points": points, "size": size}}))
+    }
+
+    #[test]
+    fn corners_are_a_convex_quadrilateral_clockwise() {
+        let square = serde_json::json!([[0, 0], [10, 0], [10, 10], [0, 10]]);
+        assert!(parse(&with_corners(square, [10, 10])).is_ok());
+        let leaning = serde_json::json!([[198, 301], [971, 292], [976, 1285], [200, 1287]]);
+        assert!(parse(&with_corners(leaning, [800, 1000])).is_ok());
+        for wrong in [
+            serde_json::json!([[0, 0], [0, 10], [10, 10], [10, 0]]), // anticlockwise
+            serde_json::json!([[0, 0], [10, 10], [10, 0], [0, 10]]), // crossed
+            serde_json::json!([[0, 0], [10, 0], [2, 2], [0, 10]]),   // a corner pushed in
+            serde_json::json!([[0, 0], [5, 0], [10, 0], [0, 10]]),   // three in a line
+            // three in a line as decimals give them, the first turn rounding to 5.6e-17 rather than 0
+            serde_json::json!([
+                [0.1, 0.30000000000000004],
+                [0.2, 0.6000000000000001],
+                [1.6, 4.800000000000001],
+                [0.0, 500.0]
+            ]),
+            serde_json::json!([[0, 0], [1000, 0], [2000, 0.5], [0, 1000]]), // a turn of 0.03°
+        ] {
+            assert!(refused(&with_corners(wrong, [10, 10])).contains("convex quadrilateral"));
+        }
+    }
+
+    #[test]
+    fn corners_stay_within_reach() {
+        let far = serde_json::json!([[0, 0], [2e6, 0], [2e6, 10], [0, 10]]);
+        assert!(refused(&with_corners(far, [10, 10])).contains("reach more than"));
+    }
+
+    #[test]
+    fn the_corners_size_is_no_larger_than_an_original() {
+        let square = serde_json::json!([[0, 0], [10, 0], [10, 10], [0, 10]]);
+        assert!(refused(&with_corners(square.clone(), [16_385, 10])).contains("at most 16384"));
+        assert!(refused(&with_corners(square.clone(), [12_000, 9_000])).contains("at most 16384"));
+        assert!(refused(&with_corners(square, [0, 10])).contains("has no area"));
     }
 }

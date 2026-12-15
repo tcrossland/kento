@@ -7,8 +7,6 @@ pub enum Error {
     Settings(String),
     /// The original couldn't be decoded.
     Decode(String),
-    /// The settings ask for an operation kento doesn't do yet.
-    NotYet(&'static str),
 }
 
 impl fmt::Display for Error {
@@ -16,7 +14,6 @@ impl fmt::Display for Error {
         match self {
             Error::Settings(why) => write!(f, "settings: {why}"),
             Error::Decode(why) => write!(f, "original: {why}"),
-            Error::NotYet(what) => write!(f, "settings: {what} is not supported yet"),
         }
     }
 }
