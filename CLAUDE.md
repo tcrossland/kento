@@ -34,9 +34,9 @@ the whole document into every turn).
 ## Commands
 
 - Build: `cargo build --release`
-- Test: `cargo test`
+- Test: `cargo test` (after a change meant to alter output: `KENTO_BLESS=1 cargo test --test stages`, then look at what changed)
 - Lint / format: `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`
-- Run: `cargo run --release -- <settings.json> <original>`
+- Run: `cargo run --release -- pixels <settings.json> <original> -o <dir> --stages`
 
 ## Conventions
 

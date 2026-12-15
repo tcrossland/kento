@@ -1,0 +1,166 @@
+//! The pixel stage run as a user runs it, through the `kento` binary, on the test pictures. Every file each case
+//! writes is hashed, and the hashes must match `tests/fixtures/stages.sha256` on every platform.
+//!
+//! After a change meant to alter the output, rewrite the hashes with `KENTO_BLESS=1 cargo test --test stages`,
+//! and look at the pictures that changed before committing them.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use sha2::{Digest, Sha256};
+
+const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
+
+/// The least settings, with `rectify` as given.
+fn settings(rectify: &str) -> String {
+    format!(
+        r##"{{"version": 1, "frame": [600, 400], "inks": ["#F7E8D0", "#1B2A4A"], "rectify": {rectify},
+             "blocks": {{"width": 300, "height": 200, "median": 7, "mode": 7}}}}"##
+    )
+}
+
+/// Each case: its name, its original and its settings.
+fn cases() -> Vec<(&'static str, &'static str, String)> {
+    vec![
+        ("jpeg", "great-wave.jpg", settings("{}")),
+        (
+            "jpeg-region",
+            "great-wave.jpg",
+            settings(r#"{"region": [100, 50, 700, 450]}"#),
+        ),
+        ("progressive", "great-wave-progressive.jpg", settings("{}")),
+        (
+            "png",
+            "great-wave-crop.png",
+            settings(r#"{"region": [10, 20, 150, 100]}"#),
+        ),
+    ]
+}
+
+/// A directory of its own under Cargo's scratch space for integration tests, emptied first.
+fn scratch(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn kento(args: &[&Path]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_kento"))
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+/// Runs `kento pixels --stages` on one case, and gives each file it wrote with its hash, in name order.
+fn hashed(name: &str, original: &str, settings: &str) -> Vec<(String, String)> {
+    let dir = scratch(name);
+    let settings_file = dir.join("settings.json");
+    std::fs::write(&settings_file, settings).unwrap();
+    let out = dir.join("out");
+    let ran = kento(&[
+        Path::new("pixels"),
+        &settings_file,
+        &Path::new(FIXTURES).join(original),
+        Path::new("-o"),
+        &out,
+        Path::new("--stages"),
+    ]);
+    assert!(
+        ran.status.success(),
+        "{name}: {}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    let mut files: Vec<_> = std::fs::read_dir(&out)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    files.sort();
+    files
+        .iter()
+        .map(|path| {
+            let hash = Sha256::digest(std::fs::read(path).unwrap());
+            let hex = hash.iter().map(|b| format!("{b:02x}")).collect();
+            (
+                path.file_name().unwrap().to_string_lossy().into_owned(),
+                hex,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn every_stage_hashes_as_recorded() {
+    let found: String = cases()
+        .iter()
+        .flat_map(|(name, original, settings)| {
+            hashed(name, original, settings)
+                .into_iter()
+                .map(move |(file, hash)| format!("{hash}  {name}/{file}\n"))
+        })
+        .collect();
+    let recorded = Path::new(FIXTURES).join("stages.sha256");
+    if std::env::var_os("KENTO_BLESS").is_some() {
+        std::fs::write(&recorded, &found).unwrap();
+        return;
+    }
+    let expected = std::fs::read_to_string(&recorded).unwrap_or_default();
+    assert!(
+        found == expected,
+        "the stages' hashes differ from tests/fixtures/stages.sha256 on {} {}.\nFound:\n{found}",
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    );
+}
+
+#[test]
+fn a_region_is_the_rectified_size() {
+    let dir = scratch("region-size");
+    let out = dir.join("out");
+    let settings_file = dir.join("settings.json");
+    std::fs::write(
+        &settings_file,
+        settings(r#"{"region": [100, 50, 700, 450]}"#),
+    )
+    .unwrap();
+    let original = Path::new(FIXTURES).join("great-wave.jpg");
+    let ran = kento(&[
+        Path::new("pixels"),
+        &settings_file,
+        &original,
+        Path::new("-o"),
+        &out,
+        Path::new("--stages"),
+    ]);
+    assert!(ran.status.success());
+    let rectified = std::fs::read(out.join("2-rectified.ppm")).unwrap();
+    assert!(rectified.starts_with(b"P6\n600 400\n255\n"));
+    assert_eq!(rectified.len(), b"P6\n600 400\n255\n".len() + 600 * 400 * 3);
+}
+
+#[test]
+fn bad_settings_fail_with_the_reason() {
+    let dir = scratch("bad-settings");
+    let settings_file = dir.join("settings.json");
+    std::fs::write(&settings_file, settings(r#"{"levelled": [2, 98]}"#)).unwrap();
+    let original = Path::new(FIXTURES).join("great-wave-crop.png");
+    let ran = kento(&[
+        Path::new("pixels"),
+        &settings_file,
+        &original,
+        Path::new("-o"),
+        &dir.join("out"),
+    ]);
+    assert_eq!(ran.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stderr),
+        "kento: settings: rectify.levelled is not supported yet\n"
+    );
+}
+
+#[test]
+fn a_command_line_mistake_exits_2() {
+    let ran = kento(&[Path::new("pixels"), Path::new("settings.json")]);
+    assert_eq!(ran.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&ran.stderr).starts_with("kento: pixels takes two paths"));
+}

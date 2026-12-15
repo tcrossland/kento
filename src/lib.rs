@@ -1,0 +1,40 @@
+//! kento: a tracer that turns a scanned artwork into flat vector shapes, byte-identical on every machine.
+//!
+//! The pixel stage, `pixels`, is being built operation by operation; each one kento does so far is its own
+//! code, so its arithmetic is the same on every platform.
+
+pub mod decode;
+pub mod error;
+pub mod netpbm;
+pub mod raster;
+pub mod rectify;
+pub mod settings;
+
+pub use error::Error;
+pub use settings::Settings;
+
+/// One file the pixel stage writes: its name and its bytes.
+pub type File = (String, Vec<u8>);
+
+/// What the pixel stage made of one original.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pixels {
+    /// The files a caller reads: so far none, until the inks and the line are found.
+    pub outputs: Vec<File>,
+    /// Every intermediate picture, numbered in the order they are made, for comparing two machines' output.
+    pub stages: Vec<File>,
+}
+
+/// The pixel stage on one original, from the bytes of its file and its settings.
+pub fn pixels(original: &[u8], settings: &Settings) -> Result<Pixels, Error> {
+    let decoded = decode::decode(original)?;
+    let flat = rectify::rectified(&decoded, &settings.rectify)?;
+    let stages = vec![
+        ("1-decoded.ppm".to_string(), netpbm::ppm(&decoded)),
+        ("2-rectified.ppm".to_string(), netpbm::ppm(&flat)),
+    ];
+    Ok(Pixels {
+        outputs: Vec::new(),
+        stages,
+    })
+}
