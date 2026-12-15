@@ -1,6 +1,6 @@
 # Plan: the pixel stage   (approved 2026-12-15)
 
-**Status:** in progress — Stage 5 of 6
+**Status:** in progress — Stage 6 of 6
 
 ## Goal
 
@@ -68,14 +68,14 @@ Suggested model: Sonnet 5.5 (well specified).
 - [x] `only`: a block kept to boxes gives its pixels outside them to the nearest free ink
 - Acceptance: `blocks.pgm` for the fixtures identical across platforms; unit tests for each filter.
 
-## Stage 5 — Line and spray   [current]
+## Stage 5 — Line and spray   [done]
 Suggested model: Sonnet 5.5 (well specified).
-- [ ] Grey as Rec. 709 luma on the encoded values, in integers
-- [ ] `key_smooth` median, the neighbourhood median, the difference clamped at 0, the threshold
-- [ ] The spray: the difference turned round, kept over the `spray_over` blocks (`kept_over`)
+- [x] Grey as Rec. 709 luma on the encoded values, in integers
+- [x] `key_smooth` median, the neighbourhood median, the difference clamped at 0, the threshold
+- [x] The spray: the difference turned round, kept over the `spray_over` blocks (`kept_over`)
 - Acceptance: `line.pgm` and `spray.pgm` identical across platforms; unit tests for each step.
 
-## Stage 6 — Hook-up in comic-spec   [not started]
+## Stage 6 — Hook-up in comic-spec   [current]
 Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tests).
 - [ ] In comic-spec, in its own session and worktree: `trace_art.py` writes kento's settings and reads its
       output, behind a flag, with ImageMagick still the default
@@ -191,6 +191,42 @@ Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tes
   passed. CI run 49534621878 passed on 732dc06 on Linux aarch64 and x86_64, so the stage hashes recorded on macOS,
   `blocks.pgm` and the new stages among them, hold on both. The review wasn't re-run: its one Warning was a missing
   test, now added.
+- 2026-12-15, Stage 5 — `--stages` adds, when the settings have `key` with `line` or `spray`: `4-key-grey.pgm`,
+  `5-key-smoothed.pgm`, `6-key-around.pgm`, `7-key-dark.pgm` and `7-key-light.pgm` (both made from the smoothed grey
+  and the neighbourhood median, so they share 7; each only when `line` or `spray` asks for it) and
+  `8-key-flecks.pgm` (the spray's threshold, before `kept_over`; 0 or 1). `line.pgm` and `spray.pgm` are outputs,
+  not stages. The `key-` names keep them apart from the blocks' 4 to 6. Every stage is written when its step is off
+  (`key.smooth` 0), as before. A `key` with neither `line` nor `spray` finds nothing, so `jpeg-key` and every
+  earlier case write what they did; new cases `jpeg-line`, `jpeg-line-smooth`, `jpeg-spray` (the ink grid coarser
+  than the key, with `only`) and `png-line-spray` (the grid finer); the only changes to `stages.sha256` are 58
+  added lines. The key's grey is taken as soon as the key is resized and the colour key dropped, so the blocks work
+  holds a third of the key's bytes.
+- 2026-12-15, Stage 5 — Against ImageMagick 7.1.2-38's pipeline for the line (`-colorspace Gray`, `-statistic
+  median`, `+clone`, `+swap -compose MinusSrc -composite`, `-threshold T%`) on `3-key-sized.ppm` of
+  `great-wave.jpg` at 900 × 604 (543,600 pixels, window 25): `jpeg-line` (threshold 8%) differs in 434 pixels
+  (0.080%; kento 67,176 ones, ImageMagick 67,348), and `jpeg-line-smooth` (`key.smooth` 5, 8.25%) in 813 (0.150%;
+  49,867 and 50,680). Not expected to match: ImageMagick's `-colorspace Gray` is the same weights
+  rounded differently (374 of the 543,600 grey values differ, none by more than 1), and its threshold works in
+  16-bit quanta.
+- 2026-12-15, Stage 5 — Huang's median at Stage 5's windows, timed on macOS aarch64 in release (best of 5) on a
+  5,773 × 4,478 JPEG resized to a 1,600 × 1,241 key, with `line` and `spray`: 0.57 s in all at a window of 1 (the
+  decode and resize, the rest), 0.62 s at 25 and 0.70 s at 51, so the neighbourhood median costs 0.05 s and 0.12
+  s; with `key.smooth` 7 as well, 0.66 s and 0.74 s. Smooth artwork keeps Huang's candidate near still, so noise
+  would cost more, but a 7,408 × 5,848 key with smooth 7 and a window of 51 took 6.8 s and 1.9 GB with `--stages`,
+  and a 16,384 × 6,103 key (the limit) with smooth 7 and a window of 25 took 12.8 s and 2.4 GB. Huang stays;
+  Perreault–Hébert is not added.
+- 2026-12-15, Stage 5 — The review (`minnel:code-reviewer`, `sonnet`, `high`; its notes are in
+  `.claude/agent-memory/`) found nothing Critical. It matched `line.pgm` and `spray.pgm` to its own Python version
+  byte for byte on 40 random cases (keys 1 × 1 to 70 × 50, grids coarser and finer, smooth 0 to 5, windows 1 to 11,
+  thresholds 0 to 100). Its Warnings are fixed: `kept_over` looks each ink up in a table of 256 rather than
+  scanning `spray.over` for every pixel, the ImageMagick note above is reworded, a usage-text slip and a ragged doc
+  wrap are mended, and a test pins the threshold's clamp. It wasn't re-run: the fixes change no output. It measured
+  the largest settings with `--stages` (blocks and key both 16,384 × 6,103, smooth 7, window 25) at 20.7 s and
+  3.1 GB.
+- 2026-12-15, Stage 5 — Definition of Done commands run on macOS aarch64 on the tree committed as b0d9073 (after the
+  review's fixes, before commit): `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
+  `cargo build --locked --release`, `cargo test --locked` and `cargo test --locked --release` (106 tests each: 93
+  unit, 5 in `main.rs` and 8 stage) passed. CI run 49553640869 passed on 3196b95 on Linux aarch64 and x86_64, so the stage hashes recorded on macOS, `line.pgm`, `spray.pgm` and the `key-` stages among them, hold on both.
 
 ## Decisions
 - 2026-12-15 — Mode per ink, not per channel — on a grid of ink indices it is simpler, and it drops the second

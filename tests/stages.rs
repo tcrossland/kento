@@ -26,6 +26,15 @@ fn sorting(inks: &str, space: &str, blocks: &str) -> String {
     )
 }
 
+/// Settings with three inks and `key`, `line` and `spray` (JSON members, each possibly absent) as given, on blocks
+/// of `blocks` (a JSON object).
+fn keyed(blocks: &str, key: &str, rest: &str) -> String {
+    let comma = if rest.is_empty() { "" } else { ", " };
+    format!(
+        r##"{{"version": 1, "frame": [600, 400], "inks": {THREE_INKS}, "blocks": {blocks}, "key": {key}{comma}{rest}}}"##
+    )
+}
+
 const THREE_INKS: &str = r##"["#F7E8D0", "#1B2A4A", "#6F9FB5"]"##;
 
 /// Each case: its name, its original and its settings.
@@ -115,6 +124,45 @@ fn cases() -> Vec<(&'static str, &'static str, String)> {
                 "Oklab",
                 r#"{"width": 300, "height": 200, "median": 5, "mode": 5,
                     "only": [{"ink": 2, "boxes": [[0, 0, 300, 200]]}, {"ink": 3, "boxes": []}]}"#,
+            ),
+        ),
+        (
+            "jpeg-line",
+            "great-wave.jpg",
+            keyed(
+                r#"{"width": 300, "height": 200, "median": 5, "mode": 5}"#,
+                r#"{"width": 900, "height": 604, "window": 25}"#,
+                r#""line": {"threshold": 8}"#,
+            ),
+        ),
+        (
+            "jpeg-line-smooth",
+            "great-wave.jpg",
+            keyed(
+                r#"{"width": 300, "height": 200, "median": 5, "mode": 5}"#,
+                r#"{"width": 900, "height": 604, "smooth": 5, "window": 25}"#,
+                r#""line": {"threshold": 8.25}"#,
+            ),
+        ),
+        (
+            // The ink grid is coarser than the key.
+            "jpeg-spray",
+            "great-wave.jpg",
+            keyed(
+                r#"{"width": 300, "height": 200, "median": 5, "mode": 5,
+                    "only": [{"ink": 2, "boxes": [[0, 0, 600, 200]]}]}"#,
+                r#"{"width": 900, "height": 604, "smooth": 3, "window": 25}"#,
+                r#""spray": {"threshold": 4, "over": [0, 2]}"#,
+            ),
+        ),
+        (
+            // The ink grid is finer than the key.
+            "png-line-spray",
+            "great-wave-crop.png",
+            keyed(
+                r#"{"width": 140, "height": 100, "median": 3, "mode": 3}"#,
+                r#"{"width": 70, "height": 50, "smooth": 3, "window": 5}"#,
+                r#""line": {"threshold": 6}, "spray": {"threshold": 3.5, "over": [1, 2]}"#,
             ),
         ),
         (
@@ -312,4 +360,78 @@ fn a_path_that_is_not_utf8_is_read_as_a_path() {
         String::from_utf8_lossy(&ran.stderr)
     );
     assert!(String::from_utf8_lossy(&ran.stderr).contains("No such file"));
+}
+
+#[test]
+fn the_line_and_the_spray_are_written_without_stages_at_the_keys_size() {
+    let dir = scratch("line-spray-outputs");
+    let settings_file = dir.join("settings.json");
+    std::fs::write(
+        &settings_file,
+        keyed(
+            r#"{"width": 140, "height": 100, "median": 3, "mode": 3}"#,
+            r#"{"width": 70, "height": 50, "window": 5}"#,
+            r#""line": {"threshold": 6}, "spray": {"threshold": 3.5, "over": [1, 2]}"#,
+        ),
+    )
+    .unwrap();
+    let original = Path::new(FIXTURES).join("great-wave-crop.png");
+    let out = dir.join("out");
+    let ran = kento(&[
+        Path::new("pixels"),
+        &settings_file,
+        &original,
+        Path::new("-o"),
+        &out,
+    ]);
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    let mut written: Vec<_> = std::fs::read_dir(&out)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    written.sort();
+    assert_eq!(written, ["blocks.pgm", "line.pgm", "spray.pgm"]);
+    let header = b"P5\n70 50\n1\n";
+    for name in ["line.pgm", "spray.pgm"] {
+        let mask = std::fs::read(out.join(name)).unwrap();
+        assert!(mask.starts_with(header), "{name}");
+        assert_eq!(mask.len(), header.len() + 70 * 50, "{name}");
+        assert!(mask[header.len()..].iter().all(|&v| v <= 1), "{name}");
+    }
+}
+
+#[test]
+fn a_key_with_neither_line_nor_spray_finds_nothing() {
+    let dir = scratch("key-only");
+    let settings_file = dir.join("settings.json");
+    std::fs::write(
+        &settings_file,
+        keyed(
+            r#"{"width": 140, "height": 100, "median": 3, "mode": 3}"#,
+            r#"{"width": 70, "height": 50, "window": 5}"#,
+            "",
+        ),
+    )
+    .unwrap();
+    let original = Path::new(FIXTURES).join("great-wave-crop.png");
+    let out = dir.join("out");
+    let ran = kento(&[
+        Path::new("pixels"),
+        &settings_file,
+        &original,
+        Path::new("-o"),
+        &out,
+        Path::new("--stages"),
+    ]);
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert!(!out.join("line.pgm").exists() && !out.join("4-key-grey.pgm").exists());
+    assert!(out.join("3-key-sized.ppm").exists());
 }
