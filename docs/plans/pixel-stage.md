@@ -1,6 +1,6 @@
 # Plan: the pixel stage   (approved 2026-12-15)
 
-**Status:** in progress — Stage 3 of 6
+**Status:** in progress — Stage 4 of 6
 
 ## Goal
 
@@ -54,13 +54,13 @@ Suggested model: Opus 5.5 (matching ImageMagick's meaning, with careful floating
 - [x] `corners`: our own homography solve and bilinear sampling, edge pixels repeated beyond the picture
 - Acceptance: each operation tested against hand-worked values; stage hashes identical across platforms.
 
-## Stage 3 — Resize   [current]
+## Stage 3 — Resize   [done]
 Suggested model: Opus 5.5 (filter design and exactness); Sonnet 5.5 if fixed point lands on the first try.
 - [x] Lanczos3, separable, weights computed through `libm` and applied in fixed point
 - Acceptance: a flat picture stays flat, the weights of each output pixel sum to one in fixed point, and the
   hashes are identical across platforms.
 
-## Stage 4 — Blocks   [not started]
+## Stage 4 — Blocks   [current]
 Suggested model: Sonnet 5.5 (well specified).
 - [ ] Median on a sliding histogram, a channel at a time, edge pixels repeated
 - [ ] Nearest ink: sRGB by integer distance, Oklab through `libm`; the first ink wins a tie
@@ -142,11 +142,12 @@ Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tes
 - 2026-12-15, Stage 3 — Weights in 1/65,536 lose up to half a level at extreme shrinks (16,384 to 1 or 2 pixels)
   against unrounded weights, per the review; at the ratios artworks use (10,000 to 1,600) the loss is 0.01 of a
   level. Pass 1's i32 has room for 1/2^20 if that ever matters.
-- 2026-12-15, Stage 3 — Definition of Done commands run on macOS aarch64 on the tree committed as COMMIT_FEAT:
+- 2026-12-15, Stage 3 — Definition of Done commands run on macOS aarch64 on the tree committed as d56ced1, and again on a4eedf1:
   `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo build --release`, `cargo test` and
   `cargo test --release` (68 tests each) passed. The review found nothing Critical; its Warnings (memory at the
   limits, and tests that didn't pin the filter's widening or the pass order) are fixed. It wasn't re-run: the
-  stage hashes didn't move.
+  stage hashes didn't move. CI run 49530106384 passed on a4eedf1 on Linux aarch64 and x86_64, so the resized
+  stages' hashes recorded on macOS hold on both.
 
 ## Decisions
 - 2026-12-15 — Mode per ink, not per channel — on a grid of ink indices it is simpler, and it drops the second
