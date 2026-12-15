@@ -1,0 +1,1 @@
+- [kento review notes](kento-review-notes.md) — verified decoder, CLI and settings facts for kento, dated 2026-12-15

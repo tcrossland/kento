@@ -1,0 +1,19 @@
+[package]
+name = "kento"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "A tracer that turns a scanned artwork into flat vector shapes, byte-identical on every machine."
+license = "Apache-2.0"
+repository = "https://github.com/tcrossland/kento"
+publish = false
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+zune-jpeg = "0.5.15"
+
+[dev-dependencies]
+png = "0.18.1"
+sha2 = "0.11.3"

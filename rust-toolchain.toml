@@ -1,0 +1,5 @@
+# One compiler everywhere: kento's output must not depend on which Rust built it.
+[toolchain]
+channel = "1.100.0"
+components = ["clippy", "rustfmt"]
+profile = "minimal"
