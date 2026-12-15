@@ -20,12 +20,27 @@ curve fitting follows once that stage is byte-identical across platforms. Its fi
 
 ## Invariants
 
-<The hard constraints that must hold on EVERY change. Keep these here, in the
-always-loaded file — a constraint that lives only behind a link will be violated.
-Be specific and short.>
-- <e.g. No developer-operated server; all sync is via CloudKit private database.>
-- <e.g. All writes go through the double-entry layer; never write a balance directly.>
-- <e.g. Minimum deployment target is iOS 18; do not use newer APIs.>
+- **Same bytes everywhere.** The same original and settings give byte-identical output on macOS aarch64 and on
+  Linux aarch64 and x86_64. `tests/fixtures/stages.sha256` holds the hash of every stage; a change that moves
+  one is deliberate, re-blessed with `KENTO_BLESS=1`, and each moved hash is explained in the plan's Deviations.
+- **kento's own image operations.** Every pixel operation is code in this crate. Decoding is the one exception
+  (zune-jpeg for JPEG, `image` for PNG): a test checks zune-jpeg gives the same pixels with its SIMD off, and the
+  stage hashes check both decoders on each platform. No
+  image-processing crate with platform-specific vector paths (`imageproc`, `fast_image_resize` and the like).
+- **Integers per pixel, floats only where every platform agrees.** Per-pixel work is integer. Floats (resize
+  weights, Oklab, the corners' map) use only what IEEE 754 defines exactly or correctly rounded (`+ − × ÷`, and
+  `sqrt`, `abs`, `floor`, `round` and `mul_add`, as `clippy.toml` lists) and `libm`, and each result is rounded
+  to an integer, or only compared, before it touches a pixel.
+  Transcendental functions come from the `libm` crate, never `f64::sin` and kin; `clippy.toml` refuses them.
+- **The original is untrusted.** One over 16,384 pixels a side or 100 megapixels is refused from its header,
+  before its pixels are decoded, and a truncated file is refused. Bad input or settings are refused with an
+  `Error` and a message during validation; an `assert!` left in the code guards only a condition validation has
+  already ensured.
+- **Strict settings.** Unknown keys are refused: every settings struct with named fields has
+  `deny_unknown_fields`. Sizes are in pixels. A change that alters what existing settings mean raises `version`,
+  and kento keeps reading the earlier version until its callers have moved to the new one.
+- **Permissive dependencies.** kento is Apache-2.0: add no dependency under copyleft or non-commercial terms, and
+  read each new one's licence from its own `Cargo.toml` or LICENSE.
 
 Architecture (components, diagrams, rationale): see `docs/architecture.md`.
 Reference it on demand — do not paste it here, and do not `@`-import it (that pulls
