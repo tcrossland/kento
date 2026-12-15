@@ -1,8 +1,9 @@
 //! The original, decoded to 8-bit sRGB. JPEG and PNG are the formats read; any other is refused.
 //!
-//! Decoding is the one step kento doesn't write itself. JPEG goes through zune-jpeg in strict mode, which refuses a
-//! damaged file rather than filling what is missing with grey. zune-jpeg picks AVX2 or NEON code at run time;
-//! `Simd::Off` turns that off, so the tests can check both paths give the same bytes.
+//! Decoding is the one step kento doesn't write itself. JPEG goes through zune-jpeg in strict mode, and a JPEG must
+//! end with its end-of-image marker, so a file cut short is refused rather than decoded from padding. zune-jpeg
+//! picks AVX2 or NEON code at run time; `Simd::Off` turns that off, so the tests can check both paths give the same
+//! bytes.
 
 use std::io::Cursor;
 
@@ -16,7 +17,8 @@ use crate::raster::Rgb;
 
 /// The widest and tallest original read, in pixels.
 pub const MOST_SIDE: u32 = 16_384;
-/// The most pixels an original may have: 100 megapixels, 300 MB once decoded.
+/// The most pixels an original may have: 100 megapixels, 300 MB once decoded. A run's peak memory is several
+/// times that: about 1.2 to 2 GB at the limit with `--stages`, depending on the format.
 pub const MOST_PIXELS: u64 = 100_000_000;
 
 /// Whether the JPEG decoder may use the platform's vector instructions.
@@ -50,23 +52,30 @@ fn jpeg(file: &[u8], simd: Simd) -> Result<Rgb, Error> {
     let options = DecoderOptions::default()
         .set_strict_mode(true)
         .set_use_unsafe(simd == Simd::On)
-        .set_max_width(MOST_SIDE as usize)
-        .set_max_height(MOST_SIDE as usize)
+        // a JPEG's sides are 16-bit, so zune never refuses one for its size: `within` does, in kento's words
+        .set_max_width(usize::from(u16::MAX))
+        .set_max_height(usize::from(u16::MAX))
         .jpeg_set_out_colorspace(ColorSpace::RGB);
     let failed = |e: zune_jpeg::errors::DecodeErrors| Error::Decode(format!("JPEG: {e}"));
+    // strict mode misses a file cut by a few bytes: the last block is decoded from padding
+    if !file.ends_with(&[0xFF, 0xD9]) {
+        return Err(Error::Decode(
+            "JPEG: it doesn't end with its end-of-image marker, so it is cut short or has data after it".into(),
+        ));
+    }
     let mut decoder = JpegDecoder::new_with_options(ZCursor::new(file), options);
     decoder.decode_headers().map_err(failed)?;
     let (width, height) = decoder
         .dimensions()
         .ok_or_else(|| Error::Decode("JPEG: no dimensions in its headers".into()))?;
     let (width, height) = within(width as u64, height as u64)?;
-    if decoder.output_colorspace() != Some(ColorSpace::RGB) {
+    let data = decoder.decode().map_err(failed)?;
+    if data.len() != width as usize * height as usize * 3 {
         return Err(Error::Decode(format!(
-            "JPEG: it decodes to {:?}, not RGB",
-            decoder.output_colorspace()
+            "JPEG: {} bytes decoded for {width} × {height} pixels, not three a pixel",
+            data.len()
         )));
     }
-    let data = decoder.decode().map_err(failed)?;
     Ok(Rgb::new(width, height, data))
 }
 
@@ -152,8 +161,23 @@ mod tests {
     fn a_truncated_jpeg_is_refused() {
         let whole = fixture("great-wave.jpg");
         assert!(decode(&whole).is_ok());
-        let cut = &whole[..100_000];
-        assert!(matches!(decode(cut), Err(Error::Decode(why)) if why.starts_with("JPEG: ")));
+        // cut by a few bytes, strict mode alone would decode the last block from padding
+        for cut in [1, 6, 12, 100_000] {
+            let short = &whole[..whole.len() - cut];
+            assert!(
+                matches!(decode(short), Err(Error::Decode(why)) if why.starts_with("JPEG: ")),
+                "cut {cut}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_jpeg_too_large_is_refused_in_kentos_words() {
+        let refused = decode(&fixture("too-wide.jpg"));
+        assert!(
+            matches!(&refused, Err(Error::Decode(why)) if why.contains("20000 × 10: kento reads")),
+            "{refused:?}"
+        );
     }
 
     #[test]
@@ -182,7 +206,13 @@ mod tests {
 
     #[test]
     fn the_jpeg_decoder_gives_the_same_pixels_with_its_vector_code_off() {
-        for name in ["great-wave.jpg", "great-wave-progressive.jpg"] {
+        // 4:2:0 baseline and progressive, 4:4:4, and grey: each takes its own upsampling and colour path
+        for name in [
+            "great-wave.jpg",
+            "great-wave-progressive.jpg",
+            "great-wave-444.jpg",
+            "great-wave-grey.jpg",
+        ] {
             let file = fixture(name);
             let (on, off) = (decode_with(&file, Simd::On), decode_with(&file, Simd::Off));
             assert!(on.unwrap() == off.unwrap(), "{name}");

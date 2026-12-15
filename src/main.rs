@@ -35,11 +35,12 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
             while let Some(arg) = rest.next() {
                 match arg.to_str() {
                     Some("-o" | "--out") => {
-                        // a directory whose name starts with `-` is given as `./-name`
                         let dir = rest
                             .next()
                             .filter(|d| !d.as_encoded_bytes().starts_with(b"-"));
-                        out = Some(PathBuf::from(dir.ok_or("-o needs a directory")?));
+                        out = Some(PathBuf::from(dir.ok_or(
+                            "-o needs a directory (write ./-name for one whose name starts with -)",
+                        )?));
                     }
                     Some("--stages") => stages = true,
                     _ if is_option(arg) => {
@@ -167,11 +168,11 @@ mod tests {
         );
         assert_eq!(
             asked(&args("pixels s.json o.jpg -o")),
-            Err("-o needs a directory".into())
+            Err("-o needs a directory (write ./-name for one whose name starts with -)".into())
         );
         assert_eq!(
             asked(&args("pixels s.json o.jpg -o --stages")),
-            Err("-o needs a directory".into())
+            Err("-o needs a directory (write ./-name for one whose name starts with -)".into())
         );
     }
 

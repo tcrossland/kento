@@ -29,6 +29,8 @@ fn cases() -> Vec<(&'static str, &'static str, String)> {
             settings(r#"{"region": [100, 50, 700, 450]}"#),
         ),
         ("progressive", "great-wave-progressive.jpg", settings("{}")),
+        ("jpeg-444", "great-wave-444.jpg", settings("{}")),
+        ("jpeg-grey", "great-wave-grey.jpg", settings("{}")),
         (
             "png",
             "great-wave-crop.png",

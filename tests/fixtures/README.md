@@ -22,6 +22,21 @@ same hashes must come out on every platform CI runs on; that is the test that ke
   `magick great-wave.jpg -resize 400x -interlace JPEG -quality 85 -strip great-wave-progressive.jpg`: a progressive
   JPEG, 400 × 269, 4:2:0, 36,113 bytes, SHA-256 `9e75213c8d78b1e47abf67b8499331b80e181f2c7e6fda690a4392e02bdd496c`.
 
+## great-wave-444.jpg and great-wave-grey.jpg
+
+- **Work, source and licence:** as `great-wave.jpg`.
+- **Files:** made from `great-wave.jpg` with ImageMagick 7.1.2-38, both 201 × 135, baseline:
+  - `magick great-wave.jpg -resize 201x -sampling-factor 1x1 -strip great-wave-444.jpg`: colour without chroma
+    subsampling, 14,251 bytes, SHA-256 `b4097670c039b5ede707b36de9869e89a94176150037d0dcfc901f355d9f15ee`.
+  - `magick great-wave.jpg -resize 201x -colorspace Gray -strip great-wave-grey.jpg`: one grey channel, 9,849
+    bytes, SHA-256 `712870a37c6680310e9050abad88068d92f919ccee7ec763e00e172e0021c232`.
+
+## too-wide.jpg
+
+- **Made for the tests**, not from an artwork: `magick -size 20000x10 xc:gray -strip too-wide.jpg`, a grey JPEG
+  wider than kento reads. 1,410 bytes, SHA-256 `d803b62df45503d0de758d4e8a6e4e0af1938d70de6c0050004c46e2961eb569`.
+  Not public domain by age: made with ImageMagick for this repository, under its licence.
+
 ## great-wave-crop.png
 
 - **Work, source and licence:** as `great-wave.jpg`.

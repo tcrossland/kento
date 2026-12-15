@@ -28,8 +28,8 @@ kento pixels <settings.json> <original> -o <dir> [--stages]
   two machines' output byte for byte.
 - The settings are kento's own JSON schema: versioned, unknown keys refused, sizes in pixels, heights given
   explicitly.
-- Dependencies: `image` (JPEG and PNG decoding only), `serde` and `serde_json`, `libm`. The image operations are
-  our own code, so the order of arithmetic is ours on every platform.
+- Dependencies: `zune-jpeg` (JPEG decoding), `image` (PNG decoding only), `serde` and `serde_json`, `libm`. The
+  image operations are our own code, so the order of arithmetic is ours on every platform.
 
 ---
 
@@ -93,9 +93,15 @@ Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tes
   `cargo clippy --all-targets -- -D warnings`, `cargo build --release` and `cargo test --release` (29 tests)
   passed. CI passed on macOS arm64 and Linux x86_64, so the hashes recorded on aarch64 hold on x86_64.
 - 2026-12-15, Stage 1 — After the review: JPEGs are decoded through zune-jpeg directly, in strict mode, so a
-  damaged file is refused rather than filled with grey; an original over 16,384 pixels a side or 100 megapixels
+  truncated file is refused rather than filled with grey; an original over 16,384 pixels a side or 100 megapixels
   is refused before its pixels are decoded; a test checks zune-jpeg gives the same pixels with its AVX2 and NEON
-  code off. The stage hashes didn't change: `image` was already decoding through zune-jpeg.
+  code off. The stage hashes didn't change: `image` was already decoding through zune-jpeg. CI run 49516781144
+  passed on 8bb4a26 on both platforms (fmt, clippy, build, 38 tests in debug and in release).
+- 2026-12-15, Stage 1 — After the follow-up review: strict mode missed a JPEG cut by 4 to 9 bytes, decoding its
+  last block from padding, so a JPEG must now end with its end-of-image marker. A file with data after that
+  marker is refused too; whether any of comic-spec's originals has such data shows at Stage 6. Grey and 4:4:4
+  JPEG fixtures join the SIMD test and the stage hashes, so CI's x86_64 job checks AVX2 on each colour path the
+  fixtures have.
 
 ## Decisions
 - 2026-12-15 — Mode per ink, not per channel — on a grid of ink indices it is simpler, and it drops the second
@@ -104,8 +110,9 @@ Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tes
   retuning, and exact on every platform.
 - 2026-12-15 — Our own image operations, not `imageproc` or `fast_image_resize` — their platform-specific SIMD
   paths are the drift this project removes.
-- 2026-12-15 — Originals up to 16,384 pixels a side and 100 megapixels (300 MB decoded) — room for a large
-  museum scan (the Met's Great Wave is 3,859 × 2,594), and small enough that a crafted file can't exhaust memory.
+- 2026-12-15 — Originals up to 16,384 pixels a side and 100 megapixels — room for a large museum scan (the Met's
+  Great Wave is 3,859 × 2,594). The decoded picture is 300 MB at the limit; the review measured a run's peak at
+  1.2 to 2 GB with `--stages`, depending on the format, so a crafted file can't take more than that.
 - 2026-12-15 — Netpbm output — self-describing, trivial to parse and viewable; `trace_art.py` already reads PPM.
 
 ## Corrections
