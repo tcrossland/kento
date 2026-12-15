@@ -25,7 +25,7 @@ kento owns its operations instead:
 
 - integer arithmetic up to the ink grid, with resize kernels in fixed point and medians and modes on integers;
 - where floats remain (Oklab colour, blur, curve fitting), the same operations in the same order, and pure-Rust maths in place of the platform's;
-- CI on macOS aarch64 and Linux x86_64 that compares the bytes of every stage.
+- CI that compares the bytes of every stage on Linux aarch64 and x86_64 for each change, and on macOS aarch64 for each merge.
 
 ## What it covers
 

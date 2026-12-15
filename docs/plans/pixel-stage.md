@@ -42,7 +42,8 @@ Suggested model: Sonnet 5.5 (settled design, easy to check).
 - [x] `kento pixels` writing the stages it has so far
 - [x] Small public-domain fixtures, with their sources — files: `tests/fixtures/`
 - [x] CI: build, test, clippy and fmt on macOS aarch64 and Linux x86_64; each compares the hashes of every
-      stage's output with `tests/fixtures/stages.sha256` — files: `.github/workflows/ci.yml`, `tests/stages.rs`
+      stage's output with `tests/fixtures/stages.sha256` — files: `.github/workflows/ci.yml`, `tests/stages.rs`.
+      Since 2026-12-15, pull requests run Linux aarch64 in place of macOS (see Deviations).
 - Acceptance: CI is green on both platforms and the decoded fixtures hash the same on both. If zune-jpeg's SIMD
   paths differ, decode through zune-jpeg with SIMD off.
 
@@ -103,6 +104,11 @@ Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tes
   JPEG fixtures join the SIMD test and the stage hashes, so CI's x86_64 job checks AVX2 on each colour path the
   fixtures have. On 7815d28, before commit, the Definition of Done commands passed on macOS aarch64 (39 tests in
   debug and in release), and CI run 49521298913 passed on both platforms, with SIMD on and off identical.
+- 2026-12-15, Stage 1 — macOS runners queued for up to 5 minutes, so pull requests now run CI on Linux aarch64
+  and x86_64, and macOS aarch64 joins on pushes to main and runs started by hand. Linux aarch64 checks the NEON
+  paths and aarch64 code generation; what it can't check is a call into the platform's maths library, which
+  kento avoids by using `libm`. The hashes are still recorded on macOS, where the Definition of Done runs the
+  tests before each commit.
 
 ## Decisions
 - 2026-12-15 — Mode per ink, not per channel — on a grid of ink indices it is simpler, and it drops the second

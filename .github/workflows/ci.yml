@@ -4,22 +4,21 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:   # runs macOS too, to check a branch there before it merges
 
 permissions:
   contents: read
 
 jobs:
   test:
-    # The two platforms kento must agree on. The stage tests compare every picture's hash with
-    # tests/fixtures/stages.sha256, so both jobs passing means both made the same bytes.
+    # The platforms kento must agree on. The stage tests compare every picture's hash with
+    # tests/fixtures/stages.sha256, so every job passing means every job made the same bytes.
+    # macOS runners can queue for minutes, so a pull request runs Linux on both architectures, and
+    # macOS joins on pushes to main and runs started by hand. The hashes are recorded on macOS aarch64.
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: macos-latest
-            arch: arm64
-          - runner: ubuntu-26.04
-            arch: x86_64
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"runner":"ubuntu-26.04-arm","arch":"aarch64"},{"runner":"ubuntu-26.04","arch":"x86_64"}]' || '[{"runner":"ubuntu-26.04-arm","arch":"aarch64"},{"runner":"ubuntu-26.04","arch":"x86_64"},{"runner":"macos-latest","arch":"arm64"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     env:
