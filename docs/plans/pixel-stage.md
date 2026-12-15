@@ -1,6 +1,6 @@
 # Plan: the pixel stage   (approved 2026-12-15)
 
-**Status:** in progress — Stage 2 of 6
+**Status:** in progress — Stage 3 of 6
 
 ## Goal
 
@@ -47,14 +47,14 @@ Suggested model: Sonnet 5.5 (settled design, easy to check).
 - Acceptance: CI is green on both platforms and the decoded fixtures hash the same on both. If zune-jpeg's SIMD
   paths differ, decode through zune-jpeg with SIMD off.
 
-## Stage 2 — Rectify   [current]
+## Stage 2 — Rectify   [done]
 Suggested model: Opus 5.5 (matching ImageMagick's meaning, with careful floating point).
-- [ ] `levelled`: black and white points, as `-level`
-- [ ] `saturation`: as `-modulate 100,S`, in HSL
-- [ ] `corners`: our own homography solve and bilinear sampling, edge pixels repeated beyond the picture
+- [x] `levelled`: black and white points, as `-level`
+- [x] `saturation`: as `-modulate 100,S`, in HSL
+- [x] `corners`: our own homography solve and bilinear sampling, edge pixels repeated beyond the picture
 - Acceptance: each operation tested against hand-worked values; stage hashes identical across platforms.
 
-## Stage 3 — Resize   [not started]
+## Stage 3 — Resize   [current]
 Suggested model: Opus 5.5 (filter design and exactness); Sonnet 5.5 if fixed point lands on the first try.
 - [ ] Lanczos3, separable, weights computed through `libm` and applied in fixed point
 - Acceptance: a flat picture stays flat, the weights of each output pixel sum to one in fixed point, and the
@@ -109,6 +109,23 @@ Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tes
   paths and aarch64 code generation; what it can't check is a call into the platform's maths library, which
   kento avoids by using `libm`. The hashes are still recorded on macOS, where the Definition of Done runs the
   tests before each commit.
+- 2026-12-15, Stage 2 — `levelled` and `saturation` read their percentages to a hundredth (`round(p × 100)`) and
+  then work in integers, rounding half up; the settings refuse levels that meet once so read, and saturation over
+  1,000%. `saturation` uses the closed form of HSL's chroma scaling, `L + k(v − L)` a channel at a time, with no
+  HSL round trip. On `great-wave-crop.png` both match ImageMagick 7.1.2-38's `-level 14%,90%` and
+  `-modulate 100,160` byte for byte. `corners` differs from ImageMagick's EWA by up to 21 levels at edges, as
+  bilinear sampling does; the geometry matches.
+- 2026-12-15, Stage 2 — `--stages` still writes one `2-rectified.ppm` for the whole of rectify: each operation is
+  unit-tested with hand-worked values, and every Stage 1 hash stays as it was. New stage cases: `png-corners`,
+  `png-levelled`, `png-saturation` and `jpeg-photograph` (region, corners, levels and saturation together).
+- 2026-12-15, Stage 2 — No transcendental maths is needed here, so `libm` waits for Stage 3. `clippy.toml` bans
+  the standard library's `f64` and `f32` functions that call the platform's maths library from now on.
+- 2026-12-15, Stage 2 — Definition of Done commands run on macOS aarch64 on the tree committed as 52daa5f, and
+  again on bff33ae: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo build --release`,
+  `cargo test` and `cargo test --release` (58 tests each) passed; the Stage 1 hashes didn't change. The review
+  found nothing Critical; its Warning, a degenerate quad passing the convexity check through rounding, is fixed
+  with a least turn at each corner. CI run 49526768471 passed on bff33ae on Linux aarch64 and x86_64, so the
+  hashes recorded on macOS hold on both.
 
 ## Decisions
 - 2026-12-15 — Mode per ink, not per channel — on a grid of ink indices it is simpler, and it drops the second
@@ -120,6 +137,9 @@ Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tes
 - 2026-12-15 — Originals up to 16,384 pixels a side and 100 megapixels — room for a large museum scan (the Met's
   Great Wave is 3,859 × 2,594). The decoded picture is 300 MB at the limit; the review measured a run's peak at
   1.2 to 2 GB with `--stages`, depending on the format, so a crafted file can't take more than that.
+- 2026-12-15 — Floats only where the settings are floats, and only IEEE 754's basic operations (`+ − × ÷`,
+  `floor`, `round`), which every platform rounds alike; every per-pixel blend is integer. The corners' map is
+  worked in `f64` and each sampling position rounded to 1/4096 of a pixel before blending.
 - 2026-12-15 — Netpbm output — self-describing, trivial to parse and viewable; `trace_art.py` already reads PPM.
 
 ## Corrections

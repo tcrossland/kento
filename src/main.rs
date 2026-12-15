@@ -6,8 +6,9 @@ const USAGE: &str = "\
 usage: kento pixels <settings.json> <original> -o <dir> [--stages]
        kento --help | --version
 
-  pixels    decode an original and crop its region, as netpbm files in <dir>; sorting its pixels into
-            inks, the line and the spray is still to come, so for now it writes only its stages
+  pixels    decode an original and rectify it (its region, corners, levels and saturation), as netpbm
+            files in <dir>; sorting its pixels into inks, the line and the spray is still to come, so
+            for now it writes only its stages
   --stages  write every intermediate picture, numbered in the order they are made";
 
 /// What the command line asks for.
