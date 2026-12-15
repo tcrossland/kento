@@ -52,7 +52,7 @@ pub fn cropped(picture: &Rgb, [x0, y0, x1, y1]: [u32; 4]) -> Result<Rgb, Error> 
 }
 
 /// A percentage read to a hundredth: so many ten-thousandths of the whole.
-fn hundredths(percent: f64) -> i64 {
+pub(crate) fn hundredths(percent: f64) -> i64 {
     (percent * 100.0).round() as i64
 }
 
