@@ -1,6 +1,6 @@
 # Plan: the pixel stage   (approved 2026-12-15)
 
-**Status:** in progress — Stage 2 of 6
+**Status:** in progress — Stage 3 of 6
 
 ## Goal
 
@@ -47,14 +47,14 @@ Suggested model: Sonnet 5.5 (settled design, easy to check).
 - Acceptance: CI is green on both platforms and the decoded fixtures hash the same on both. If zune-jpeg's SIMD
   paths differ, decode through zune-jpeg with SIMD off.
 
-## Stage 2 — Rectify   [current]
+## Stage 2 — Rectify   [done]
 Suggested model: Opus 5.5 (matching ImageMagick's meaning, with careful floating point).
 - [x] `levelled`: black and white points, as `-level`
 - [x] `saturation`: as `-modulate 100,S`, in HSL
 - [x] `corners`: our own homography solve and bilinear sampling, edge pixels repeated beyond the picture
 - Acceptance: each operation tested against hand-worked values; stage hashes identical across platforms.
 
-## Stage 3 — Resize   [not started]
+## Stage 3 — Resize   [current]
 Suggested model: Opus 5.5 (filter design and exactness); Sonnet 5.5 if fixed point lands on the first try.
 - [ ] Lanczos3, separable, weights computed through `libm` and applied in fixed point
 - Acceptance: a flat picture stays flat, the weights of each output pixel sum to one in fixed point, and the
@@ -120,9 +120,12 @@ Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tes
   `png-levelled`, `png-saturation` and `jpeg-photograph` (region, corners, levels and saturation together).
 - 2026-12-15, Stage 2 — No transcendental maths is needed here, so `libm` waits for Stage 3. `clippy.toml` bans
   the standard library's `f64` and `f32` functions that call the platform's maths library from now on.
-- 2026-12-15, Stage 2 — Definition of Done commands run on macOS aarch64 on the tree committed as
-  COMMIT_FEAT: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo build --release`,
-  `cargo test` and `cargo test --release` (58 tests each) passed; the Stage 1 hashes didn't change.
+- 2026-12-15, Stage 2 — Definition of Done commands run on macOS aarch64 on the tree committed as 52daa5f, and
+  again on bff33ae: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo build --release`,
+  `cargo test` and `cargo test --release` (58 tests each) passed; the Stage 1 hashes didn't change. The review
+  found nothing Critical; its Warning, a degenerate quad passing the convexity check through rounding, is fixed
+  with a least turn at each corner. CI run 49526768471 passed on bff33ae on Linux aarch64 and x86_64, so the
+  hashes recorded on macOS hold on both.
 
 ## Decisions
 - 2026-12-15 — Mode per ink, not per channel — on a grid of ink indices it is simpler, and it drops the second
