@@ -282,12 +282,6 @@ pub const MOST_SATURATION: f64 = 1000.0;
 fn corners(c: &Corners) -> Result<(), Error> {
     let [width, height] = c.size;
     sized("the corners' size", width, height)?;
-    if width.max(height) > MOST_SIDE || u64::from(width) * u64::from(height) > MOST_PIXELS {
-        return Err(Error::Settings(format!(
-            "the corners' size is {width} × {height}: it must be at most {MOST_SIDE} a side and \
-             {MOST_PIXELS} pixels in all"
-        )));
-    }
     if c.points.iter().flatten().any(|v| v.abs() > MOST_REACH) {
         return Err(Error::Settings(format!(
             "the corners {:?} reach more than {MOST_REACH} pixels from the origin",
@@ -313,10 +307,16 @@ fn corners(c: &Corners) -> Result<(), Error> {
     Ok(())
 }
 
+/// A size with area, no larger than an original may be.
 fn sized(what: &str, width: u32, height: u32) -> Result<(), Error> {
     if width == 0 || height == 0 {
         return Err(Error::Settings(format!(
             "{what} is {width} × {height}: it has no area"
+        )));
+    }
+    if width.max(height) > MOST_SIDE || u64::from(width) * u64::from(height) > MOST_PIXELS {
+        return Err(Error::Settings(format!(
+            "{what} is {width} × {height}: it must be at most {MOST_SIDE} a side and {MOST_PIXELS} pixels in all"
         )));
     }
     Ok(())
@@ -421,6 +421,17 @@ mod tests {
         let no_window =
             with(|v| v["key"] = serde_json::json!({"width": 60, "height": 40, "window": 0}));
         assert!(refused(&no_window).contains("key.window is 0: a window is odd"));
+    }
+
+    #[test]
+    fn the_sizes_worked_at_are_no_larger_than_an_original() {
+        assert!(
+            refused(&with(|v| v["blocks"]["width"] = 16_385.into()))
+                .contains("blocks is 16385 × 200")
+        );
+        let key =
+            with(|v| v["key"] = serde_json::json!({"width": 12_000, "height": 9_000, "window": 5}));
+        assert!(refused(&key).contains("100000000 pixels in all"));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # Plan: the pixel stage   (approved 2026-12-15)
 
-**Status:** in progress — Stage 3 of 6
+**Status:** in progress — Stage 4 of 6
 
 ## Goal
 
@@ -54,13 +54,13 @@ Suggested model: Opus 5.5 (matching ImageMagick's meaning, with careful floating
 - [x] `corners`: our own homography solve and bilinear sampling, edge pixels repeated beyond the picture
 - Acceptance: each operation tested against hand-worked values; stage hashes identical across platforms.
 
-## Stage 3 — Resize   [current]
+## Stage 3 — Resize   [done]
 Suggested model: Opus 5.5 (filter design and exactness); Sonnet 5.5 if fixed point lands on the first try.
-- [ ] Lanczos3, separable, weights computed through `libm` and applied in fixed point
+- [x] Lanczos3, separable, weights computed through `libm` and applied in fixed point
 - Acceptance: a flat picture stays flat, the weights of each output pixel sum to one in fixed point, and the
   hashes are identical across platforms.
 
-## Stage 4 — Blocks   [not started]
+## Stage 4 — Blocks   [current]
 Suggested model: Sonnet 5.5 (well specified).
 - [ ] Median on a sliding histogram, a channel at a time, edge pixels repeated
 - [ ] Nearest ink: sRGB by integer distance, Oklab through `libm`; the first ink wins a tie
@@ -126,6 +126,28 @@ Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tes
   found nothing Critical; its Warning, a degenerate quad passing the convexity check through rounding, is fixed
   with a least turn at each corner. CI run 49526768471 passed on bff33ae on Linux aarch64 and x86_64, so the
   hashes recorded on macOS hold on both.
+- 2026-12-15, Stage 3 — `--stages` writes `3-blocks-sized.ppm` and, with `key`, `3-key-sized.ppm`: both are made
+  from stage 2, so they share its successor's number. Every existing case gains the first; a new case,
+  `jpeg-key`, writes the second. Every earlier hash is unchanged.
+- 2026-12-15, Stage 3 — Against ImageMagick 7.1.2-38's `-filter Lanczos -resize WxH!` on the same rectified
+  pictures (shrinking `great-wave.jpg` to 300 × 200 and 900 × 604, enlarging the PNG crop to 300 × 200), kento's
+  resize differs by at most one level, in under 1 pixel in 10^5. `libm` 0.2.16 is added (MIT, read from its own
+  `Cargo.toml` and `LICENSE.txt`); its `sin` is the FreeBSD port, the same code on aarch64 and x86_64.
+- 2026-12-15, Stage 3 — The `blocks` and `key` sizes are now refused over the original's limits. The review found
+  a 96-megapixel original resized to the largest sizes peaking at 5.5 GB, the picture between the passes being
+  3.1 GB. The resize now goes first whichever way keeps that picture smaller (both orders give the same bytes, and
+  a test checks it), sizes its buffers up front, and `pixels` drops each picture once the next is made. Measured
+  on macOS aarch64 with `--stages`: that case now peaks at 2.96 GB in 5.2 s; the same original at 300 × 200 at
+  1.55 GB; a 99-megapixel JPEG at 1600 × 1956 and 3200 × 3911 at 1.74 GB in 3.6 s.
+- 2026-12-15, Stage 3 — Weights in 1/65,536 lose up to half a level at extreme shrinks (16,384 to 1 or 2 pixels)
+  against unrounded weights, per the review; at the ratios artworks use (10,000 to 1,600) the loss is 0.01 of a
+  level. Pass 1's i32 has room for 1/2^20 if that ever matters.
+- 2026-12-15, Stage 3 — Definition of Done commands run on macOS aarch64 on the tree committed as d56ced1, and again on a4eedf1:
+  `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo build --release`, `cargo test` and
+  `cargo test --release` (68 tests each) passed. The review found nothing Critical; its Warnings (memory at the
+  limits, and tests that didn't pin the filter's widening or the pass order) are fixed. It wasn't re-run: the
+  stage hashes didn't move. CI run 49530106384 passed on a4eedf1 on Linux aarch64 and x86_64, so the resized
+  stages' hashes recorded on macOS hold on both.
 
 ## Decisions
 - 2026-12-15 — Mode per ink, not per channel — on a grid of ink indices it is simpler, and it drops the second
@@ -136,10 +158,14 @@ Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tes
   paths are the drift this project removes.
 - 2026-12-15 — Originals up to 16,384 pixels a side and 100 megapixels — room for a large museum scan (the Met's
   Great Wave is 3,859 × 2,594). The decoded picture is 300 MB at the limit; the review measured a run's peak at
-  1.2 to 2 GB with `--stages`, depending on the format, so a crafted file can't take more than that.
+  1.2 to 2 GB with `--stages`, depending on the format, so a crafted file can't take more than that. Since
+  Stage 3, settings that resize to the largest sizes take it to about 3 GB.
 - 2026-12-15 — Floats only where the settings are floats, and only IEEE 754's basic operations (`+ − × ÷`,
   `floor`, `round`), which every platform rounds alike; every per-pixel blend is integer. The corners' map is
   worked in `f64` and each sampling position rounded to 1/4096 of a pixel before blending.
+- 2026-12-15 — Resize weights in 1/65,536, each output pixel's summing to exactly one (the rounding's remainder
+  to its heaviest weight), and both passes summed exactly in integers with one rounding at the end, so the order
+  of the passes changes nothing. Lanczos3 both ways, where ImageMagick enlarges with Mitchell.
 - 2026-12-15 — Netpbm output — self-describing, trivial to parse and viewable; `trace_art.py` already reads PPM.
 
 ## Corrections
