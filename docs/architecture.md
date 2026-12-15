@@ -1,0 +1,182 @@
+# Architecture
+
+kento traces a scanned artwork into flat vector shapes, and gives the same bytes for the same original and
+settings on every machine. This page describes how the code is laid out and how each step keeps its output the
+same across platforms. For what kento does and how to run it, see the [README](../README.md). The rules every
+change must keep are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larger choices are in
+the Decisions section of the [pixel-stage plan](plans/pixel-stage.md).
+
+Last updated 2026-12-15, with the pixel stage built (Stage 5 of the plan).
+
+## Two stages
+
+Tracing runs in two stages, and each can be run on its own:
+
+1. **Pixel work** turns the original into an **ink grid**, each pixel one of a few flat colours (the
+   **inks**), and masks for the key line and the spray. This is `kento pixels`.
+2. **Curve fitting** follows the edges of each ink and mask and fits them with Bézier curves, giving SVG path
+   data. It isn't built yet.
+
+Everything below describes the pixel stage.
+
+## The pixel stage
+
+`kento pixels <settings.json> <original> -o <dir>` reads its settings, decodes the original, and makes the ink
+grid from it, and the line and the spray when the settings ask for them. Each step's picture is a **stage**;
+`--stages` writes them all, numbered in the order they are made, and two made from the same picture share a
+number.
+
+### The ink grid
+
+```text
+original (JPEG or PNG)
+  │ decode
+  ▼
+1-decoded.ppm
+  │ rectify: crop, corners,
+  │ levels, saturation
+  ▼
+2-rectified.ppm
+  │ resize, Lanczos3
+  ▼
+3-blocks-sized.ppm
+  │ median
+  ▼
+4-median.ppm
+  │ nearest ink
+  ▼
+5-mapped.pgm
+  │ mode
+  ▼
+6-mode.pgm
+  │ inks kept to boxes
+  ▼
+blocks.pgm
+```
+
+When the settings keep some inks to boxes (`only`), the nearest-ink and mode steps run a second time over the
+other inks (`5-free-mapped.pgm`, `6-free-mode.pgm`). Outside its boxes, a kept ink's pixels take their ink from
+that second grid.
+
+### The line and the spray
+
+When the settings have a `key`, the rectified picture is also resized to the key's size. When they also have a
+`line` or a `spray`, that picture is compared with its own neighbourhood:
+
+```text
+3-key-sized.ppm
+  │ grey, Rec. 709 luma
+  ▼
+4-key-grey.pgm
+  │ median, key.smooth
+  ▼
+5-key-smoothed.pgm
+  │ median, key.window
+  ▼
+6-key-around.pgm
+  │ smoothed against around,
+  │ each way, 0 if not over
+  ▼
+7-key-dark.pgm      7-key-light.pgm
+  │ threshold         │ threshold
+  ▼                   ▼
+line.pgm            8-key-flecks.pgm
+                      │ kept over the
+                      │ spray's inks
+                      ▼
+                    spray.pgm
+```
+
+The **line** is the pixels darker than their neighbourhood by more than `line.threshold`. The **spray** is the
+pixels lighter than it by more than `spray.threshold`, kept only where the ink grid under them is one of
+`spray.over`.
+
+### The outputs
+
+`blocks.pgm` holds one byte a pixel, each the ink's index in the settings' `inks`, the first being the paper.
+`line.pgm` and `spray.pgm`, when asked for, are masks at the key's size, each pixel 0 or 1.
+
+## Modules
+
+The crate is a library, `src/lib.rs`, with a thin command line in front, `src/main.rs`.
+
+| Module | What it holds |
+|---|---|
+| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs and the stages as named bytes |
+| `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
+| `settings.rs` | The settings schema and `parse`, which refuses an unknown key and checks every value before any pixel work |
+| `decode.rs` | JPEG and PNG to 8-bit RGB, with the size limits |
+| `rectify.rs` | The crop, the corners pulled square, the levels and the saturation |
+| `resize.rs` | Lanczos3 resizing in fixed point |
+| `window.rs` | The median and the mode over a square window |
+| `blocks.rs` | Sorting into inks: calls the median and the mode, finds the nearest ink in sRGB or Oklab, and keeps inks to boxes |
+| `key.rs` | The line and the spray: the key's grey, its neighbourhood, the thresholds, and the spray kept over its inks |
+| `raster.rs` | The two picture types: `Rgb`, three bytes a pixel, and `Grey`, one byte a pixel |
+| `netpbm.rs` | Writing pictures as binary PPM and PGM |
+| `error.rs` | `Error`: bad settings, or an original that can't be read |
+
+The library does no input or output of its own: `pixels` takes the original's bytes and the parsed settings, and
+returns named files. The command line writes them. That keeps the library testable without a file system, and
+lets the hashes cover exactly what a caller gets.
+
+## Errors and exit codes
+
+Settings are checked in full by `settings::parse` before any pixel is decoded. An original is refused from its
+header if it is over 16,384 pixels a side or 100 megapixels, and refused when decoding finds it cut short. Each
+of these ends in an `Error`. The command line adds failures to read or write a file, and prints every one as a
+message.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Success: the files were written, or the help or the version was printed |
+| 1 | Bad settings, an original that can't be read or decoded, or a file that can't be written |
+| 2 | A mistake on the command line |
+
+## How each step stays the same everywhere
+
+Two builds of an image library can round a few pixels differently, and along the edge where two close inks meet,
+those pixels change which ink wins. kento avoids this by owning each operation and choosing arithmetic that every
+platform does alike.
+
+- **Decoding** is the one step kento doesn't write. JPEG goes through zune-jpeg in strict mode, and PNG through
+  the `image` crate. zune-jpeg picks AVX2 or NEON code at run time, so a unit test decodes each JPEG fixture with
+  its vector code on and off and compares the pixels. The stage hashes then check decoding on each platform.
+- **Rectify** reads its float settings to a hundredth of a percent and applies the levels and the saturation in
+  integers. The corners' map is worked in `f64` with IEEE 754's basic operations only, and each sampling position
+  is rounded to 1/4096 of a pixel before the four pixels around it are blended in integers.
+- **Resize** works its Lanczos3 weights in `f64`, with `libm::sin`, then rounds them to 1/65,536 so that each
+  output pixel's weights sum to exactly one. Both passes sum integers exactly and round once, so the order of the
+  passes changes nothing.
+- **The median and the mode** slide a histogram along each row, in integers. The key's medians use the same
+  code.
+- **The nearest ink** is found by integer distance in sRGB, or by distance in Oklab. Oklab uses IEEE 754's basic
+  operations and `libm`'s `pow` and `cbrt`, and its distances are only compared, never written.
+- **The line and the spray** are integer throughout. The grey's weights are whole ten-thousandths, and each
+  threshold is read to a hundredth of a percent and compared without division.
+- **Writing** uses the shortest netpbm header the format allows, so a picture is always the same bytes.
+
+The standard library's `f64::sin`, `exp`, `powf` and the like call the platform's maths library, whose results
+can differ in the last bit between macOS and Linux. `clippy.toml` refuses them, and points to the `libm` crate,
+which is pure Rust.
+
+## Tests and CI
+
+- **Unit tests** sit beside the code in each module. They check each operation on small pictures, some against a
+  slower version written for clarity.
+- **The stage test**, `tests/stages.rs`, runs the `kento` binary on each case: a fixture in `tests/fixtures/`
+  with its settings. It hashes every file written, stages included, and compares each with
+  `tests/fixtures/stages.sha256`. After a change meant to alter the output, run
+  `KENTO_BLESS=1 cargo test --test stages` to rewrite the file, then look at what moved.
+- **CI** (`.github/workflows/ci.yml`) runs format, lint, the release build, and the tests in debug and in
+  release. It runs on Linux aarch64 and x86_64 for each pull request, and adds macOS aarch64 on each push to
+  `main` and on a run started by hand. Every job compares against the same hash file, so the platforms that ran
+  made the same bytes. The hashes are recorded on macOS, so a pull request's run doesn't check macOS itself;
+  the run on `main` does.
+
+The fixtures are public-domain scans, or files made for the tests; `tests/fixtures/README.md` gives each one's
+source and how it was made.
+
+## Still to come
+
+The [pixel-stage plan](plans/pixel-stage.md) has one stage left: comic-spec's tracer calls kento in place of
+ImageMagick. Curve fitting will have a plan of its own.
