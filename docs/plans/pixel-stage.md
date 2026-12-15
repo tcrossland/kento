@@ -62,10 +62,10 @@ Suggested model: Opus 5.5 (filter design and exactness); Sonnet 5.5 if fixed poi
 
 ## Stage 4 — Blocks   [current]
 Suggested model: Sonnet 5.5 (well specified).
-- [ ] Median on a sliding histogram, a channel at a time, edge pixels repeated
-- [ ] Nearest ink: sRGB by integer distance, Oklab through `libm`; the first ink wins a tie
-- [ ] Mode per ink on the label grid; the lowest index wins a tie
-- [ ] `only`: a block kept to boxes gives its pixels outside them to the nearest free ink
+- [x] Median on a sliding histogram, a channel at a time, edge pixels repeated
+- [x] Nearest ink: sRGB by integer distance, Oklab through `libm`; the first ink wins a tie
+- [x] Mode per ink on the label grid; the lowest index wins a tie
+- [x] `only`: a block kept to boxes gives its pixels outside them to the nearest free ink
 - Acceptance: `blocks.pgm` for the fixtures identical across platforms; unit tests for each filter.
 
 ## Stage 5 — Line and spray   [not started]
@@ -148,6 +148,43 @@ Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tes
   limits, and tests that didn't pin the filter's widening or the pass order) are fixed. It wasn't re-run: the
   stage hashes didn't move. CI run 49530106384 passed on a4eedf1 on Linux aarch64 and x86_64, so the resized
   stages' hashes recorded on macOS hold on both.
+- 2026-12-15, Stage 4 — `--stages` adds `4-median.ppm`, `5-mapped.pgm` and `6-mode.pgm`, and with `only`
+  `5-free-mapped.pgm` and `6-free-mode.pgm`, the same two steps over the free inks, their values mapped back to
+  indices in `inks`; the free pictures share 5 and 6 with the ones they stand beside, as both are made from the
+  median. The grid after `only` is `blocks.pgm` itself, so it has no stage. Every stage is written when its step
+  is off (a window of 0), as `2-rectified.ppm` is. New cases: `png-oklab`, `png-windows`, `png-no-windows`,
+  `jpeg-only` and `jpeg-only-oklab`; the only changes to `stages.sha256` are 83 added lines, so every earlier
+  hash stands.
+- 2026-12-15, Stage 4 — A window in the settings is refused over 255 (`MOST_WINDOW`, in `src/window.rs`): the
+  filters cost a window's area to start each row, and an odd `u32` such as 1,000,001 would have run for hours and
+  overflowed the counts. It covers `key.smooth` and `key.window` too, which Stage 5 uses; comic-spec's are 7 or so.
+- 2026-12-15, Stage 4 — A box holds a pixel when its corner `(x × frame width) / blocks width` (one rounding, as
+  the product is an exact integer) lies in `x0 <= x < x1`. comic-spec computes `x × (frame width / blocks width)`,
+  two roundings, so a corner that sits exactly on a whole number can come out a hair under it (column 49 of 98
+  over a frame 2 wide is 0.9999…), and a box starting there would miss it; kento's is the exact one. Oklab's cube root is `libm::cbrt`, where comic-spec's `** (1 / 3)` is `pow`, so a pixel
+  at a hair's difference between two inks can go to the other one. Every artwork is retraced after this plan.
+- 2026-12-15, Stage 4 — Against ImageMagick 7.1.2-38's `-statistic median 7x7` on `3-blocks-sized.ppm` of
+  `great-wave.jpg` at 300 × 200 (the `jpeg` case's settings), kento's `4-median.ppm` is identical in all 180,000
+  bytes. A 3,859 × 2,594 blocks size with Oklab, a median and mode of 7 and `only` takes 1.6 to 1.9 s and 212 MB
+  on macOS aarch64, from a 967,200-pixel original.
+- 2026-12-15, Stage 4 — Huang's median, timed on macOS aarch64 in release (best of 5, `blocks.mode` 0, two inks,
+  from `great-wave.jpg`): beyond the decode and resize, a median costs 0.05 s at windows 5 and 7 and 0.11 s at
+  25 on a 1,200 × 800 picture; 0.49 s, 0.54 s and 1.23 s on 3,859 × 2,594; 4.5 s at 101 and 12.6 s at 255 there.
+  Artwork settings in comic-spec work out at windows of 5 to 7 for blocks, and about 25 (`key_window`, from
+  31.25 thousandths of an 800-wide key) for Stage 5's neighbourhood median, so Huang stays and Perreault–Hébert is
+  not added. Benchmark Huang at Stage 5's windows on real keys; if it is too slow there, a constant-time median
+  replaces it, with Huang kept in the tests as the oracle. At the limit (a 100-megapixel picture with a window of
+  255) the median takes about 4 minutes, so 255 is a safety cap, not a size to use.
+- 2026-12-15, Stage 4 — The review (`minnel:code-reviewer`, `sonnet`, `high`; its notes are in
+  `.claude/agent-memory/`) found nothing Critical. Its Warning, that no test pinned the single-rounding box corner
+  (the two-rounding form passed every test), is fixed with a case of 98 columns over a frame 2 wide. Also taken: a
+  test of the box's bottom edge, one of a single free ink, the mode checked against counting each window on single
+  rows and columns and windows past the picture, exact bit patterns for four Oklab colours, one message for a
+  window over 255 whether odd or even, and a comment reworded. Not taken: a flat table in place of the colour
+  cache (3 s for 100 megapixels with no windows), and moving `moded` into `grid` to save a spare copy.
+  Checked by the reviewer: `libm::cbrt` agrees between hardware and software fused multiply-add over every colour
+  kento can produce, and median, mode and nearest match a Python brute force byte for byte on 8 shapes.
+  Largest settings on macOS aarch64: 16,384 × 6,103 blocks with 256 inks, median 7 and mode 7 took 15 s and 2.2 GB.
 
 ## Decisions
 - 2026-12-15 — Mode per ink, not per channel — on a grid of ink indices it is simpler, and it drops the second
