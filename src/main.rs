@@ -6,10 +6,11 @@ const USAGE: &str = "\
 usage: kento pixels <settings.json> <original> -o <dir> [--stages]
        kento --help | --version
 
-  pixels    decode an original and rectify it (its region, corners, levels and saturation), as netpbm
-            files in <dir>; sorting its pixels into inks, the line and the spray is still to come, so
-            for now it writes only its stages
-  --stages  write every intermediate picture, numbered in the order they are made";
+  pixels    decode an original, rectify it (its region, corners, levels and saturation) and resize it
+            to the blocks' and the key's sizes, as netpbm files in <dir>; sorting its pixels into inks,
+            the line and the spray is still to come, so for now it writes only its stages
+  --stages  write every intermediate picture, numbered in the order they are made; two made from
+            the same picture share a number";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq, Eq)]

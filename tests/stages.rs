@@ -54,6 +54,14 @@ fn cases() -> Vec<(&'static str, &'static str, String)> {
             settings(r#"{"saturation": 160}"#),
         ),
         (
+            "jpeg-key",
+            "great-wave.jpg",
+            settings(r#"{}"#).replace(
+                r#""blocks""#,
+                r#""key": {"width": 900, "height": 604, "window": 5}, "blocks""#,
+            ),
+        ),
+        (
             "jpeg-photograph",
             "great-wave.jpg",
             settings(
