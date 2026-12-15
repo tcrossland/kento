@@ -1,6 +1,6 @@
 # Plan: the pixel stage   (approved 2026-12-15)
 
-**Status:** in progress — Stage 5 of 6
+**Status:** in progress — Stage 6 of 6
 
 ## Goal
 
@@ -68,14 +68,14 @@ Suggested model: Sonnet 5.5 (well specified).
 - [x] `only`: a block kept to boxes gives its pixels outside them to the nearest free ink
 - Acceptance: `blocks.pgm` for the fixtures identical across platforms; unit tests for each filter.
 
-## Stage 5 — Line and spray   [current]
+## Stage 5 — Line and spray   [done]
 Suggested model: Sonnet 5.5 (well specified).
 - [x] Grey as Rec. 709 luma on the encoded values, in integers
 - [x] `key_smooth` median, the neighbourhood median, the difference clamped at 0, the threshold
 - [x] The spray: the difference turned round, kept over the `spray_over` blocks (`kept_over`)
 - Acceptance: `line.pgm` and `spray.pgm` identical across platforms; unit tests for each step.
 
-## Stage 6 — Hook-up in comic-spec   [not started]
+## Stage 6 — Hook-up in comic-spec   [current]
 Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tests).
 - [ ] In comic-spec, in its own session and worktree: `trace_art.py` writes kento's settings and reads its
       output, behind a flag, with ImageMagick still the default
@@ -226,7 +226,7 @@ Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tes
 - 2026-12-15, Stage 5 — Definition of Done commands run on macOS aarch64 on the tree committed as b0d9073 (after the
   review's fixes, before commit): `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
   `cargo build --locked --release`, `cargo test --locked` and `cargo test --locked --release` (106 tests each: 93
-  unit, 5 in `main.rs` and 8 stage) passed.
+  unit, 5 in `main.rs` and 8 stage) passed. CI run 49553640869 passed on 3196b95 on Linux aarch64 and x86_64, so the stage hashes recorded on macOS, `line.pgm`, `spray.pgm` and the `key-` stages among them, hold on both.
 
 ## Decisions
 - 2026-12-15 — Mode per ink, not per channel — on a grid of ink indices it is simpler, and it drops the second
