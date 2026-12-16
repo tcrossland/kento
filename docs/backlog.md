@@ -16,10 +16,14 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 ## Next
 
 ### Unscheduled
-- (none)
+- Curve fitting: kento writes SVG path data from the ink grid and masks, identical to comic-spec's Python fitter on every committed trace — feat — value: H, effort: H — why now: the second half of the tracer; it gets a plan of its own
+- Decide which repository owns the trace format and its JSON Schema, kento or comic-spec — chore — value: M, effort: L — why now: settle it before kento writes traces
+- A first release, v0.1.0, once the README says how to try it — chore — value: M, effort: L — why now: gives visitors a version to cite and download once the repository is public
 
 ## Later / maybe
-- (none)
+- Blur for tone masks (comic-spec's `toned`) and wavelet denoising — feat — value: L, effort: M — why now: port each when an artwork entry sets `grade` or `denoise`
+- Relative sizes in the settings, as shares of the width — feat — value: L, effort: M — why now: comic-spec passes pixels for now
+- Measure whether dropping the spare copy of the ink grid in `blocks.rs` lowers the peak memory — debt — value: L, effort: L — why now: Stage 7's review judged it unlikely to; measure before changing it
 
 ## Parked (with reason)
 - (none)
