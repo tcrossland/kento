@@ -186,6 +186,9 @@ Suggested model: Opus 5.5.
       layers' inks), hands kento the grids, and reads the trace back. An entry that sets `key_stroke` or `grade`
       is refused with it
 - [ ] `within` and `found_levels` call kento once per try; measure a `--levels` run against Python's
+- [ ] For each artwork, the longest loop and the time kento spends in `corners` and in `fit`: the work budget in
+      the backlog is set from the largest count they need, and the faster Douglas-Peucker moves to Next if any
+      artwork comes near the budget or spends most of its time in `corners` (see Decisions)
 - [ ] On the machine that made the committed traces, run `--check` over all 27 artworks with ImageMagick's
       pixels and kento's curves: each of the 108 traces must be the committed text. Then the same comparison with
       kento's pixels, Python's curves against kento's
@@ -323,6 +326,13 @@ Suggested model: Sonnet 5.5.
   corners line is the indices, a space between, or `-` for a loop of ten points or fewer, where none are looked
   for; a cubics line is the cubics, a space between, each its eight floats as 16 hexadecimal digits with a comma
   between.
+- 2026-12-16 — The quadratic Douglas-Peucker stays as Python wrote it, bounded by a work budget (backlog, Next),
+  and an exact faster version waits under Later — because a faster Douglas-Peucker would not remove the worst
+  case, since the fit's splits are quadratic too and their float sums can't be regrouped without changing the
+  bits, so the budget is needed anyway; because no real artwork has been shown slow, only a grid built to be; and
+  because a segment tree of hulls, an integer distance and Python's tie rule are a few hundred lines that could
+  part from Python before Stage 6 has proved the port. It moves up if Stage 6's measure shows an artwork near the
+  budget or spending most of its time in `corners`.
 - 2026-12-16 — Midpoints stay in half pixels until a point is read, and a run is a place in its loop, not a copy —
   because Python's copies of runs would double the memory of a long loop, and the halving is exact either way.
 - 2026-12-16 — The loops' stage files are `1-loops-<place>-<name>.txt`, a loop a line and its corners as `x,y`
