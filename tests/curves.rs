@@ -172,17 +172,17 @@ fn files_in(dir: &Path, ending: &str) -> Vec<String> {
     names
 }
 
-/// Each case in `tests/fixtures/loops`: the pixel stage's grids, and their loops against the ones comic-spec's
-/// Python found in the same grids.
+/// Each case in `tests/fixtures/curves`: the pixel stage's grids, and their loops, corners and cubics against the
+/// ones comic-spec's Python made of the same grids, each cubic's floats bit for bit.
 #[test]
-fn the_loops_are_the_ones_python_finds() {
-    let cases = Path::new(FIXTURES).join("loops");
+fn the_loops_and_cubics_are_the_ones_python_makes() {
+    let cases = Path::new(FIXTURES).join("curves");
     for line in std::fs::read_to_string(cases.join("cases.txt"))
         .unwrap()
         .lines()
     {
         let (case, original) = line.split_once(' ').unwrap();
-        let dir = scratch(&format!("loops-{case}"));
+        let dir = scratch(&format!("curves-{case}"));
         let settings = cases.join(case).join("settings.json");
         let (grids, stages) = (dir.join("pixels"), dir.join("stages"));
         let original = Path::new(FIXTURES).join(original);

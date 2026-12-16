@@ -5,12 +5,13 @@
 //! `image` (`decode`), and the tests check its output on each platform CI runs on.
 //!
 //! The curve stage, `curves`, makes a trace from those grids. So far it reads and checks them and writes the
-//! paper's layer, and finds each layer's loops (`loops`) when the stages are kept; the outlines fitted to the loops
-//! follow.
+//! paper's layer, and, when the stages are kept, finds each layer's loops (`loops`) and fits cubics to them
+//! (`fit`); the path data made from the cubics follows.
 
 pub mod blocks;
 pub mod decode;
 pub mod error;
+pub mod fit;
 pub mod key;
 pub mod loops;
 pub mod netpbm;
@@ -43,8 +44,9 @@ pub struct Pixels {
 pub struct Curved {
     /// The trace's text.
     pub trace: String,
-    /// What the fitter made on the way, as text, numbered in the order it is made: each layer's loops (`1-`), a
-    /// file a layer, named by the layer's place in the trace and its name. Empty when the stages were skipped.
+    /// What the fitter made on the way, as text, numbered in the order it is made: each layer's loops (`1-`), their
+    /// sharp corners (`2-`) and their cubics (`3-`), a file a layer, named by the layer's place in the trace and its
+    /// name, and a line a loop in each. Empty when the stages were skipped.
     pub stages: Vec<File>,
 }
 
@@ -151,11 +153,36 @@ pub fn curves(
     };
     let b = &settings.blocks;
     let last = (settings.inks.len() - 1) as u8;
-    // The loops of a layer, the `place`th of the trace: the pixels of `grid` at `level` or over.
-    let loops_of = |place: usize, name: &str, grid: &raster::Grey, level: u8| {
-        keep.file(&format!("1-loops-{place}-{name}.txt"), || {
-            loops::text(loops::loops(grid, level)).into_bytes()
+    // A focus is traced finer only if it is finer, as in Python; its boxes in a grid's pixels.
+    let focus = curves.focus.as_ref().filter(|f| f.detail != 1.0);
+    let detail = focus.map_or(1.0, |f| f.detail);
+    let boxes = |grid: &raster::Grey| {
+        focus.map_or_else(Vec::new, |f| {
+            fit::in_grid(&f.boxes, [grid.width, grid.height], settings.frame)
         })
+    };
+    // The stages of a layer, the `place`th of the trace: the pixels of `grid` at `level` or over.
+    let stages_of = |place: usize, name: &str, grid: &raster::Grey, level: u8, tolerance: f64| {
+        if keep == Stages::Skipped {
+            return Vec::new();
+        }
+        let boxes = boxes(grid);
+        let (mut found, mut sharp, mut fitted) = (String::new(), String::new(), String::new());
+        for corners in loops::loops(grid, level) {
+            let middles = loops::midpoints(&corners);
+            found.push_str(&loops::text(std::iter::once(corners)));
+            let outline = fit::outline(&middles, tolerance, &boxes, detail);
+            fit::corners_line(&mut sharp, outline.corners.as_deref());
+            fit::cubics_line(&mut fitted, &outline.cubics);
+        }
+        [
+            ("1-loops", found),
+            ("2-corners", sharp),
+            ("3-cubics", fitted),
+        ]
+        .into_iter()
+        .map(|(what, text)| (format!("{what}-{place}-{name}.txt"), text.into_bytes()))
+        .collect()
     };
     let mut stages = Vec::new();
     {
@@ -169,17 +196,23 @@ pub fn curves(
         // each ink's layer covers every later ink, so no gap opens between two fitted edges
         for level in 1..=last {
             let place = usize::from(level);
-            stages.extend(loops_of(place, &names[place], &blocks, level));
+            stages.extend(stages_of(
+                place,
+                &names[place],
+                &blocks,
+                level,
+                curves.tolerance,
+            ));
         }
     }
     let mut place = usize::from(last);
-    for (name, mask_name, asked) in [
-        ("line", "line.pgm", curves.line.is_some()),
-        ("spray", "spray.pgm", curves.spray.is_some()),
+    for (name, mask_name, over) in [
+        ("line", "line.pgm", &curves.line),
+        ("spray", "spray.pgm", &curves.spray),
     ] {
-        if !asked {
+        let Some(over) = over else {
             continue;
-        }
+        };
         // `settings::parse` refuses a line or a spray without a key
         let key = settings.key.as_ref().expect("a line or a spray has a key");
         let mask = grid(
@@ -190,7 +223,7 @@ pub fn curves(
             "a mask is 0 or 1",
         )?;
         place += 1;
-        stages.extend(loops_of(place, name, &mask, 1));
+        stages.extend(stages_of(place, name, &mask, 1, over.tolerance));
     }
     let scale = u64::from(curves.grid);
     let (width, height) = (
@@ -292,25 +325,33 @@ mod curve_tests {
     }
 
     #[test]
-    fn a_layers_loops_are_kept_as_a_stage() {
+    fn a_layers_loops_corners_and_cubics_are_kept_as_stages() {
         let settings = settings::parse(SETTINGS).unwrap();
         let given = grids();
         let file = |name: &str| Ok(given.iter().find(|(n, _)| n == name).unwrap().1.clone());
         let kept = curves(&settings, file, Stages::Kept).unwrap();
         let names: Vec<&str> = kept.stages.iter().map(|(n, _)| n.as_str()).collect();
+        let layers = ["1-night", "2-sea", "3-line", "4-spray"];
+        let expected: Vec<String> = layers
+            .iter()
+            .flat_map(|l| ["1-loops", "2-corners", "3-cubics"].map(|s| format!("{s}-{l}.txt")))
+            .collect();
+        assert_eq!(names, expected);
+        // the sea's layer is the pixels of ink 2: two single pixels, each drawn straight round its four midpoints
+        let text = |n: usize| String::from_utf8_lossy(&kept.stages[n].1).into_owned();
+        assert_eq!(text(3), "2,0 3,0 3,1 2,1\n0,1 1,1 1,2 0,2\n");
+        assert_eq!(text(4), "-\n-\n");
+        let first = text(5).lines().next().unwrap().to_string();
+        let cubics: Vec<&str> = first.split(' ').collect();
+        assert_eq!(cubics.len(), 4);
+        // from (2.5, 0) to (3, 0.5), its control points at its ends
+        let [a, b] = [2.5f64, 0.0].map(|v| format!("{:016x}", v.to_bits()));
+        let [c, d] = [3.0f64, 0.5].map(|v| format!("{:016x}", v.to_bits()));
         assert_eq!(
-            names,
-            [
-                "1-loops-1-night.txt",
-                "1-loops-2-sea.txt",
-                "1-loops-3-line.txt",
-                "1-loops-4-spray.txt"
-            ]
-        );
-        // the sea's layer is the pixels of ink 2: two single pixels
-        assert_eq!(
-            String::from_utf8_lossy(&kept.stages[1].1),
-            "2,0 3,0 3,1 2,1\n0,1 1,1 1,2 0,2\n"
+            cubics[0],
+            [&a, &b, &a, &b, &c, &d, &c, &d]
+                .map(|s| s.as_str())
+                .join(",")
         );
         let skipped = curves(&settings, file, Stages::Skipped).unwrap();
         assert_eq!(skipped.trace, kept.trace);

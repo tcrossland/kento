@@ -15,3 +15,5 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - `kento curves <settings.json> <dir> -o <trace.json>`, the start of the curve stage: it checks the grids `kento pixels` wrote against the settings and writes a trace holding the paper's layer alone. The settings gain `names` and `curves`, which `kento pixels` ignores.
 - `kento curves --stages <dir>` writes each layer's loops, the closed boundaries of its pixels that the outlines will be fitted to, as text: a file a layer (`1-loops-<place>-<name>.txt`), a loop a line, its corners as `x,y`. The loops and their order are those of comic-spec's `trace_art.py`. The trace itself still holds the paper's layer alone.
 - Floats in the settings are read as the exact double their text names (`serde_json`'s `float_roundtrip`).
+- `kento curves --stages` fits cubic Béziers to each layer's loops, as comic-spec's `trace_art.py` does, and writes their corners (`2-corners-<place>-<name>.txt`) and cubics (`3-cubics-<place>-<name>.txt`), each float as its 16 hexadecimal digits.
+- A `curves.focus` box with no area, its left not left of its right or its top not above its bottom, is refused.
