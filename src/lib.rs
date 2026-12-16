@@ -4,8 +4,8 @@
 //! code, so its arithmetic is the same on every platform. Decoding is the exception: it goes through zune-jpeg and
 //! `image` (`decode`), and the tests check its output on each platform CI runs on.
 //!
-//! The curve stage, `curves`, makes a trace from those grids. So far it reads and checks them and writes the
-//! paper's layer; the inks' outlines, the line and the spray follow.
+//! The curve stage, `curves`, makes a trace from those grids. So far it reads and checks them, finds each layer's
+//! loops (`loops`) and writes the paper's layer; the outlines fitted to the loops follow.
 
 pub mod blocks;
 pub mod decode;
@@ -37,8 +37,18 @@ pub struct Pixels {
     pub stages: Vec<File>,
 }
 
-/// Whether the pixel stage keeps its intermediate pictures. Each copy is as large as the picture it shows, so it is
-/// made only when a caller wants it.
+/// What the curve stage made of the grids.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Curved {
+    /// The trace's text.
+    pub trace: String,
+    /// What the fitter made on the way, as text, numbered in the order it is made: each layer's loops (`1-`), a
+    /// file a layer, named by the layer's place in the trace and its name. Empty when the stages were skipped.
+    pub stages: Vec<File>,
+}
+
+/// Whether a stage of kento keeps what it made on the way. Each copy is as large as what it shows, so it is made
+/// only when a caller wants it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stages {
     Kept,
@@ -124,15 +134,15 @@ fn grid(
     Ok(read)
 }
 
-/// The curve stage: the trace of the grids the pixel stage wrote, as its text. The settings must have `curves`,
-/// and are looked at before any grid is asked for. `file` gives a grid's bytes by its name, a binary PGM:
-/// `blocks.pgm`, then `line.pgm` and `spray.pgm` if `curves` traces them, each asked for once, when it is needed,
-/// so no two are held as files together. Each is checked before anything is traced: its size, and that every
-/// pixel is an ink or, in a mask, 0 or 1.
+/// The curve stage: the trace of the grids the pixel stage wrote. The settings must have `curves`, and are looked
+/// at before any grid is asked for. `file` gives a grid's bytes by its name, a binary PGM: `blocks.pgm`, then
+/// `line.pgm` and `spray.pgm` if `curves` traces them, each asked for once, when it is needed, so no two are held
+/// together. Each is checked before it is traced: its size, and that every pixel is an ink or, in a mask, 0 or 1.
 pub fn curves(
     settings: &Settings,
     mut file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
-) -> Result<String, Error> {
+    keep: Stages,
+) -> Result<Curved, Error> {
     let (Some(curves), Some(names)) = (&settings.curves, &settings.names) else {
         return Err(Error::Settings(
             "curves and names are needed to trace the grids".into(),
@@ -140,30 +150,46 @@ pub fn curves(
     };
     let b = &settings.blocks;
     let last = (settings.inks.len() - 1) as u8;
-    // each grid is dropped once checked, until the outlines are traced from it
-    grid(
-        "blocks.pgm",
-        file("blocks.pgm")?,
-        [b.width, b.height],
-        last,
-        &format!("the last of the {} inks is {last}", settings.inks.len()),
-    )?;
-    for (name, asked) in [
-        ("line.pgm", curves.line.is_some()),
-        ("spray.pgm", curves.spray.is_some()),
+    // The loops of a layer, the `place`th of the trace: the pixels of `grid` at `level` or over.
+    let loops_of = |place: usize, name: &str, grid: &raster::Grey, level: u8| {
+        keep.file(&format!("1-loops-{place}-{name}.txt"), || {
+            loops::text(loops::loops(grid, level)).into_bytes()
+        })
+    };
+    let mut stages = Vec::new();
+    {
+        let blocks = grid(
+            "blocks.pgm",
+            file("blocks.pgm")?,
+            [b.width, b.height],
+            last,
+            &format!("the last of the {} inks is {last}", settings.inks.len()),
+        )?;
+        // each ink's layer covers every later ink, so no gap opens between two fitted edges
+        for level in 1..=last {
+            let place = usize::from(level);
+            stages.extend(loops_of(place, &names[place], &blocks, level));
+        }
+    }
+    let mut place = usize::from(last);
+    for (name, mask_name, asked) in [
+        ("line", "line.pgm", curves.line.is_some()),
+        ("spray", "spray.pgm", curves.spray.is_some()),
     ] {
         if !asked {
             continue;
         }
         // `settings::parse` refuses a line or a spray without a key
         let key = settings.key.as_ref().expect("a line or a spray has a key");
-        grid(
-            name,
-            file(name)?,
+        let mask = grid(
+            mask_name,
+            file(mask_name)?,
             [key.width, key.height],
             1,
             "a mask is 0 or 1",
         )?;
+        place += 1;
+        stages.extend(loops_of(place, name, &mask, 1));
     }
     let scale = u64::from(curves.grid);
     let (width, height) = (
@@ -175,7 +201,10 @@ pub fn curves(
         fill: settings.inks[0].hex(),
         d: trace::paper(width, height),
     }];
-    Ok(trace::document(width, height, &layers))
+    Ok(Curved {
+        trace: trace::document(width, height, &layers),
+        stages,
+    })
 }
 
 #[cfg(test)]
@@ -211,14 +240,16 @@ mod curve_tests {
     /// The curve stage on `grids`, and the names it asked for, in order.
     fn ran(grids: &[File], settings: &str) -> (Result<String, Error>, Vec<String>) {
         let mut asked = Vec::new();
-        let made = curves(&settings::parse(settings).unwrap(), |name| {
+        let file = |name: &str| {
             asked.push(name.to_string());
             grids
                 .iter()
                 .find(|(n, _)| n == name)
                 .map(|(_, bytes)| bytes.clone())
                 .ok_or_else(|| Error::Grid(format!("{name}: there is none")))
-        });
+        };
+        let settings = settings::parse(settings).unwrap();
+        let made = curves(&settings, file, Stages::Skipped).map(|made| made.trace);
         (made, asked)
     }
 
@@ -257,6 +288,32 @@ mod curve_tests {
             "settings: curves and names are needed to trace the grids"
         );
         assert!(asked.is_empty());
+    }
+
+    #[test]
+    fn a_layers_loops_are_kept_as_a_stage() {
+        let settings = settings::parse(SETTINGS).unwrap();
+        let given = grids();
+        let file = |name: &str| Ok(given.iter().find(|(n, _)| n == name).unwrap().1.clone());
+        let kept = curves(&settings, file, Stages::Kept).unwrap();
+        let names: Vec<&str> = kept.stages.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "1-loops-1-night.txt",
+                "1-loops-2-sea.txt",
+                "1-loops-3-line.txt",
+                "1-loops-4-spray.txt"
+            ]
+        );
+        // the sea's layer is the pixels of ink 2: two single pixels
+        assert_eq!(
+            String::from_utf8_lossy(&kept.stages[1].1),
+            "2,0 3,0 3,1 2,1\n0,1 1,1 1,2 0,2\n"
+        );
+        let skipped = curves(&settings, file, Stages::Skipped).unwrap();
+        assert_eq!(skipped.trace, kept.trace);
+        assert!(skipped.stages.is_empty());
     }
 
     #[test]
