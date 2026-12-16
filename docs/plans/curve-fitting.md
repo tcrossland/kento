@@ -174,13 +174,21 @@ Suggested model: Sonnet 5.5.
 - [ ] A test that each case's trace is the file Python made, kept beside the fixtures, so the hashes can't be
       blessed away from Python unnoticed
 - [ ] Refusals tested through the binary: a missing grid, a grid of the wrong size, a value that is no ink
+- [ ] A CI job for `wasm32-wasip2`: the unit tests under Wasmtime as cargo's runner, then `kento.wasm` run under
+      `wasmtime` on every stage case and curve fixture, against the same `stages.sha256` and expected files. The
+      tests that start `kento` with `Command` can't run inside Wasm, so a native step runs the binary. A NaN's bits
+      are Wasm's one nondeterminism, so none may reach the output (backlog item)
 - [ ] `docs/architecture.md` gains the curve stage: its steps, its modules and how each stays the same
       everywhere; `README.md` and `CHANGELOG.md` (Unreleased) gain the command
-- Acceptance: CI is green on Linux aarch64 and x86_64 for the pull request and on macOS aarch64 after the merge,
-  all against one hash file.
+- Acceptance: CI is green on Linux aarch64 and x86_64 and on `wasm32-wasip2` for the pull request, and on macOS
+  aarch64 after the merge, all against one hash file.
 
 ## Stage 6 — Hook-up in comic-spec, and every artwork   [not started]
 Suggested model: Opus 5.5.
+- [ ] Before the hook-up, decide in an ADR how comic-spec runs kento: a native binary as a subprocess, `kento.wasm`
+      under the `wasmtime` Python package (backlog item), or PyO3. Measure first: `kento.wasm` against native on
+      the largest artwork, in time and in peak memory against wasm32's 4 GiB; and read the `wasmtime` package's
+      licence from its own metadata
 - [ ] In comic-spec, in its own session and worktree: `--curves kento` beside `--pixels`, with Python's fitter
       still the default. `trace_art.py` writes the `curves` settings from an entry (`sizes`, the focus, the
       layers' inks), hands kento the grids, and reads the trace back. An entry that sets `key_stroke` or `grade`
