@@ -444,6 +444,12 @@ Suggested model: Sonnet 5.5.
   `cargo clippy --all-targets -- -D warnings` (and for `wasm32-wasip2`), `cargo build --release`, `cargo test` and
   `cargo test --release` passed (164, 8, 8, 9); the Wasm job's tests passed too (164 and 6 in Wasm, then 8 and 9
   starting `kento.wasm`). No stage hash moved.
+- 2026-12-16, Stage 5 — Re-run on `2c903da..01acbdc`, standard: `/code-review medium` (one nit, no figures of its
+  own), then `minnel:code-reviewer` on Sonnet at medium effort (30 s, 23,404 tokens): no Critical, no Warning. It
+  confirmed each fix, the Wasmtime hash against GitHub's digest, and the stage tests (9 passed). The nit, rated a
+  Suggestion, is left: under Wasm the non-UTF-8 test matches Wasmtime's wording, which can change only when the
+  pin moves, and its exit-code and nothing-written checks stand without it. No further run is due. Linux and the
+  Wasm job await the pull request's CI, and macOS the merge.
 
 ## Decisions
 - 2026-12-16 — A `curves.focus` box with no area (`x0 >= x1` or `y0 >= y1`) is refused — because comic-spec's
