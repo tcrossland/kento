@@ -1,0 +1,112 @@
+# Plan: the coarseness search   (approved 2026-12-16)
+
+**Status:** in progress — Stage 1 of 4
+
+## Goal
+
+`kento curves <settings.json> <dir> -o <trace.json> --budget <bytes> [--finest <by>]` finds the finest trace of at
+most `budget` bytes as comic-spec's `within` does, and writes the same trace and the same coarseness `by`. It
+reads the grids and finds each layer's loops once, where comic-spec runs `kento curves` once a try and each run
+finds every loop again: on `yomei-gate` that was 17.2 s of 22.7 s, fitting 1.5 s of it
+([curve-fitting plan](archive/curve-fitting.md), Stage 6).
+
+Done means: the search writes the same trace bytes and the same `by` as comic-spec's Python `within`, checked
+against fixtures made from comic-spec by `tests/fixtures/curves/make.py`; the loops kept between tries are
+measured against the memory a grid at the limit allows; no stage hash moves; the Definition of Done is met.
+
+## Out of scope
+
+- comic-spec's side: `curve_settings` sending the sizes at coarseness 1 with `coarseness` and `speck`, `run_kento`
+  reading standard output, and a new release pin.
+- `kento trace --budget`, and `found_levels`' stepping of a found coarseness (`_up`).
+- Stopping a try once it is over budget: a later layer could still be refused, and Python's search would then
+  fail where kento's would go on.
+
+## What `within` computes
+
+- `lo, hi = finest, 8.0`. The try at `hi` first: over budget, the search is refused (the coarsest trace is N
+  bytes). Then the try at `lo` (the entry's own settings when `lo` is 1): within budget, it returns `(text, lo)`.
+- Seven times: `mid = sqrt(lo*hi)`; within budget, `best, by, hi = text, mid, mid`, else `lo = mid`. It returns
+  `(best, by)`, and `by` is 8.0 if no `mid` fitted.
+- A try at `by` is `coarser(art, by)`, coarseness `B = c0*by`, `c0` the entry's own. `sizes` makes each tolerance
+  `r*B` and each area `(r*B)*B`, `r` its size at coarseness 1. The line's and the spray's least area in a focus
+  is `max(min_area(B)/(d*d), finest*FOCUS_SPECK)` (`curve_settings`, `layers`).
+- `len(text)` counts characters; kento's trace is ASCII (names are checked plain), so that is its bytes.
+
+## Models
+
+Suggested per stage; judgements, not from a measured run.
+
+| Stage | Model | Why |
+|---|---|---|
+| 1 | Sonnet 5.5 | Settled design; equivalence tests check it. |
+| 2 | Opus 5.5 | The cache must charge each try exactly as a lone run would: subtle, and easy to get wrong quietly. |
+| 3 | Sonnet 5.5 | `make.py` has the pattern; Opus 5.5 if the regenerated fixtures differ. |
+| 4 | Sonnet 5.5 | Measurement and prose; Opus 5.5 if the cache doesn't fit the memory. |
+
+---
+
+## Stage 1 — `coarseness` and `speck` in the settings   [current]
+
+- [ ] `curves.coarseness` (default 1) and `curves.line.speck` / `curves.spray.speck`, validated; `speck` refused
+      beside `least` — files: `src/settings.rs`
+- [ ] Each tolerance used is `tolerance*coarseness`, each area `min_area*coarseness*coarseness`; the least in a
+      focus `max(min_area(c)/(d*d), speck)` — files: `src/lib.rs`, `src/trace.rs`
+- [ ] Tests: a coarseness `c` traces as `tolerance r*c` and `min_area (r*c)*c` at coarseness 1; a `speck` as the
+      `least` it works out to
+- Acceptance: `cargo test` passes with `tests/fixtures/stages.sha256` and the curve fixtures unchanged.
+
+## Stage 2 — The search in the library   [not started]
+
+- [ ] Split `trace::traced` into finding a layer's loops (walk, area at a floor, midpoints, focus test, sharp
+      corners) and fitting found loops; the plain run still streams a loop at a time and charges as now — files:
+      `src/trace.rs`, `src/fit.rs`
+- [ ] `search`: `within`'s loop over the loops found once, each try charged to its own run's allowance; a new
+      `Error::Budget` — files: `src/lib.rs`, `src/error.rs`
+- [ ] Tests: each try equals `curves` at its coarseness, bytes and refusals; the bisection's branches; the
+      refusal over budget
+- Acceptance: unit tests pass; the plain run's output and work counts unchanged.
+
+## Stage 3 — Command line and comic-spec's fixtures   [not started]
+
+- [ ] `--budget <bytes>`, `--finest <by>`, the `{"by":…}` line on standard output, `--stages` and `--work`
+      refused beside `--budget` — files: `src/main.rs`
+- [ ] `make.py` also runs comic-spec's `within`, `coarser` and `sizes`, writing `budget-*.json` and their list:
+      `png-line-spray`, `png-discs` and `jpeg-only`; the finest fitting, a bisection, a budget too small;
+      `c0 = 1.4` and `finest = 0.25` among them — files: `tests/fixtures/curves/`
+- [ ] Regenerated against comic-spec's current `main`, every existing fixture byte-identical; the README pins
+      the commit — files: `tests/fixtures/README.md`
+- [ ] `tests/curves.rs` runs each listed search and compares the trace and `by`
+- Acceptance: the curve tests pass natively and with `KENTO_WASM` on a fresh `kento.wasm`.
+
+## Stage 4 — Measure, document   [not started]
+
+- [ ] Peak memory and time of a search on a 100-megapixel grid built to keep just under 2^24 points at the
+      finest coarseness (many small patches; one long loop), against a plain run, natively and under `wasmtime`
+- [ ] Time on `yomei-gate`'s `high` grids: nine plain runs against one search
+- [ ] `docs/architecture.md`, the usage, `CHANGELOG.md` (Unreleased), the backlog
+- Acceptance: the Definition of Done; `/minnel:premerge` before merge.
+
+## Deviations
+
+## Decisions
+
+- 2026-12-16 — The settings stay version 1 and gain two optional fields. `curves.coarseness` (default 1) scales
+  each tolerance by it and each area by it twice, in that order, as `sizes` does; `x*1.0` is exact, so settings
+  without it mean what they did and no hash moves. `speck` on the line or the spray makes the least area in a
+  focus `max(min_area(c)/(d*d), speck)`, comic-spec's floor; `least` stays an override, and the two are refused
+  together. The alternative, a version 2 whose `least` is the floor, would have kento read two versions.
+- 2026-12-16 — `by` goes to standard output as one JSON line, `{"by":…}`, after the trace is written. serde_json
+  writes the shortest digits that read back as the same double, so Python's `json` reads `within`'s value.
+- 2026-12-16 — Each try has a run's allowance and is charged as a lone run at its coarseness is: a try a lone run
+  would refuse is refused by the same limit. The search makes at most nine tries, so its work is bounded by nine
+  runs'.
+- 2026-12-16 — What is kept between tries: each layer's loops that pass the area test at the finest coarseness a
+  search can try, `c0*finest` (every try is at least that coarse, and each area threshold grows with the
+  coarseness), each as its twice-area, its midpoints, whether it touches a focus box, and its sharp corners with
+  the skeleton's visits, which no tolerance changes. Keeping them is charged against `MOST_POINTS` and the loop
+  cap, refused as a lone run would be. Python's search fails there too, since its try at `finest` holds every
+  kept point and every try walks every loop, though it may name another limit first; that order isn't
+  reproduced. The best try is kept as layers and written once.
+
+## Corrections
