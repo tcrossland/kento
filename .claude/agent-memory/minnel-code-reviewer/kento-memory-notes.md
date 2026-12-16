@@ -34,3 +34,9 @@ See [[kento-review-notes]].
 - Fit stage, be97aa2 (2026-12-16): `--stages` now costs about 34 bytes a corner (a 4,096-wide comb of 9M corners
   peaked at 307 MB), so the 133M-corner tree is about 4.5 GB, extrapolated and not run, against the plan's 2.34 GB
   for an uncommitted build without `--stages`. Time there is the quadratic Douglas-Peucker (931 s, per the plan).
+- Work limits, 44145bd (claude/work-budget, 2026-12-16): curve-stage grids are held to 100 MP (`settings::
+  MOST_SIZE_PIXELS`), not the original's 150 MP. `loops::loops` yields one loop at a time but `walk` builds its whole
+  `Vec<Corner>` (8 B a corner) before `hold` charges, so the pre-charge peak is that Vec's doubling: a loop over
+  2^27 = 134,217,728 corners takes a 2 GiB capacity (3 GiB while it reallocates). The measured 133.3M-corner tree is
+  0.7% under that step; the derived ceiling is 2WH+W+H = 200M edges at 100 MP, so the doc's "under 3 GiB" is not
+  derived. `hold` is a cumulative count over the run, not a simultaneous one. Tests pass in debug (177/10/12/2/9).
