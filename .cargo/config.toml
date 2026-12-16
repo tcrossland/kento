@@ -1,0 +1,4 @@
+# kento.wasm uses Wasm's fixed-width SIMD: its results are as exact as scalar code's, and every runtime kento
+# targets has it on by default. Never relaxed SIMD (`+relaxed-simd`), whose results may differ from host to host.
+[target.wasm32-wasip2]
+rustflags = ["-C", "target-feature=+simd128"]
