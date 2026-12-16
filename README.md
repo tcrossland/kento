@@ -56,7 +56,7 @@ wasmtime run --dir . kento.wasm --help
 
 **From source.** With Rust 1.100 or later, `cargo build --release` builds `target/release/kento`, which gives the same bytes.
 
-**A first trace.** In a clone of this repository, with `kento.wasm` copied to its root, trace *The Great Wave* with one of the test settings:
+**A first trace.** In a clone of this repository, with `kento.wasm` downloaded or copied to its root, trace *The Great Wave* with one of the test settings:
 
 ```bash
 wasmtime run --dir . kento.wasm pixels tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg -o out && wasmtime run --dir . kento.wasm curves tests/fixtures/curves/jpeg-line-spray/settings.json out -o great-wave.json
@@ -70,7 +70,8 @@ wasmtime run --dir . kento.wasm pixels tests/fixtures/curves/jpeg-line-spray/set
 - `frame`: the width and height the trace is drawn at;
 - `inks`: the flat colours as `#RRGGBB`, the paper first;
 - `blocks`: the size the picture is sorted into inks at, and its `median` and `mode` windows;
-- optionally `space`, the colour space the nearest ink is found in (`sRGB` or `Oklab`), `rectify` (crop, perspective, levels, saturation), and `key` with `line` and `spray` for the masks;
+- optionally `space`, the colour space the nearest ink is found in (`sRGB` or `Oklab`), and `rectify` (crop, perspective, levels, saturation);
+- optionally `key` (how the picture is read for the masks), and `line` and `spray`, the masks themselves;
 - `names` (each ink's layer name) and `curves` (how finely each layer is traced), which only `curves` reads.
 
 Unknown keys are refused. Each field is described in [`src/settings.rs`](src/settings.rs), and `tests/fixtures/curves/*/settings.json` hold examples.

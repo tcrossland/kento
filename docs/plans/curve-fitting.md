@@ -192,7 +192,7 @@ Suggested model: Opus 5.5.
 - [x] kento's first release, cut by the maintainer, with `kento.wasm` attached and its SHA-256 given, for comic-spec to
       pin ([ADR 0002](../design/0002-comic-spec-runs-kento-wasm.md)). `.github/workflows/release.yml` builds,
       tests and attaches it when a release is published
-- [ ] In comic-spec, in its own session and worktree: `--curves kento` beside `--pixels`, with Python's fitter
+- [x] In comic-spec, in its own session and worktree: `--curves kento` beside `--pixels`, with Python's fitter
       still the default. Both stages run `kento.wasm` in process through the `wasmtime` package (ADR 0002), with
       `$KENTO` naming a native build as the override; `--pixels kento` moves to it too. `trace_art.py` writes
       the `curves` settings from an entry (`sizes`, the focus, the layers' inks), points `kento curves` at the
@@ -200,7 +200,7 @@ Suggested model: Opus 5.5.
       still does itself (`--stages` pictures). An entry that sets `key_stroke` or `grade` is refused with it.
       `--levels`, `--bench` and `--tune` run `kento pixels` once and `kento curves` once per try, so Stage 7's
       `kento trace` serves single traces and doesn't replace the two calls
-- [ ] In comic-spec: with kento's pixels, `--check` passes a level only when the fresh trace is the committed
+- [x] In comic-spec: with kento's pixels, `--check` passes a level only when the fresh trace is the committed
       text. `apart`'s `CLOSE` allows for another build of ImageMagick, which kento's pixels don't need
 - [ ] `within` and `found_levels` call kento once per try; measure a `--levels` run against Python's. If the
       tries' rereading of the grids dominates, the coarseness search in the backlog moves to Next
@@ -212,7 +212,7 @@ Suggested model: Opus 5.5.
       kento's pixels, Python's curves against kento's
 - [ ] Each artwork that differs is followed to the step where the two part, with `--stages`, and fixed in kento
       or settled by the rule above
-- [ ] Before the comparison: `_worst`, `_reparameterise`, `trace` and `layers` in `trace_art.py` square by
+- [x] Before the comparison: `_worst`, `_reparameterise`, `trace` and `layers` in `trace_art.py` square by
       multiplying (`x*x` for `x**2`), as kento does (Stage 3's Deviations), and `_number` works in integers
       (Stage 4's); the committed traces that moves are made again. `within` bisects with `math.sqrt(lo*hi)` for
       `(lo*hi)**.5`, the platform's `pow`, so `--levels` searches the same coarsenesses on every machine (its
@@ -548,6 +548,23 @@ Suggested model: Sonnet 5.5.
   loses its template's comments and placeholders. The commands were run with the released `kento.wasm` (its
   trace is `tests/fixtures/curves/jpeg-line-spray/trace-0.json`, and the native build's is the same); the
   download URL answers 404 until the repository is public. Stage 7's README step then makes the two commands one.
+- 2026-12-16, Stage 6 — Pre-merge review of `5e7b09a..4e7f154`, light: `minnel:code-reviewer` on Sonnet at low
+  effort (21 s, 25,932 tokens): no Critical, one Warning, three Suggestions. The Warning: the README's settings
+  list put `line` and `spray` under `key`, where they are keys of their own beside it, and kento refuses unknown
+  keys. Suggestions: say the download goes in the clone for the first trace; update the README when Stage 7 makes
+  the two commands one (already a Stage 7 step); and check the reviewer's notes for personal data before going
+  public (a search of every tracked file for email addresses and absolute paths had found none). The branch
+  merged before the findings were fixed; the next entry fixes them.
+- 2026-12-16, Stage 6 — After that review, on its own branch: the README's settings list gives `key`, `line` and
+  `spray` a line of their own, in the wording the Warning suggested, and the first trace says `kento.wasm` is
+  downloaded or copied to the clone's root. Prose only, with the suggested wording, so no re-run is due.
+- 2026-12-16, Stage 6 — The hook-up is merged into comic-spec's `main` (8598cd2), which ticks three steps.
+  `trace_art.py` runs both stages through `kento.wasm` in process, or the native kento `$KENTO` names, and refuses
+  `key_stroke` and `grade` with kento's pixels; `--check` passes a level by kento's pixels only on the same text;
+  and the fitter squares by multiplying, `_number` works in integers and `within` bisects with `math.sqrt`. That
+  last change moved no committed trace: with ImageMagick's pixels, the old and new fitters gave the committed text
+  for all 108 traces. A symlinked original is granted the linked file's folder. comic-spec's own reviews and checks
+  are recorded in its commits. Its CI skips the tests that need kento, which it doesn't download.
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
