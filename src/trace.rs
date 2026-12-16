@@ -8,7 +8,7 @@
 use std::fmt::Write as _;
 
 use crate::fit::{self, FocusBox};
-use crate::loops;
+use crate::loops::{self, HalfPixels};
 use crate::path::write_path;
 use crate::raster::Grey;
 
@@ -32,6 +32,31 @@ pub struct Tracing {
     pub decimals: u32,
     /// Whether to time the fit, which reads the clock twice a loop.
     pub timed: bool,
+}
+
+impl Tracing {
+    /// The boxes a run is fitted closer in: none unless the focus is finer.
+    fn focus_boxes(&self) -> &[FocusBox] {
+        if self.detail == 1.0 { &[] } else { &self.boxes }
+    }
+
+    /// The area a patch with a point in a box is kept from, as Python's `trace` works it out.
+    fn least_area(&self) -> f64 {
+        self.least.map_or_else(
+            || self.min_area / (self.detail * self.detail),
+            |least| least.min(self.min_area),
+        )
+    }
+
+    /// Whether a loop of twice the area `twice` is large enough to keep anywhere, and whether, if not, it is large
+    /// enough to keep in a box: the test `traced` takes before it holds a loop's points.
+    fn sizes_up(&self, twice: i64, boxes: &[FocusBox], least: f64) -> (bool, bool) {
+        let large = loops::at_least(twice, self.min_area);
+        (
+            large,
+            !large && !boxes.is_empty() && loops::at_least(twice, least),
+        )
+    }
 }
 
 /// What one grid at one level came to.
@@ -70,11 +95,7 @@ pub fn traced(
     keep_stages: bool,
     left: &mut fit::Allowance,
 ) -> Result<Traced, fit::Over> {
-    let boxes: &[FocusBox] = if how.detail == 1.0 { &[] } else { &how.boxes };
-    let least = how.least.map_or_else(
-        || how.min_area / (how.detail * how.detail),
-        |least| least.min(how.min_area),
-    );
+    let (boxes, least) = (how.focus_boxes(), how.least_area());
     let mut d = String::new();
     let mut stages = keep_stages.then(<[String; 3]>::default);
     let mut effort = Effort::default();
@@ -83,8 +104,7 @@ pub fn traced(
     while let Some(corners) = walk.next_within(left.loop_points) {
         let corners = corners.map_err(|_| fit::Over::Loop)?;
         let twice = loops::twice_area(&corners);
-        let large = loops::at_least(twice, how.min_area);
-        let small = !large && !boxes.is_empty() && loops::at_least(twice, least);
+        let (large, small) = how.sizes_up(twice, boxes, least);
         if !large && !small && stages.is_none() {
             continue;
         }
@@ -119,6 +139,104 @@ pub fn traced(
     Ok(Traced { d, stages, effort })
 }
 
+/// A loop of one grid at one level, found once to be traced at many coarsenesses, none finer than the one it was
+/// found at (`found`).
+#[derive(Debug, Clone)]
+pub enum Found {
+    /// A loop held at that coarseness but never kept: a small patch out of every box. Only its points are charged.
+    Held { twice: i64, points: u64 },
+    /// A loop kept at that coarseness, which a coarser one may leave out: what fitting it at any tolerance takes.
+    Kept {
+        twice: i64,
+        middles: Vec<HalfPixels>,
+        /// Whether a point of it is in a box, if there are boxes.
+        in_focus: bool,
+        sharp: Option<fit::Sharp>,
+    },
+}
+
+/// The loops of `grid` at `level` that `traced` holds with `floor`, the finest of the coarsenesses they will be
+/// traced at, in the order `traced` meets them: a loop it leaves out with `floor` is left out with any coarser
+/// tracing, whose areas are no smaller. What finding them takes is charged to `left` as `traced` charges it, the
+/// loop cap, each loop's points held and the skeletons of those kept, so finding them is refused where the
+/// trace at `floor` would be, or earlier.
+pub fn found(
+    grid: &Grey,
+    level: u8,
+    floor: &Tracing,
+    left: &mut fit::Allowance,
+) -> Result<Vec<Found>, fit::Over> {
+    let (boxes, least) = (floor.focus_boxes(), floor.least_area());
+    let mut out = Vec::new();
+    let mut walk = loops::loops(grid, level);
+    while let Some(corners) = walk.next_within(left.loop_points) {
+        let corners = corners.map_err(|_| fit::Over::Loop)?;
+        let twice = loops::twice_area(&corners);
+        let (large, small) = floor.sizes_up(twice, boxes, least);
+        if !large && !small {
+            continue;
+        }
+        let points = corners.len() as u64;
+        left.hold(points)?;
+        let middles = loops::midpoints(&corners);
+        drop(corners);
+        let in_focus = !boxes.is_empty() && fit::in_focus(&middles, boxes);
+        if !large && !in_focus {
+            out.push(Found::Held { twice, points });
+            continue;
+        }
+        let sharp = fit::sharp(&middles, left)?;
+        out.push(Found::Kept {
+            twice,
+            middles,
+            in_focus,
+            sharp,
+        });
+    }
+    Ok(out)
+}
+
+/// The path data `traced` writes for the loops `found` found, traced as `how` says, which must be no finer than
+/// the tracing they were found with: each loop charged to `left` as `traced` charges it.
+pub fn refitted(
+    found: &[Found],
+    how: &Tracing,
+    left: &mut fit::Allowance,
+) -> Result<String, fit::Over> {
+    let (boxes, least) = (how.focus_boxes(), how.least_area());
+    let mut d = String::new();
+    for loop_ in found {
+        let (Found::Held { twice, .. } | Found::Kept { twice, .. }) = *loop_;
+        let (large, small) = how.sizes_up(twice, boxes, least);
+        if !large && !small {
+            continue;
+        }
+        match loop_ {
+            Found::Held { points, .. } => left.hold(*points)?,
+            Found::Kept {
+                middles,
+                in_focus,
+                sharp,
+                ..
+            } => {
+                left.hold(middles.len() as u64)?;
+                if large || *in_focus {
+                    let cubics = fit::outlined_at(
+                        middles,
+                        sharp.as_ref(),
+                        how.tolerance,
+                        boxes,
+                        how.detail,
+                        left,
+                    )?;
+                    write_path(&mut d, &cubics, how.scale, how.decimals, left)?;
+                }
+            }
+        }
+    }
+    Ok(d)
+}
+
 /// One layer of a trace.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Layer {
@@ -133,6 +251,16 @@ pub struct Layer {
 /// The paper's path: the whole frame.
 pub fn paper(width: u64, height: u64) -> String {
     format!("M0 0h{width}v{height}h-{width}z")
+}
+
+/// The length in bytes of the text `document` writes for these layers, worked out without writing it.
+pub fn document_len(width: u64, height: u64, layers: &[Layer]) -> u64 {
+    let head = format!(r#"{{"width":{width},"height":{height},"layers":["#).len();
+    let each: usize = layers
+        .iter()
+        .map(|l| l.name.len() + l.fill.len() + l.d.len() + r#"{"name":"","fill":"","d":""}"#.len())
+        .sum();
+    (head + each + layers.len().saturating_sub(1) + "]}\n".len()) as u64
 }
 
 /// The trace's text: one line of JSON with no spaces, and a newline after it. It is written into one `String` of
@@ -439,6 +567,47 @@ mod tests {
     }
 
     #[test]
+    fn loops_found_once_trace_as_they_would_at_any_coarser_tracing() {
+        // at a least area of 16, 4 in the box: the left speck is kept, the right one only held
+        let floor = focused(how(1.0, 16.0), &[LEFT], 2.0);
+        let found = found(&specks(), 1, &floor, &mut fit::Allowance::unlimited()).unwrap();
+        assert!(matches!(
+            found[..],
+            [
+                Found::Kept { in_focus: true, .. },
+                Found::Held { points: 12, .. }
+            ]
+        ));
+        let grid = wavy();
+        let wavy_floor = focused(how(1.0, 12.0), &[[0.0, 0.0, 60.0, 120.0]], 3.0);
+        let wavy_found = found_all(&grid, &wavy_floor);
+        for (tolerance, min_area) in [(1.0, 16.0), (2.5, 30.0), (4.0, 99.0)] {
+            for (grid, floor, loops) in [
+                (specks(), &floor, &found),
+                (wavy(), &wavy_floor, &wavy_found),
+            ] {
+                let coarser = Tracing {
+                    tolerance,
+                    min_area,
+                    ..floor.clone()
+                };
+                let (mut a, mut b) = (fit::Allowance::unlimited(), fit::Allowance::unlimited());
+                let alone = traced(&grid, 1, &coarser, false, &mut a).unwrap().d;
+                assert_eq!(refitted(loops, &coarser, &mut b).unwrap(), alone);
+                // and charged alike
+                assert_eq!(
+                    (a.visits, a.points, a.trace_bytes),
+                    (b.visits, b.points, b.trace_bytes)
+                );
+            }
+        }
+    }
+
+    fn found_all(grid: &Grey, floor: &Tracing) -> Vec<Found> {
+        found(grid, 1, floor, &mut fit::Allowance::unlimited()).unwrap()
+    }
+
+    #[test]
     fn the_paper_is_the_frame() {
         assert_eq!(paper(1200, 800), "M0 0h1200v800h-1200z");
     }
@@ -466,6 +635,12 @@ mod tests {
                 "\n"
             )
         );
+        assert_eq!(document_len(6, 4, &layers), text.len() as u64);
+        assert_eq!(
+            document_len(6, 4, &layers[..1]),
+            document(6, 4, &layers[..1]).len() as u64
+        );
+        assert_eq!(document_len(6, 4, &[]), document(6, 4, &[]).len() as u64);
         // and it is JSON a reader takes
         let read: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(read["layers"][1]["name"], "deep-sea");

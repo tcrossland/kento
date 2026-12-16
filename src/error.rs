@@ -11,6 +11,9 @@ pub enum Error {
     Grid(String),
     /// Tracing the grids would pass one of a run's work limits (`fit::Allowance::run`).
     Work(String),
+    /// A search for a coarseness was asked for what it can't give: no trace within its budget, or a range it can't
+    /// search.
+    Budget(String),
 }
 
 impl fmt::Display for Error {
@@ -20,6 +23,7 @@ impl fmt::Display for Error {
             Error::Decode(why) => write!(f, "original: {why}"),
             Error::Grid(why) => write!(f, "{why}"),
             Error::Work(why) => write!(f, "work: {why}"),
+            Error::Budget(why) => write!(f, "budget: {why}"),
         }
     }
 }

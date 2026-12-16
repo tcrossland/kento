@@ -1,6 +1,6 @@
 # Plan: the coarseness search   (approved 2026-12-16)
 
-**Status:** in progress — Stage 2 of 4
+**Status:** in progress — Stage 3 of 4
 
 ## Goal
 
@@ -56,18 +56,18 @@ Suggested per stage; judgements, not from a measured run.
       `least` it works out to
 - Acceptance: `cargo test` passes with `tests/fixtures/stages.sha256` and the curve fixtures unchanged.
 
-## Stage 2 — The search in the library   [current]
+## Stage 2 — The search in the library   [done]
 
-- [ ] Split `trace::traced` into finding a layer's loops (walk, area at a floor, midpoints, focus test, sharp
+- [x] Split `trace::traced` into finding a layer's loops (walk, area at a floor, midpoints, focus test, sharp
       corners) and fitting found loops; the plain run still streams a loop at a time and charges as now — files:
       `src/trace.rs`, `src/fit.rs`
-- [ ] `search`: `within`'s loop over the loops found once, each try charged to its own run's allowance; a new
+- [x] `search`: `within`'s loop over the loops found once, each try charged to its own run's allowance; a new
       `Error::Budget` — files: `src/lib.rs`, `src/error.rs`
-- [ ] Tests: each try equals `curves` at its coarseness, bytes and refusals; the bisection's branches; the
+- [x] Tests: each try equals `curves` at its coarseness, bytes and refusals; the bisection's branches; the
       refusal over budget
 - Acceptance: unit tests pass; the plain run's output and work counts unchanged.
 
-## Stage 3 — Command line and comic-spec's fixtures   [not started]
+## Stage 3 — Command line and comic-spec's fixtures   [current]
 
 - [ ] `--budget <bytes>`, `--finest <by>`, the `{"by":…}` line on standard output, `--stages` and `--work`
       refused beside `--budget` — files: `src/main.rs`
@@ -93,6 +93,19 @@ Suggested per stage; judgements, not from a measured run.
   `cargo test` passed (182 unit, 10 binary, 12 curve, 2 schema, 9 stage), `stages.sha256` and the curve
   fixtures untouched; `cargo clippy --all-targets -- -D warnings` clean; `cargo fmt --check` clean. The `speck`
   test needed a focus over the whole crop and specks of 8 and 4 before the floor changed what is kept at 1.7.
+- 2026-12-16, Stage 2 — The plain run keeps `trace::traced` as it was, streaming a loop at a time; the search
+  uses `trace::found` and `trace::refitted`, which share its area test (`Tracing::sizes_up`) and the fit after the
+  corners (`fit::fitted`). A loop the finest try holds but never keeps (a small patch out of every box) is kept
+  as its area and point count alone; the others as their midpoints, focus test and sharp corners (`fit::Sharp`,
+  indices as `u32`). `curves` and the search share how layers and grids are walked (`each_layer`) and how a
+  layer is traced (`Frame::tracing`). Tests: each try equals a lone run at its coarseness, bytes and length, on
+  the crop at coarsenesses 1 and 1.4 with a focus and specks; with each of the visits, points and path bytes one
+  short of a lone run's, a try is refused with the lone run's message; the search equals `within` made of lone
+  runs over six budgets, two of them met by halving; finding the loops is refused one point under what the
+  finest try holds.
+- 2026-12-16, Stage 2 — Checks on the tree committed with this entry: `cargo build --release` passed; `cargo test`
+  passed (188 unit, 10 binary, 12 curve, 2 schema, 9 stage), `stages.sha256` untouched; `cargo clippy
+  --all-targets -- -D warnings` clean natively and for `wasm32-wasip2`; `cargo fmt --check` clean.
 
 ## Decisions
 
