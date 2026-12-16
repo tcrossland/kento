@@ -13,6 +13,7 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
        kento curves <settings.json> <dir> -o <trace.json> --budget <bytes> [--finest <by>]
        kento trace <settings.json> <original> -o <trace.json>
        kento rectify <settings.json> <original> -o <picture.ppm> [--size WxH]
+       kento draw <trace.json> -o <picture.ppm> [--size WxH] [--mask <layer>]
        kento --help | --version
 
   pixels    decode an original, rectify it (its region, corners, levels and saturation), resize it
@@ -51,7 +52,12 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
   rectify   decode an original, rectify it as pixels does and resize it to WxH pixels, the frame's
             size if --size is not given, as a binary PPM: the picture pixels sorts, at any size.
             Its settings need no inks or blocks. The size must be at most 16384 a side and
-            100,000,000 pixels in all";
+            100,000,000 pixels in all
+  draw      draw a trace as a binary PPM of WxH pixels, its own width and height in its units if
+            --size is not given: each layer filled even-odd over the ones below it, its edges
+            anti-aliased, the same bytes on every machine. Each axis is scaled on its own. The trace
+            must be in the form kento writes. The size is held to rectify's bounds
+  --mask    draw only the named layer, as a PGM of how much of each pixel it covers, 0 to 255";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq)]
@@ -83,6 +89,12 @@ enum Asked {
         out: PathBuf,
         size: Option<[u32; 2]>,
     },
+    Draw {
+        trace: PathBuf,
+        out: PathBuf,
+        size: Option<[u32; 2]>,
+        mask: Option<String>,
+    },
 }
 
 /// A search for the finest trace within a budget: its bytes, and the finest coarseness it tries.
@@ -107,6 +119,8 @@ struct Parsed {
     /// What followed `--budget` and `--finest`.
     budget: Option<u64>,
     finest: Option<f64>,
+    /// The layer that followed `--mask`.
+    mask: Option<String>,
 }
 
 /// What a command takes besides its paths and `-o`.
@@ -118,6 +132,8 @@ struct Takes {
     more: bool,
     /// Whether the command takes `--size`.
     size: bool,
+    /// Whether the command takes `--mask`.
+    mask: bool,
 }
 
 /// What `pixels` and `trace` take: `--stages` alone, which `trace` then refuses.
@@ -125,13 +141,14 @@ const PLAIN: Takes = Takes {
     stages_directory: false,
     more: false,
     size: false,
+    mask: false,
 };
 
 /// A command's arguments read. `out_is` names what `-o` takes.
 fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, String> {
     let (mut paths, mut out, mut stages, mut work, mut size) =
         (Vec::new(), None, None, false, None);
-    let (mut budget, mut finest) = (None, None);
+    let (mut budget, mut finest, mut mask) = (None, None, None);
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         let mut value = |option: &str, what: &str| {
@@ -176,6 +193,14 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
                     .ok_or("--size needs a width and a height, WxH")?;
                 size = Some(size_of(given)?);
             }
+            Some("--mask") if takes.mask => {
+                // a layer's name, which may start with -, as a name in the settings may
+                let name = rest
+                    .next()
+                    .and_then(|given| given.to_str())
+                    .ok_or("--mask needs a layer's name")?;
+                mask = Some(name.to_string());
+            }
             _ if is_option(arg) => {
                 return Err(format!("unknown option {}", arg.to_string_lossy()));
             }
@@ -190,6 +215,7 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
         size,
         budget,
         finest,
+        mask,
     })
 }
 
@@ -252,7 +278,7 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 Takes {
                     stages_directory: true,
                     more: true,
-                    size: false,
+                    ..PLAIN
                 },
             )?;
             let [settings, grids] = <[PathBuf; 2]>::try_from(paths).map_err(|given| {
@@ -332,6 +358,36 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 original,
                 out,
                 size,
+            })
+        }
+        Some("draw") => {
+            let Parsed {
+                paths,
+                out,
+                stages,
+                size,
+                mask,
+                ..
+            } = parsed(
+                &args[1..],
+                "file",
+                Takes {
+                    size: true,
+                    mask: true,
+                    ..PLAIN
+                },
+            )?;
+            if stages.is_some() {
+                return Err("draw keeps no stages".into());
+            }
+            let [trace] = <[PathBuf; 1]>::try_from(paths)
+                .map_err(|given| format!("draw takes one path, a trace; {} given", given.len()))?;
+            let out = out.ok_or("draw needs -o <picture.ppm>")?;
+            Ok(Asked::Draw {
+                trace,
+                out,
+                size,
+                mask,
             })
         }
         Some(_) => Err(format!("unknown command {}", args[0].to_string_lossy())),
@@ -462,6 +518,26 @@ fn rectify(
     std::fs::write(out, kento::netpbm::ppm(&made)).map_err(|e| format!("{}: {e}", out.display()))
 }
 
+/// The trace drawn, written as a PPM, or as a PGM of one layer's coverage.
+fn draw(
+    trace: &Path,
+    out: &Path,
+    size: Option<[u32; 2]>,
+    mask: Option<&str>,
+) -> Result<(), String> {
+    use kento::draw::{MOST_TRACE_FILE, Picture, drawn, size_checked};
+    // before the trace is read, which may be large
+    if let Some(size) = size {
+        size_checked("the size", size).map_err(|e| e.to_string())?;
+    }
+    let text = read_at_most(trace, MOST_TRACE_FILE)?;
+    let bytes = match drawn(&text, size, mask).map_err(|e| e.to_string())? {
+        Picture::Colour(rgb) => kento::netpbm::ppm(&rgb),
+        Picture::Mask(grey) => kento::netpbm::pgm(&grey, 255),
+    };
+    std::fs::write(out, bytes).map_err(|e| format!("{}: {e}", out.display()))
+}
+
 /// What fitting a layer took, as a line of JSON. A layer's name is plain letters, digits, `-` and `_`, as the
 /// settings check, so it is written as it stands.
 fn effort_line(name: &str, effort: &kento::trace::Effort) -> String {
@@ -521,6 +597,12 @@ fn main() -> ExitCode {
             out,
             size,
         }) => finished(rectify(&settings, &original, &out, size)),
+        Ok(Asked::Draw {
+            trace,
+            out,
+            size,
+            mask,
+        }) => finished(draw(&trace, &out, size, mask.as_deref())),
         Err(why) => {
             eprintln!("kento: {why}\n\n{USAGE}");
             ExitCode::from(2)
@@ -857,6 +939,49 @@ mod tests {
                 ))
             );
         }
+    }
+
+    #[test]
+    fn draw_takes_a_trace_a_file_and_perhaps_a_size_and_a_layer() {
+        assert_eq!(
+            asked(&args("draw t.json -o d.ppm --size 40x30 --mask line")),
+            Ok(Asked::Draw {
+                trace: "t.json".into(),
+                out: "d.ppm".into(),
+                size: Some([40, 30]),
+                mask: Some("line".into()),
+            })
+        );
+        assert_eq!(
+            asked(&args("draw t.json -o d.ppm")),
+            Ok(Asked::Draw {
+                trace: "t.json".into(),
+                out: "d.ppm".into(),
+                size: None,
+                mask: None,
+            })
+        );
+        assert_eq!(
+            asked(&args("draw t.json u.json -o d.ppm")).unwrap_err(),
+            "draw takes one path, a trace; 2 given"
+        );
+        assert_eq!(
+            asked(&args("draw t.json")),
+            Err("draw needs -o <picture.ppm>".into())
+        );
+        assert_eq!(
+            asked(&args("draw t.json -o d.ppm --mask")).unwrap_err(),
+            "--mask needs a layer's name"
+        );
+        assert_eq!(
+            asked(&args("draw t.json -o d.ppm --stages")),
+            Err("draw keeps no stages".into())
+        );
+        // only draw takes a mask
+        assert_eq!(
+            asked(&args("rectify s.json o.jpg -o r.ppm --mask line")),
+            Err("unknown option --mask".into())
+        );
     }
 
     #[test]

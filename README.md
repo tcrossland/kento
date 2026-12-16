@@ -4,7 +4,7 @@ A command-line program that traces a scanned artwork into flat vector shapes, an
 
 The name is from Japanese woodblock printing: *kentō* are the registration marks cut into every block, so that each colour prints in exactly the same place.
 
-**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data, and `kento trace` runs both stages in one go. `kento rectify` writes the rectified original at any size.
+**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data, and `kento trace` runs both stages in one go. `kento rectify` writes the rectified original at any size, and `kento draw` draws a trace.
 
 ## What it does
 
@@ -44,7 +44,7 @@ It also makes the measures that guide a person's choice of settings, so that the
 | Palette survey | the picture reduced to a few colours, as a first palette |
 | Kind | the colour, line and gradients that suggest what kind of picture an artwork is |
 
-The reference is available now, as `kento rectify`; the others are being added a command at a time.
+The reference and the drawing are available now, as `kento rectify` and `kento draw`; the others are being added a command at a time.
 
 It is not a general image library, and it does not use the GPU: floating-point results on a GPU vary by driver and hardware, which is the drift this program exists to remove.
 
@@ -86,6 +86,12 @@ wasmtime run --dir . kento.wasm pixels tests/fixtures/curves/jpeg-line-spray/set
 
 ```bash
 wasmtime run --dir . kento.wasm rectify tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg -o great-wave.ppm --size 400x269
+```
+
+**The drawing.** The trace drawn at the same size, each layer filled over the ones below it (at the trace's own size without `--size`), and its line alone as a PGM of how much of each pixel it covers:
+
+```bash
+wasmtime run --dir . kento.wasm draw great-wave.json -o great-wave-drawn.ppm --size 400x269 && wasmtime run --dir . kento.wasm draw great-wave.json -o great-wave-line.pgm --size 400x269 --mask line
 ```
 
 **Settings.** A JSON object, with every size in pixels:

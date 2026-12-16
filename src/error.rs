@@ -7,6 +7,8 @@ pub enum Error {
     Settings(String),
     /// The original couldn't be decoded.
     Decode(String),
+    /// A trace given to be drawn can't be read, or isn't in the form `schema/trace.schema.json` defines.
+    Trace(String),
     /// A grid the curve stage was given can't be read, or isn't the grid the settings describe.
     Grid(String),
     /// Tracing the grids would pass one of a run's work limits (`fit::Allowance::run`).
@@ -23,6 +25,7 @@ impl fmt::Display for Error {
         match self {
             Error::Settings(why) => write!(f, "settings: {why}"),
             Error::Decode(why) => write!(f, "original: {why}"),
+            Error::Trace(why) => write!(f, "trace: {why}"),
             Error::Grid(why) => write!(f, "{why}"),
             Error::Work(why) => write!(f, "work: {why}"),
             Error::Asked(why) => write!(f, "{why}"),
