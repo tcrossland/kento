@@ -24,7 +24,7 @@ Everything below describes the pixel stage.
 `kento pixels <settings.json> <original> -o <dir>` reads its settings, decodes the original, and makes the ink
 grid from it, and the line and the spray when the settings ask for them. Each step's picture is a **stage**;
 `--stages` writes them all, numbered in the order they are made, and two made from the same picture share a
-number.
+number. Without it no copies are made to write, which saves their memory.
 
 ### The ink grid
 
@@ -102,7 +102,7 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 
 | Module | What it holds |
 |---|---|
-| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs and the stages as named bytes |
+| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
 | `settings.rs` | The settings schema and `parse`, which refuses an unknown key and checks every value before any pixel work |
 | `decode.rs` | JPEG and PNG to 8-bit RGB, with the size limits |
@@ -123,8 +123,9 @@ lets the hashes cover exactly what a caller gets.
 
 Settings are checked in full by `settings::parse` before any pixel is decoded, and the sizes they resize to are
 held to 16,384 pixels a side and 100 megapixels. An original is refused from its header if it is over 16,384
-pixels a side or 150 megapixels, and refused when decoding finds it cut short. Each of these ends in an `Error`.
-The command line adds failures to read or write a file, and prints every one as a message.
+pixels a side or 150 megapixels, and refused when decoding finds it cut short. A file over 512 MiB is refused
+too, and the command line reads no more of it than it takes to know that. Each of these ends in an `Error`. The
+command line adds failures to read or write a file, and prints every one as a message.
 
 | Exit code | Meaning |
 |---|---|

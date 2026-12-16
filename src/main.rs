@@ -1,6 +1,10 @@
 use std::ffi::{OsStr, OsString};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+
+use kento::Stages;
+use kento::decode::MOST_BYTES;
 
 const USAGE: &str = "\
 usage: kento pixels <settings.json> <original> -o <dir> [--stages]
@@ -83,18 +87,32 @@ fn read(path: &Path) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// The file's bytes, but no more than one past `most`: enough for `decode` to refuse a longer file, which is never
+/// read whole, however long it is or if it has no end.
+fn read_at_most(path: &Path, most: u64) -> Result<Vec<u8>, String> {
+    let failed = |e: std::io::Error| format!("{}: {e}", path.display());
+    let file = std::fs::File::open(path).map_err(failed)?;
+    let length = file.metadata().map_err(failed)?.len();
+    let mut bytes = Vec::with_capacity(length.min(most + 1) as usize);
+    file.take(most + 1)
+        .read_to_end(&mut bytes)
+        .map_err(failed)?;
+    Ok(bytes)
+}
+
 fn pixels(settings: &Path, original: &Path, out: &Path, stages: bool) -> Result<(), String> {
     let text = String::from_utf8(read(settings)?)
         .map_err(|_| format!("{}: not UTF-8 text", settings.display()))?;
     let settings = kento::settings::parse(&text).map_err(|e| e.to_string())?;
-    let made = kento::pixels(&read(original)?, &settings).map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
-    let files = made.outputs.iter().chain(if stages {
-        made.stages.iter()
+    let original = read_at_most(original, MOST_BYTES)?;
+    let keep = if stages {
+        Stages::Kept
     } else {
-        [].iter()
-    });
-    for (name, bytes) in files {
+        Stages::Skipped
+    };
+    let made = kento::pixels(original, &settings, keep).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    for (name, bytes) in made.outputs.iter().chain(&made.stages) {
         let path = out.join(name);
         std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     }
@@ -185,6 +203,24 @@ mod tests {
         let line = [args("pixels s.json"), vec![odd.clone()], args("-o out")].concat();
         assert!(
             matches!(asked(&line), Ok(Asked::Pixels { original, .. }) if original.as_os_str() == odd)
+        );
+    }
+
+    #[test]
+    fn a_read_stops_one_byte_past_the_limit() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        let whole = std::fs::read(&file).unwrap();
+        let length = whole.len() as u64;
+        assert_eq!(read_at_most(&file, length).unwrap(), whole);
+        assert_eq!(read_at_most(&file, 10).unwrap(), whole[..11]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_with_no_end_is_not_read_whole() {
+        assert_eq!(
+            read_at_most(Path::new("/dev/zero"), 1000).unwrap().len(),
+            1001
         );
     }
 

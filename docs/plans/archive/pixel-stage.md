@@ -310,6 +310,8 @@ though under 16,384 pixels a side: Evening 9,654 × 13,036 (125.8 MP), Night 9,6
   largest settings tried up to 7.4 GiB resident (8.4 GiB footprint) in about 40 s, varying by over 1 GiB with the
   file's content and from run to run. These are measurements, not a ceiling: on top of them the whole file is held
   in memory, and nothing bounds its length. A machine with 8 GB may swap or kill such a run.
+  - 2026-12-16, after Stage 7: a file over 512 MiB is now refused (room for an uncompressed 8-bit RGB PNG of 150 MP),
+    and stage pictures are copied out only with `--stages`. The memory figures above predate both.
 - 2026-12-15 — Floats only where the settings are floats, and only IEEE 754's basic operations (`+ − × ÷`,
   `floor`, `round`), which every platform rounds alike; every per-pixel blend is integer. The corners' map is
   worked in `f64` and each sampling position rounded to 1/4096 of a pixel before blending.

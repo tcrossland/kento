@@ -11,25 +11,23 @@ use crate::error::Error;
 use crate::raster::Rgb;
 use crate::settings::{Corners, Rectify};
 
-/// The flat picture inside the original.
-pub fn rectified(original: &Rgb, how: &Rectify) -> Result<Rgb, Error> {
-    let cropped = match how.region {
-        Some(region) => cropped(original, region)?,
-        None => original.clone(),
-    };
-    let squared = match &how.corners {
-        Some(corners) => squared(&cropped, corners),
-        None => cropped,
-    };
-    let levelled = match how.levelled {
-        Some(points) => levelled(&squared, points),
-        None => squared,
-    };
-    Ok(if hundredths(how.saturation) == 10_000 {
-        levelled
-    } else {
-        saturated(&levelled, how.saturation)
-    })
+/// The flat picture inside the original. The original is taken, not copied: with nothing to do it is handed back,
+/// and each step's picture is dropped as the next is made from it.
+pub fn rectified(original: Rgb, how: &Rectify) -> Result<Rgb, Error> {
+    let mut picture = original;
+    if let Some(region) = how.region {
+        picture = cropped(&picture, region)?;
+    }
+    if let Some(corners) = &how.corners {
+        picture = squared(&picture, corners);
+    }
+    if let Some(points) = how.levelled {
+        picture = levelled(&picture, points);
+    }
+    if hundredths(how.saturation) != 10_000 {
+        picture = saturated(&picture, how.saturation);
+    }
+    Ok(picture)
 }
 
 /// The part of `picture` from `x0`, `y0` up to but not including `x1`, `y1`, which must lie inside it.
@@ -253,7 +251,14 @@ mod tests {
     #[test]
     fn no_rectifying_is_the_whole_original() {
         let picture = numbered(5, 4);
-        assert_eq!(rectified(&picture, &Rectify::default()).unwrap(), picture);
+        let held = picture.data.as_ptr();
+        let flat = rectified(picture, &Rectify::default()).unwrap();
+        assert_eq!(flat, numbered(5, 4));
+        assert_eq!(
+            flat.data.as_ptr(),
+            held,
+            "the original is handed back, not copied"
+        );
     }
 
     #[test]
@@ -405,6 +410,6 @@ mod tests {
             &levelled(&cropped(&picture, [1, 1, 5, 4]).unwrap(), [2.0, 98.0]),
             120.0,
         );
-        assert_eq!(rectified(&picture, &how).unwrap(), by_hand);
+        assert_eq!(rectified(picture, &how).unwrap(), by_hand);
     }
 }

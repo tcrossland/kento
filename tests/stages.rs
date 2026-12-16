@@ -435,3 +435,29 @@ fn a_key_with_neither_line_nor_spray_finds_nothing() {
     assert!(!out.join("line.pgm").exists() && !out.join("4-key-grey.pgm").exists());
     assert!(out.join("3-key-sized.ppm").exists());
 }
+
+#[test]
+fn an_original_too_long_is_refused() {
+    let dir = scratch("too-long");
+    let settings_file = dir.join("settings.json");
+    std::fs::write(&settings_file, settings("{}")).unwrap();
+    // one byte over 512 MiB, sparse: nothing is written to the disk
+    let original = dir.join("long.png");
+    std::fs::File::create(&original)
+        .unwrap()
+        .set_len(512 * 1024 * 1024 + 1)
+        .unwrap();
+    let ran = kento(&[
+        Path::new("pixels"),
+        &settings_file,
+        &original,
+        Path::new("-o"),
+        &dir.join("out"),
+    ]);
+    std::fs::remove_file(&original).unwrap();
+    assert_eq!(ran.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stderr),
+        "kento: original: its file is over 512 MiB, the most kento reads\n"
+    );
+}

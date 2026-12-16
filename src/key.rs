@@ -11,7 +11,7 @@ use crate::raster::{Grey, Rgb};
 use crate::rectify::hundredths;
 use crate::settings::Settings;
 use crate::window;
-use crate::{File, Pixels};
+use crate::{File, Pixels, Stages};
 
 /// The picture as grey: Rec. 709 luma on the encoded values, `0.2126 R + 0.7152 G + 0.0722 B`, rounded half up. The
 /// weights are whole in ten-thousandths and sum to 10,000, so white stays 255 and a grey pixel keeps its value.
@@ -104,29 +104,30 @@ pub fn kept_over(mask: &Grey, grid: &Grey, allowed: &[usize]) -> Grey {
 }
 
 /// The line and the spray the settings ask for, from the key's grey and the ink grid, with every intermediate
-/// picture as a stage. Stages are numbered in the order they are made, and two made from the same pictures share a
-/// number. The settings must have `key`, and `line` or `spray`.
-pub fn found(key_grey: Grey, settings: &Settings, grid: &Grey) -> Pixels {
+/// picture as a stage if they are kept. Stages are numbered in the order they are made, and two made from the same
+/// pictures share a number. The settings must have `key`, and `line` or `spray`.
+pub fn found(key_grey: Grey, settings: &Settings, grid: &Grey, keep: Stages) -> Pixels {
     let key = settings.key.as_ref().expect("a key to find them in");
     let mask = |name: &str, picture: &Grey| (name.to_string(), netpbm::pgm(picture, 1));
-    let tone = |name: &str, picture: &Grey| (name.to_string(), netpbm::pgm(picture, 255));
-    let mut stages: Vec<File> = vec![tone("4-key-grey.pgm", &key_grey)];
+    let tone = |name: &str, picture: &Grey| keep.file(name, || netpbm::pgm(picture, 255));
+    let mut stages: Vec<File> = Vec::new();
+    stages.extend(tone("4-key-grey.pgm", &key_grey));
     let smoothed = medianed(&key_grey, key.smooth);
     drop(key_grey);
-    stages.push(tone("5-key-smoothed.pgm", &smoothed));
+    stages.extend(tone("5-key-smoothed.pgm", &smoothed));
     let around = medianed(&smoothed, key.window);
-    stages.push(tone("6-key-around.pgm", &around));
+    stages.extend(tone("6-key-around.pgm", &around));
     let mut outputs = Vec::new();
     if let Some(line) = &settings.line {
         let dark = darker(&smoothed, &around);
-        stages.push(tone("7-key-dark.pgm", &dark));
+        stages.extend(tone("7-key-dark.pgm", &dark));
         outputs.push(mask("line.pgm", &thresholded(&dark, line.threshold)));
     }
     if let Some(spray) = &settings.spray {
         let light = lighter(&smoothed, &around);
-        stages.push(tone("7-key-light.pgm", &light));
+        stages.extend(tone("7-key-light.pgm", &light));
         let flecks = thresholded(&light, spray.threshold);
-        stages.push(mask("8-key-flecks.pgm", &flecks));
+        stages.extend(keep.file("8-key-flecks.pgm", || netpbm::pgm(&flecks, 1)));
         outputs.push(mask("spray.pgm", &kept_over(&flecks, grid, &spray.over)));
     }
     Pixels { outputs, stages }
@@ -288,7 +289,7 @@ mod tests {
             r#""line": {"threshold": 10}, "spray": {"threshold": 10, "over": [0]}"#,
         );
         let ink_grid = Grey::new(2, 2, vec![0, 0, 0, 0]);
-        let made = found(dotted(), &s, &ink_grid);
+        let made = found(dotted(), &s, &ink_grid, Stages::Kept);
         // The 3 × 3 median about the dot is 200, so the dot is 180 darker. The corner's window, its edge pixels
         // repeated, holds the fleck four times and 200 five times, so its median is 200 and the fleck is 50
         // lighter, over 10% of 255.
@@ -311,7 +312,7 @@ mod tests {
             r#""spray": {"threshold": 10, "over": [1]}"#,
         );
         let ink_grid = Grey::new(2, 2, vec![0, 0, 0, 0]);
-        let made = found(dotted(), &s, &ink_grid);
+        let made = found(dotted(), &s, &ink_grid, Stages::Kept);
         assert_eq!(named(&made.outputs, "spray.pgm"), vec![0; 25]);
         // The fleck stage is before `kept_over`, so it still holds the fleck.
         assert_eq!(named(&made.stages, "8-key-flecks.pgm")[0], 1);
@@ -328,7 +329,7 @@ mod tests {
             r#""line": {"threshold": 10}"#,
         );
         let ink_grid = Grey::new(2, 2, vec![0; 4]);
-        let made = found(dotted(), &s, &ink_grid);
+        let made = found(dotted(), &s, &ink_grid, Stages::Kept);
         assert_eq!(named(&made.outputs, "line.pgm"), vec![0; 25]);
         assert_eq!(named(&made.stages, "5-key-smoothed.pgm")[12], 200);
         // Without it, the dot is the line.
@@ -336,7 +337,7 @@ mod tests {
             r#"{"width": 5, "height": 5, "window": 3}"#,
             r#""line": {"threshold": 10}"#,
         );
-        let made = found(dotted(), &s, &ink_grid);
+        let made = found(dotted(), &s, &ink_grid, Stages::Kept);
         assert_eq!(named(&made.outputs, "line.pgm")[12], 1);
         assert_eq!(named(&made.stages, "5-key-smoothed.pgm")[12], 20);
     }

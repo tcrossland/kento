@@ -1,0 +1,25 @@
+---
+name: kento-memory-notes
+description: Peak memory of kento on 150 MP originals before and after the 2026-12-16 memory cut, how to measure it, and what still costs memory
+metadata:
+  type: project
+---
+
+Measured 2026-12-16 on the uncommitted tree over 8f438af (512 MiB file limit, stages made only with `--stages`),
+macOS aarch64, `/usr/bin/time -l`, flat 12,000 x 12,500 PNGs. Re-measure if `pixels` in src/lib.rs has moved.
+See [[kento-review-notes]].
+
+- Artwork-sized settings, without `--stages`, before to after: 8-bit RGB 1.54 to 0.68 GiB, 16-bit RGBA 2.66 to
+  1.80, RGB padded to 512 MiB 2.04 to 1.18.
+- Largest settings (9,798 x 10,206 blocks, 256 inks, `only`), without `--stages`: RGB 3.43 to 2.63 GiB, 16-bit
+  RGBA 5.24 to 3.75.
+- With `--stages` the peak is about unchanged. The 16-bit largest case varies 4.5 to 5.2 GiB between runs of
+  either binary, so repeat a run before calling a difference a regression.
+- `original = /dev/zero` exits at once at 0.50 GiB; a 512 MiB pipe on stdin costs the same as the file (no
+  doubling overshoot).
+- The peak at large settings is the resize's between-passes buffer, not sorting, so the `moded.clone()` in
+  `blocks::sorted` with no `only` (declined at Stage 4) doesn't set the peak.
+- The settings file is still read unbounded (`read` in src/main.rs).
+- To compare with a base commit: `git archive <sha> | tar -x` into a scratch folder, `cargo build --offline
+  --release`. Craft PNGs with stdlib zlib; no PIL needed.
+- Memory ceilings written in the plan were understated at two reviews that measured (Stage 3, Stage 7).

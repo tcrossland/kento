@@ -16,9 +16,7 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 ## Next
 
 ### Unscheduled
-- [ ] Make the stage pictures only when `--stages` asks for them — debt — value: M, effort: M — why now: every run holds a copy of the decoded original, up to 450 MB
-- [ ] Borrow the original in `rectified` when there is no `region`, rather than copying it — debt — value: M, effort: L — why now: the copy is up to 450 MB
-- [ ] Bound the original file's length before reading it — fix — value: M, effort: L — why now: the whole file is held in memory, however long it is
+- (none)
 
 ## Later / maybe
 - (none)
