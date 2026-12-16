@@ -336,6 +336,17 @@ fn boxed(run: Run, boxes: &[FocusBox]) -> bool {
     })
 }
 
+/// Whether any point of a loop, given as `outline` takes it, is in any of the boxes, edges included: the test a
+/// small patch in a focus is kept by.
+pub fn in_focus(pts: &[HalfPixels], boxes: &[FocusBox]) -> bool {
+    let whole = Run {
+        loop_: pts,
+        start: 0,
+        len: pts.len(),
+    };
+    boxed(whole, boxes)
+}
+
 /// A loop fitted: its sharp corners, and its cubics end to end.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Outline {

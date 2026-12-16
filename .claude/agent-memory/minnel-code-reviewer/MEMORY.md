@@ -4,3 +4,4 @@
 - [kento key notes](kento-key-notes.md) — Stage 5 line/spray/kept_over, brute-force and ImageMagick checks, memory at limit, dated 2026-12-15
 - [kento curves notes](kento-curves-notes.md) — read_pgm fuzz, loops and fit ports vs Python, surviving mutations, dated 2026-12-16
 - [kento memory notes](kento-memory-notes.md) — peak memory at 150 MP before and after the 2026-12-16 cut, how to measure it
+- [kento trace notes](kento-trace-notes.md) — Stage 4 path data and layers vs Python, i128 bound checked, dated 2026-12-16

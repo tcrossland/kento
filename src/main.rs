@@ -24,9 +24,10 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
   curves    trace the grids `pixels` wrote in <dir> as the settings' curves say, and write the
             trace as JSON: its width and height and its layers from the bottom up, each a name, a
             fill and SVG path data. It reads blocks.pgm, and line.pgm and spray.pgm when curves
-            has a line or a spray. So far it checks the grids and writes the paper's layer alone.
-            With --stages <dir> it writes what it made on the way to <dir> as text: each layer's loops,
-            a file a layer, a loop a line and its corners as x,y";
+            has a line or a spray.
+            With --stages <dir> it writes what it made on the way to <dir> as text, a file a layer and a
+            line a loop: each layer's loops, their corners as x,y (1-loops-), the indices of their sharp
+            corners (2-corners-) and their cubics, each float as 16 hexadecimal digits (3-cubics-)";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq, Eq)]

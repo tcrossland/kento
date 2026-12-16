@@ -6,7 +6,7 @@ same across platforms. For what kento does and how to run it, see the [README](.
 change must keep are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larger choices are in
 the Decisions section of the [pixel-stage plan](plans/archive/pixel-stage.md).
 
-Last updated 2026-12-16, with the pixel stage complete and the curve stage begun.
+Last updated 2026-12-16, with the pixel stage complete and the curve stage writing whole traces.
 
 ## Two stages
 
@@ -15,9 +15,7 @@ Tracing runs in two stages, and each can be run on its own:
 1. **Pixel work** turns the original into an **ink grid**, each pixel one of a few flat colours (the
    **inks**), and masks for the key line and the spray. This is `kento pixels`.
 2. **Curve fitting** follows the edges of each ink and mask and fits them with Bézier curves, giving SVG path
-   data. This is `kento curves`, which so far reads and checks the grids and writes the paper's layer, and for
-   `--stages` finds the loops round each layer's pixels and fits cubics to them; the
-   [curve-fitting plan](plans/curve-fitting.md) has the rest.
+   data. This is `kento curves`, which writes the trace.
 
 Most of what follows describes the pixel stage.
 
@@ -101,9 +99,9 @@ pixels lighter than it by more than `spray.threshold`, kept only where the ink g
 ## The curve stage
 
 `kento curves <settings.json> <dir> -o <trace.json>` reads the grids one at a time and traces a layer from each
-level of `blocks.pgm` (each ink after the paper, covering every later ink too) and from each mask. So far it
-takes each layer as far as its **loops**: the closed boundaries of its pixels, as pixel corners, with the pixels
-on the right, so a patch runs clockwise and a hole anticlockwise. Where two patches meet at a corner the walk
+level of `blocks.pgm` (each ink after the paper, covering every later ink too) and from each mask. The paper's
+layer is the frame's rectangle. Each other layer starts as **loops**: the closed boundaries of its pixels, as
+pixel corners, with the pixels on the right, so a patch runs clockwise and a hole anticlockwise. Where two patches meet at a corner the walk
 turns right, which keeps them separate loops. The loops and their corners come in the order comic-spec's Python
 fitter gives them, because it is the order of the trace's subpaths.
 
@@ -113,9 +111,14 @@ Schneider's least squares and split where it strays furthest, until every piece 
 of ten points or fewer is drawn straight from point to point, and a run with a point in a focus box is fitted
 `detail` times closer.
 
+A loop under the layer's least area is left out, unless it has a point in a focus box and is at least the focus's
+smaller area. Each loop kept is written as one closed subpath of **path data**: coordinates rounded once, halves to
+even, to whole numbers of the last decimal place, then relative segments, with `h`, `v` or `l` for a cubic that is
+exactly a line once rounded. The layers, each a name, a fill and its path data, are written as compact JSON.
+
 `--stages <dir>` writes each layer's loops, the indices of their corners and their cubics as text, a file each
 and a loop a line, with each cubic's floats as their 16 hexadecimal digits so two fitters can be compared bit for
-bit. Without it nothing is fitted yet, since the path data that would use the cubics is still to come.
+bit. Every loop is written, whether or not the trace keeps it.
 
 ## Modules
 
@@ -123,7 +126,7 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 
 | Module | What it holds |
 |---|---|
-| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; and `curves`, which asks for each grid by name, checks it against the settings and returns the trace's text, and the loops, corners and cubics as stages if asked |
+| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; and `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
 | `settings.rs` | The settings schema for both stages and `parse`, which refuses an unknown key and checks every value before any pixel work |
 | `decode.rs` | JPEG and PNG to 8-bit RGB, with the size limits |
@@ -136,7 +139,8 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 | `fit.rs` | A loop's corners and the cubics fitted to it, Python's arithmetic step for step |
 | `raster.rs` | The two picture types: `Rgb`, three bytes a pixel, and `Grey`, one byte a pixel |
 | `netpbm.rs` | Writing pictures as binary PPM and PGM, and reading a PGM back as a grid |
-| `trace.rs` | The trace: its layers written as compact JSON |
+| `path.rs` | A loop's cubics as SVG path data, in integers once rounded |
+| `trace.rs` | One grid traced, a subpath for each loop kept, and the trace's layers written as compact JSON |
 | `error.rs` | `Error`: bad settings, an original that can't be read, or a grid that can't be |
 
 The library does no input or output of its own: `pixels` takes the original's bytes and the parsed settings, and
@@ -188,6 +192,8 @@ platform does alike.
   squares is exact and `sqrt` gives the double Python's `hypot` gives; a test holds that over every pair up to
   2,000 pixels apart. A square is `x*x`, never a call to `pow`, whose result on macOS is not always correctly
   rounded. The one function outside IEEE 754 is `libm`'s `acos`, whose result is only compared with 55°.
+- **The path data** rounds each scaled coordinate once, with `round_ties_even`, and writes its numbers from the
+  whole units, so no float is formatted.
 - **The line and the spray** are integer throughout. The grey's weights are whole ten-thousandths, and each
   threshold is read to a hundredth of a percent and compared without division.
 - **Writing** uses the shortest netpbm header the format allows, so a picture is always the same bytes.
@@ -215,5 +221,5 @@ source and how it was made.
 
 ## Still to come
 
-The curve stage's path data and layers, and `kento trace` for both stages in one run: see the
+`kento trace`, for both stages in one run, and curve cases among the stage hashes: see the
 [curve-fitting plan](plans/curve-fitting.md).

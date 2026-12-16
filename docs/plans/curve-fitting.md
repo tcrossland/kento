@@ -1,6 +1,6 @@
 # Plan: curve fitting   (approved 2026-12-16)
 
-**Status:** in progress — Stage 3 of 7
+**Status:** in progress — Stage 4 of 7
 
 ## Goal
 
@@ -131,7 +131,7 @@ Suggested model: Sonnet 5.5.
 - Acceptance: the loops of every fixture's `blocks.pgm`, `line.pgm` and `spray.pgm` match Python's, in order;
   the hashes are the same on every platform CI runs.
 
-## Stage 3 — Corners and the fit   [current]
+## Stage 3 — Corners and the fit   [done]
 Suggested model: Opus 5.5.
 - [x] Decide whether a focus box with its corners the wrong way round is refused (Python's `boxed` finds nothing
       in one), and measure the fit on a single loop of 133 million corners
@@ -151,18 +151,18 @@ Suggested model: Opus 5.5.
 - Acceptance: for every fixture, each cubic's eight floats equal Python's bit for bit, and the hashes are the
   same on every platform CI runs. A difference that can't be closed is handled by the rule above and recorded.
 
-## Stage 4 — Path data and layers   [not started]
+## Stage 4 — Path data and layers   [current]
 Suggested model: Sonnet 5.5.
-- [ ] `path_data`: the snap to whole units with halves to even, relative segments from the last rounded end,
+- [x] `path_data`: the snap to whole units with halves to even, relative segments from the last rounded end,
       `h`, `v` and `l` for a cubic that is exactly a line once rounded, a segment that goes nowhere left out,
       a command's letter written once for a run, and nothing for a subpath that never leaves its start —
       files: `src/path.rs`
-- [ ] `_number` and `_joined` in integers: no leading zero, no trailing zeros, a space only where no minus sign
+- [x] `_number` and `_joined` in integers: no leading zero, no trailing zeros, a space only where no minus sign
       parts two numbers
-- [ ] `trace`: a subpath per loop kept, with the focus's smaller least area for a loop with a point in a box
-- [ ] `layers` and `document`: the paper, each ink covering the later ones, the line and the spray with their
+- [x] `trace`: a subpath per loop kept, with the focus's smaller least area for a loop with a point in a box
+- [x] `layers` and `document`: the paper, each ink covering the later ones, the line and the spray with their
       own sizes, written as compact JSON with a newline
-- [ ] Unit tests carrying over comic-spec's cases for `path_data`, `_number`, `_straight` and `trace`
+- [x] Unit tests carrying over comic-spec's cases for `path_data`, `_number`, `_straight` and `trace`
 - Acceptance: `kento curves` on every fixture writes the trace Python's `document` writes from the same grids
   and sizes, byte for byte, at `decimals` 0 and 1 and with and without a focus.
 
@@ -202,8 +202,9 @@ Suggested model: Opus 5.5.
       kento's pixels, Python's curves against kento's
 - [ ] Each artwork that differs is followed to the step where the two part, with `--stages`, and fixed in kento
       or settled by the rule above
-- [ ] Before the comparison: `_worst` and `_reparameterise` in `trace_art.py` square by multiplying (`x*x` for
-      `x**2`), as kento does (Stage 3's Deviations), and the committed traces that moves are made again
+- [ ] Before the comparison: `_worst`, `_reparameterise`, `trace` and `layers` in `trace_art.py` square by
+      multiplying (`x*x` for `x**2`), as kento does (Stage 3's Deviations), and `_number` works in integers
+      (Stage 4's); the committed traces that moves are made again
 - Acceptance: comic-spec's tests pass with either fitter; all 108 traces are identical between the two fitters,
   with both sources of pixels; the timings are recorded under Deviations.
 
@@ -351,6 +352,49 @@ Suggested model: Sonnet 5.5.
   ran `cargo test --release`, clippy and fmt again (the same counts) and confirmed each earlier finding fixed. One
   Suggestion, left: the `pow` claim is untested in the repository, though the count behind it is recorded above. No
   further run is due; later work is checked against the Definition of Done. Linux awaits CI.
+- 2026-12-16, Stage 3 — CI on 9f1cb3b (run 49802438620): `test` passed on ubuntu-26.04 x86_64 and
+  ubuntu-26.04-arm aarch64, so the fixtures' corners and cubics and the stage hashes are the same on Linux as on
+  macOS. Merged as #9 (b04cf8c); the stage is done.
+- 2026-12-16, Stage 4 — `trace` is `trace::traced` in `src/trace.rs`, and `layers` is the body of `curves` in
+  `src/lib.rs`, which already asked for the grids one at a time. Without `--stages`, a loop the trace leaves out is
+  not fitted, as in Python; with it, every loop is fitted, as decided in Stage 3.
+- 2026-12-16, Stage 4 — The bound of 2^53 units a side is kept as it is, which Stage 2 left open, and path data is
+  held in `i128`. The bound holds a cubic's ends, but a control point is within four chords of an end, a chord at
+  most the grid's diagonal, and units are scaled by the frame over the grid's own width: up to about 2^69 units on a
+  grid 1 pixel wide and 16,384 tall, past `i64`. Whether the fitter can make such a point is not known.
+- 2026-12-16, Stage 4 — Python's `_number` divides by 10^`decimals` into a float before it formats, and past 2^52
+  units that can move the last decimal place: 11 of 400 traces made at the widest frames the settings allow differed
+  from kento's there, and none with an integer `_number` handed to Python. By the rule above, kento's integers are
+  the definition. No artwork comes near: it takes a frame times the grid times 10^`decimals` of the order of 10^15.
+- 2026-12-16, Stage 4 — The expected traces are made through Python's own `document`, with its `sizes` replaced to
+  hand it pixels. Two things kento's settings allow and Python's cannot say: a line and a spray with tolerances of
+  their own, and a `least` under `min_area / detail²`. The fixtures use neither, `make.py` refuses them, and unit
+  tests cover the second. `make.py` also writes the two `detail**2` as products.
+- 2026-12-16, Stage 4 — 32 traces sit beside the cases (four each, about 500 KB), with `curves/focus.json` lending
+  a focus to the cases without one, and `png-line-spray`'s line given a `least`. Every trace matched the first time,
+  and the loops, corners and cubics did not move. `tests/curves.rs` compares them, which does part of Stage 5's
+  second item. Once, by hand and with a script not committed, kento's traces were also compared with Python's on
+  3,000 random grids up to 69 × 69, with random frames, `decimals` 0 to 4, focuses and least areas: 35 MB of
+  traces, no difference.
+- 2026-12-16, Stage 4 — Definition of Done commands run on macOS aarch64 on 270d823: `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo build --release`, `cargo test` and `cargo test --release`
+  passed (163 unit tests, 8 of the command line, 9 of `kento curves` through the binary, 9 stage cases). No stage
+  hash moved. Linux is left to CI.
+- 2026-12-16, Stage 4 — Pre-merge review of `b04cf8c..5fc726e`, thorough: `/code-review high`, run in the session
+  with no figures of its own (three nits), then `minnel:code-reviewer` on Sonnet at high effort (11 min 41 s,
+  146,797 tokens): no Critical, three Warnings, three Suggestions. The Warnings were a `least` under
+  `min_area / detail²` that no test covered, a stale sentence in the README, and path data's `i64`, not shown to
+  hold (above). The Suggestions: `document` held the trace about four times over, a case of `straight` no test
+  covered, and two changelog entries that were one. All six are fixed in 843a4db.
+- 2026-12-16, Stage 4 — Definition of Done commands run on macOS aarch64 on 843a4db's tree: `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo build --release`, `cargo test` and `cargo test --release`
+  passed (164 unit tests, 8 of the command line, 9 of `kento curves` through the binary, 9 stage cases). No stage
+  hash moved.
+- 2026-12-16, Stage 4 — Re-run on `5fc726e..5301e85`, standard: `/code-review medium`, run in the session with no
+  figures of its own (no findings), then `minnel:code-reviewer` on Sonnet at medium effort (43 s, 53,404 tokens): no
+  Critical, no Warning, two Suggestions. It derived the `i128` bound from the limits and cited the checks above. One
+  Suggestion, the README still saying kento will write a trace, is fixed in its own words; the other, the same in
+  `CLAUDE.md`, is left for Stage 7, which rewrites that opening. No further run is due. Linux awaits CI.
 
 ## Decisions
 - 2026-12-16 — A `curves.focus` box with no area (`x0 >= x1` or `y0 >= y1`) is refused — because comic-spec's

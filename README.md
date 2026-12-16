@@ -4,7 +4,7 @@ A command-line program that traces a scanned artwork into flat vector shapes, an
 
 The name is from Japanese woodblock printing: *kentō* are the registration marks cut into every block, so that each colour prints in exactly the same place.
 
-**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks); tracing is still to come.
+**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data; one command for both stages is still to come.
 
 ## What it does
 
@@ -13,9 +13,7 @@ Tracing an artwork means redrawing it as flat vector shapes in a few colours. ke
 1. **Pixel work.** Straighten and resize the scan, map each pixel to one of a few **inks** (the flat colours the trace is drawn in), and find the key lines and tones. The result is an **ink grid**, one ink per cell, plus masks for lines, spray and tone.
 2. **Curve fitting.** Follow the edges of each ink and mask, and fit them with Bézier curves to give SVG path data.
 
-It will read the tracing settings as JSON and the original image, and write the trace. Either stage can also be run on its own: the pixel stage writes the ink grid and masks as raw bytes, for inspection, for comparing two machines' output, or for a curve fitter of your own.
-
-The pixel stage comes first. Curve fitting follows once the pixel stage gives identical bytes on every platform CI runs on.
+It reads the tracing settings as JSON and the original image, in two commands for now, and writes the trace. Either stage can also be run on its own: the pixel stage writes the ink grid and masks as raw bytes, for inspection, for comparing two machines' output, or for a curve fitter of your own.
 
 ## Why it gives the same bytes everywhere
 
