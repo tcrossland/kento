@@ -190,7 +190,8 @@ Suggested model: Opus 5.5.
       the largest artwork, in time and in peak memory against wasm32's 4 GiB; and read the `wasmtime` package's
       licence from its own metadata
 - [ ] kento's first release, cut by the user, with `kento.wasm` attached and its SHA-256 given, for comic-spec to
-      pin ([ADR 0002](../design/0002-comic-spec-runs-kento-wasm.md))
+      pin ([ADR 0002](../design/0002-comic-spec-runs-kento-wasm.md)). `.github/workflows/release.yml` builds,
+      tests and attaches it when a release is published
 - [ ] In comic-spec, in its own session and worktree: `--curves kento` beside `--pixels`, with Python's fitter
       still the default. Both stages run `kento.wasm` in process through the `wasmtime` package (ADR 0002), with
       `$KENTO` naming a native build as the override; `--pixels kento` moves to it too. `trace_art.py` writes the `curves` settings from an entry (`sizes`, the focus, the

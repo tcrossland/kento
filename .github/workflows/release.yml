@@ -1,0 +1,49 @@
+name: Release
+
+# When a release is published, build kento.wasm from its tag, hold it to the same stage hashes and expected files
+# as CI does, and attach it with its SHA-256. comic-spec pins kento.wasm by that hash (docs/design/0002).
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  wasm:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: write   # to attach the files to the release
+    env:
+      CARGO_INCREMENTAL: 0
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+      - name: Install the toolchain rust-toolchain.toml names, with the wasm32-wasip2 target
+        run: rustup toolchain install --no-self-update && rustup target add wasm32-wasip2
+      - name: Install Wasmtime 51.0.1, checked against the SHA-256 GitHub records for its release asset
+        uses: ./.github/actions/wasmtime
+      # No cache: a release is built from nothing but the tag and the locked dependencies.
+      - name: Build kento.wasm
+        run: cargo build --locked --release --target wasm32-wasip2
+      - name: Check the tag names the version kento.wasm reports
+        run: |
+          reported="$(wasmtime run target/wasm32-wasip2/release/kento.wasm --version)"
+          if [ "$reported" != "kento ${TAG#v}" ]; then
+            echo "the release is $TAG, and kento.wasm says it is $reported" >&2
+            exit 1
+          fi
+      - name: Stage and curve tests, running the kento.wasm to be attached
+        run: KENTO_WASM="$PWD/target/wasm32-wasip2/release/kento.wasm" cargo test --locked --release --test stages --test curves
+      - name: Attach kento.wasm and its SHA-256 to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir dist
+          cp target/wasm32-wasip2/release/kento.wasm dist/
+          (cd dist && sha256sum kento.wasm > kento.wasm.sha256 && cat kento.wasm.sha256)
+          gh release upload "$TAG" dist/kento.wasm dist/kento.wasm.sha256 --repo "$GITHUB_REPOSITORY"
