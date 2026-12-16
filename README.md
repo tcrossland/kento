@@ -15,8 +15,6 @@ Tracing an artwork means redrawing it as flat vector shapes in a few colours. ke
 
 It will read the tracing settings as JSON and the original image, and write the trace. Either stage can also be run on its own: the pixel stage writes the ink grid and masks as raw bytes, for inspection, for comparing two machines' output, or for a curve fitter of your own.
 
-The pixel stage comes first. Curve fitting follows once the pixel stage gives identical bytes on every platform CI runs on.
-
 ## Why it gives the same bytes everywhere
 
 Pixel work usually leans on a general image library such as ImageMagick, and two builds of one library can round a few pixels differently. Along the edges where two close inks meet, those pixels change which ink wins, so two machines draw slightly different traces from one scan. Checking that a stored trace is up to date then needs a tolerance, and a real change smaller than the tolerance passes unseen.

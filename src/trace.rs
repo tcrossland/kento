@@ -5,6 +5,8 @@
 //! `traced` is comic-spec's `trace`, a subpath for each loop of one grid that is kept, and `document` its
 //! `document`.
 
+use std::fmt::Write as _;
+
 use crate::fit::{self, FocusBox};
 use crate::loops;
 use crate::path::path_data;
@@ -94,27 +96,36 @@ pub fn paper(width: u64, height: u64) -> String {
     format!("M0 0h{width}v{height}h-{width}z")
 }
 
-/// The trace's text: one line of JSON with no spaces, and a newline after it.
+/// The trace's text: one line of JSON with no spaces, and a newline after it. It is written into one `String` of
+/// about its own size, so a long path is copied once.
 pub fn document(width: u64, height: u64, layers: &[Layer]) -> String {
-    let layers: Vec<String> = layers
+    let length: usize = layers
         .iter()
-        .map(|l| {
-            debug_assert!(
-                [&l.name, &l.fill, &l.d].iter().all(|text| text
-                    .bytes()
-                    .all(|b| (0x20..0x7f).contains(&b) && b != b'"' && b != b'\\')),
-                "a layer's text needs no escaping"
-            );
-            format!(
-                r#"{{"name":"{}","fill":"{}","d":"{}"}}"#,
-                l.name, l.fill, l.d
-            )
-        })
-        .collect();
-    format!(
-        "{{\"width\":{width},\"height\":{height},\"layers\":[{}]}}\n",
-        layers.join(",")
-    )
+        .map(|l| l.name.len() + l.fill.len() + l.d.len() + r#"{"name":"","fill":"","d":""},"#.len())
+        .sum();
+    let mut out = String::with_capacity(length + 80);
+    let mut put = |text: std::fmt::Arguments| {
+        out.write_fmt(text)
+            .expect("a String takes what is written to it");
+    };
+    put(format_args!(
+        r#"{{"width":{width},"height":{height},"layers":["#
+    ));
+    for (n, l) in layers.iter().enumerate() {
+        debug_assert!(
+            [&l.name, &l.fill, &l.d].iter().all(|text| text
+                .bytes()
+                .all(|b| (0x20..0x7f).contains(&b) && b != b'"' && b != b'\\')),
+            "a layer's text needs no escaping"
+        );
+        let comma = if n == 0 { "" } else { "," };
+        put(format_args!(
+            r#"{comma}{{"name":"{}","fill":"{}","d":"{}"}}"#,
+            l.name, l.fill, l.d
+        ));
+    }
+    put(format_args!("]}}\n"));
+    out
 }
 
 #[cfg(test)]
@@ -317,6 +328,9 @@ mod tests {
         // a least area given: 9 is under 10
         assert_eq!(kept(16.0, 2.0, Some(10.0)), "");
         assert_eq!(subpaths(&kept(16.0, 2.0, Some(9.0))), 1);
+        // from 24.75 at 99 over 2 squared, unless a smaller least is given
+        assert_eq!(kept(99.0, 2.0, None), "");
+        assert_eq!(subpaths(&kept(99.0, 2.0, Some(4.0))), 1);
         // never above the picture's own, and one big enough anywhere stays
         assert_eq!(subpaths(&kept(4.0, 2.0, Some(99.0))), 2);
         assert_eq!(subpaths(&kept(4.0, 2.0, None)), 2);

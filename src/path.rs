@@ -3,16 +3,20 @@
 //!
 //! Each coordinate is scaled and then rounded, halves to even, to a whole number of `10^-decimals`; everything
 //! after that is integers. Segments are differences of those whole numbers, so each starts where the last one's
-//! rounded end fell and rounding doesn't drift. A fitted control point may stray a few sides past the picture, so
-//! past 2^53 units at the widest frame the settings allow; `i64` holds it, and `i128` the products of two.
+//! rounded end fell and rounding doesn't drift.
+//!
+//! The integers are `i128`, as far as the settings' limits need. A cubic's ends are inside the picture, so within
+//! 2^53 units (`settings::MOST_UNITS`). A control point is within four chords of an end, a chord at most the grid's
+//! diagonal, and units are scaled by the frame over the grid's own width: on a grid 1 pixel wide and 16,384 tall,
+//! about 2^69 units, past what an `i64` holds. A product of such an offset and an end's is under 2^124.
 
 use std::fmt::Write as _;
 
 use crate::fit::{Cubic, Point};
 
 /// `units` of `10^-decimals` as the shortest SVG number, added to `out`: `-.5`, `12`, `3.2`.
-fn number(out: &mut String, units: i64, decimals: u32) {
-    let one = 10u64.pow(decimals);
+fn number(out: &mut String, units: i128, decimals: u32) {
+    let one = 10u128.pow(decimals);
     let (whole, part) = (units.unsigned_abs() / one, units.unsigned_abs() % one);
     let mut put = |text: std::fmt::Arguments| {
         out.write_fmt(text)
@@ -31,7 +35,7 @@ fn number(out: &mut String, units: i64, decimals: u32) {
 }
 
 /// Numbers set side by side, a space only where the next has no minus sign to part them.
-fn joined(out: &mut String, numbers: &[i64], decimals: u32) {
+fn joined(out: &mut String, numbers: &[i128], decimals: u32) {
     for (n, &units) in numbers.iter().enumerate() {
         if n > 0 && units >= 0 {
             out.push(' ');
@@ -42,8 +46,7 @@ fn joined(out: &mut String, numbers: &[i64], decimals: u32) {
 
 /// Whether a cubic from the origin, its control points and end given in whole units as `[x1, y1, x2, y2, x, y]`,
 /// draws the line to its end exactly: both control points on the chord, in order along it.
-fn straight(units: [i64; 6]) -> bool {
-    let [x1, y1, x2, y2, x, y] = units.map(i128::from);
+fn straight([x1, y1, x2, y2, x, y]: [i128; 6]) -> bool {
     if x1 * y - y1 * x != 0 || x2 * y - y2 * x != 0 {
         return false;
     }
@@ -66,8 +69,8 @@ pub fn path_data(curves: &[Cubic], [sx, sy]: [f64; 2], decimals: u32) -> String 
     let one = 10u64.pow(decimals) as f64;
     let snap = |[x, y]: Point| {
         [
-            (x * sx * one).round_ties_even() as i64,
-            (y * sy * one).round_ties_even() as i64,
+            (x * sx * one).round_ties_even() as i128,
+            (y * sy * one).round_ties_even() as i128,
         ]
     };
     let [mut x, mut y] = snap(start);
@@ -124,7 +127,7 @@ mod tests {
         path_data(curves, [1.0, 1.0], decimals)
     }
 
-    fn written(units: i64, decimals: u32) -> String {
+    fn written(units: i128, decimals: u32) -> String {
         let mut out = String::new();
         number(&mut out, units, decimals);
         out
@@ -164,6 +167,7 @@ mod tests {
         assert!(straight([1, 0, 2, 0, 3, 0]));
         assert!(straight([0, 0, 3, 6, 3, 6]));
         assert!(straight([0, 0, 0, 0, 0, 0]));
+        assert!(straight([1, 0, 1, 0, 3, 0])); // both control points at one place on the chord
         for units in [
             [1, 1, 2, 0, 3, 0],  // off the chord
             [-1, 0, 2, 0, 3, 0], // behind the start
@@ -173,17 +177,25 @@ mod tests {
         ] {
             assert!(!straight(units), "{units:?}");
         }
-        // products past what an `i64` holds
-        let big = 1 << 56;
-        assert!(straight([big, big, 2 * big, 2 * big, 3 * big, 3 * big]));
-        assert!(!straight([
-            big,
-            big + 1,
-            2 * big,
-            2 * big,
-            3 * big,
-            3 * big
-        ]));
+        // the largest the settings' limits allow: control points of 2^70 units from the start, an end of 2^53
+        let (far, end) = (1 << 70, 1 << 53);
+        assert!(straight([end / 4, end / 4, end / 2, end / 2, end, end]));
+        assert!(!straight([far, far, far, far, end, end])); // past the end
+        assert!(!straight([far, -far, far, -far, end, end]));
+    }
+
+    #[test]
+    fn a_control_point_past_an_i64_is_written_whole() {
+        // 2^70, exact as a float
+        let far = 1_180_591_620_717_411_303_424.0;
+        let curves = [
+            c((0.0, 0.0), (far, 0.0), (-far, 1.0), (1.0, 1.0)),
+            line((1.0, 1.0), (0.0, 0.0)),
+        ];
+        assert_eq!(
+            plain(&curves, 0),
+            "M0 0c1180591620717411303424 0-1180591620717411303424 1 1 1l-1-1z"
+        );
     }
 
     // The cases of comic-spec's tests/test_trace.py.
