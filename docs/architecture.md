@@ -6,7 +6,7 @@ same across platforms. For what kento does and how to run it, see the [README](.
 change must keep are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larger choices are in
 the Decisions section of the [pixel-stage plan](plans/archive/pixel-stage.md).
 
-Last updated 2026-12-16, with the pixel stage complete and the curve stage writing whole traces.
+Last updated 2026-12-16, with both stages complete, hashed, and checked in Wasm too.
 
 ## Two stages
 
@@ -192,6 +192,11 @@ platform does alike.
   squares is exact and `sqrt` gives the double Python's `hypot` gives; a test holds that over every pair up to
   2,000 pixels apart. A square is `x*x`, never a call to `pow`, whose result on macOS is not always correctly
   rounded. The one function outside IEEE 754 is `libm`'s `acos`, whose result is only compared with 55°.
+- **No NaN** forms in the fit, which matters because Wasm leaves a NaN's bits to the machine. Every coordinate is
+  a finite half-pixel; every division is by a constant or by a length, determinant or derivative first checked
+  to be non-zero or above a bound; and `acos` is given a cosine clamped to −1 to 1. A NaN anywhere else could
+  change no output byte: comparisons with one don't depend on its bits, and Rust's `as` casts it to zero on every
+  target. The fit's cubics, written in hexadecimal by `--stages`, are the only floats written as bits.
 - **The path data** rounds each scaled coordinate once, with `round_ties_even`, and writes its numbers from the
   whole units, so no float is formatted.
 - **The line and the spray** are integer throughout. The grey's weights are whole ten-thousandths, and each
@@ -210,16 +215,23 @@ which is pure Rust.
   with its settings. It hashes every file written, stages included, and compares each with
   `tests/fixtures/stages.sha256`. After a change meant to alter the output, run
   `KENTO_BLESS=1 cargo test --test stages` to rewrite the file, then look at what moved.
+- **The curve cases** among them are the cases in `tests/fixtures/curves/`, each run through `kento pixels`, then
+  `kento curves` at 0 and 1 decimals. Their stage files and traces must also equal the ones comic-spec's Python
+  made from the same grids, kept beside the case, and that is checked while blessing too, so the hashes can't
+  drift from Python unnoticed. `tests/curves.rs` adds each case without and with a focus, and the refusals.
 - **CI** (`.github/workflows/ci.yml`) runs format, lint, the release build, and the tests in debug and in
   release. It runs on Linux aarch64 and x86_64 for each pull request, and adds macOS aarch64 on each push to
   `main` and on a run started by hand. Every job compares against the same hash file, so the platforms that ran
   made the same bytes. The hashes are recorded on macOS, so a pull request's run doesn't check macOS itself;
   the run on `main` does.
+- **The Wasm job** builds kento for `wasm32-wasip2`, a machine unlike the others: a 32-bit `usize`, no vector
+  code in zune-jpeg, and no maths from a platform. It runs the unit tests under Wasmtime as Cargo's runner, then
+  the stage and curve tests natively with `KENTO_WASM` naming `kento.wasm`, so they start it under `wasmtime`
+  in place of the native binary and hold it to the same hashes and expected files.
 
 The fixtures are public-domain scans, or files made for the tests; `tests/fixtures/README.md` gives each one's
 source and how it was made.
 
 ## Still to come
 
-`kento trace`, for both stages in one run, and curve cases among the stage hashes: see the
-[curve-fitting plan](plans/curve-fitting.md).
+`kento trace`, for both stages in one run: see the [curve-fitting plan](plans/curve-fitting.md).
