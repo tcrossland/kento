@@ -91,6 +91,8 @@ other, so keep them consistent.
   Pass `model: sonnet` when you start it. Commit the reviewer's memory notes
   (`.claude/agent-memory/`) on the branch: in a worktree, uncommitted notes are lost when
   the worktree is removed.
+- **Reviewer: bounds are derived, not probed.** When a risk depends on a bound, derive the bound from the
+  validated limits or report it as an open question. Don't search for an input that triggers it.
 - **Verify, don't assume.** Run the commands in `CLAUDE.md` to confirm a change works,
   and check it against the Definition of Done, before reporting it done.
 
