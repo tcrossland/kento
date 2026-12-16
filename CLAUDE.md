@@ -56,8 +56,8 @@ the whole document into every turn).
 - Commit style: Conventional Commits, imperative mood, one concern per commit.
 - Changelog: Keep a Changelog with SemVer and ISO dates, `CHANGELOG.md` at the root.
 - Layout: `src/lib.rs` runs the two stages, a module a step: `decode`, `rectify`, `resize`, `blocks` and `key`
-  for the pixels, `loops`, `fit`, `path` and `trace` for the curves. `draw` reads and draws a trace. Integration tests are in `tests/`, their
-  pictures and expected output in `tests/fixtures/`.
+  for the pixels, `loops`, `fit`, `path` and `trace` for the curves. `draw` reads and draws a trace. Integration
+  tests are in `tests/`, their pictures and expected output in `tests/fixtures/`.
 
 ## Active plan
 
