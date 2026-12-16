@@ -524,6 +524,14 @@ Suggested model: Sonnet 5.5.
   build job printed after testing the file, and the one in `kento.wasm.sha256`. Downloaded here, the file
   matches that hash, reports `kento 0.1.0` under Wasmtime 51.0.1, and passes the curve and stage tests on macOS
   aarch64 (8 and 9). This is the hash comic-spec pins.
+- 2026-12-16, Stage 6 — `kento.wasm` is built with `simd128` (`.cargo/config.toml`), which Wasmtime and the
+  `wasmtime` package enable by default. No stage hash moved: the stage and curve tests pass on it (9 and 8), and
+  the unit and binary tests in Wasm (164 and 6); on *Sailing Boats — Night* at `high` it made the same grids and
+  trace as the scalar build and as ADR 0002's run. Its pixel stage took 6.40 to 6.65 s of CPU over five runs
+  against the scalar build's 6.84 to 7.11, about 9% less, alternating the two on a machine at a load of 7 to 9
+  (so both are slower than ADR 0002's 4.98 s); the curve stage didn't change (0.39 to 0.50 s for both). The
+  module grows by 13.6 KB. `memchr` and `simd-adler32` gain SIMD paths, both exact integer work; zune-jpeg has
+  none. The released file, and so comic-spec's pin, changes at the next release.
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
