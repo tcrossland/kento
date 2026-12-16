@@ -80,6 +80,62 @@ fn the_grids_the_pixel_stage_wrote_are_traced() {
 }
 
 #[test]
+fn work_is_reported_a_line_a_fitted_layer_and_changes_nothing() {
+    let dir = scratch("work");
+    let (settings, grids) = sorted(&dir, SETTINGS);
+    let (plain, measured) = (dir.join("plain.json"), dir.join("measured.json"));
+    assert!(curves(&settings, &grids, &plain).status.success());
+    let ran = kento(&[
+        "curves".as_ref(),
+        &settings,
+        &grids,
+        "-o".as_ref(),
+        &measured,
+        "--work".as_ref(),
+    ]);
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert_eq!(
+        std::fs::read(&plain).unwrap(),
+        std::fs::read(&measured).unwrap()
+    );
+    let lines: Vec<String> = String::from_utf8(ran.stderr)
+        .unwrap()
+        .lines()
+        .map(String::from)
+        .collect();
+    assert_eq!(lines.len(), 4, "{lines:?}");
+    for (line, name) in lines.iter().zip(["night", "sea", "line", "spray"]) {
+        assert!(
+            line.starts_with(&format!("{{\"layer\":\"{name}\",\"loops\":")),
+            "{line}"
+        );
+    }
+}
+
+#[test]
+fn a_run_whose_trace_cant_be_written_reports_no_work() {
+    let dir = scratch("work-unwritten");
+    let (settings, grids) = sorted(&dir, SETTINGS);
+    let out = dir.join("missing").join("trace.json");
+    let ran = kento(&[
+        "curves".as_ref(),
+        &settings,
+        &grids,
+        "-o".as_ref(),
+        &out,
+        "--work".as_ref(),
+    ]);
+    assert_eq!(ran.status.code(), Some(1));
+    let said = String::from_utf8(ran.stderr).unwrap();
+    assert!(said.contains("trace.json"), "{said}");
+    assert!(!said.contains("\"layer\""), "{said}");
+}
+
+#[test]
 fn settings_without_curves_are_refused() {
     let dir = scratch("no-curves");
     let plain = &SETTINGS[..SETTINGS.find(r#""curves""#).unwrap()];

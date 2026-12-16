@@ -41,7 +41,7 @@ pub struct Pixels {
 }
 
 /// What the curve stage made of the grids.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Curved {
     /// The trace's text.
     pub trace: String,
@@ -49,6 +49,9 @@ pub struct Curved {
     /// sharp corners (`2-`) and their cubics (`3-`), a file a layer, named by the layer's place in the trace and its
     /// name, and a line a loop in each. Empty when the stages were skipped.
     pub stages: Vec<File>,
+    /// What fitting each layer took, by its name, from the bottom up; the paper, which is not fitted, left out. Its
+    /// times are zero unless the fit was timed.
+    pub effort: Vec<(String, trace::Effort)>,
 }
 
 /// Whether a stage of kento keeps what it made on the way. Each copy is as large as what it shows, so it is made
@@ -142,10 +145,12 @@ fn grid(
 /// at before any grid is asked for. `file` gives a grid's bytes by its name, a binary PGM: `blocks.pgm`, then
 /// `line.pgm` and `spray.pgm` if `curves` traces them, each asked for once, when it is needed, so no two are held
 /// together. Each is checked before it is traced: its size, and that every pixel is an ink or, in a mask, 0 or 1.
+/// `timed` says whether to time the fit, for `Curved::effort`.
 pub fn curves(
     settings: &Settings,
     mut file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
     keep: Stages,
+    timed: bool,
 ) -> Result<Curved, Error> {
     let (Some(curves), Some(names)) = (&settings.curves, &settings.names) else {
         return Err(Error::Settings(
@@ -175,6 +180,7 @@ pub fn curves(
                 height as f64 / f64::from(grid.height),
             ],
             decimals: curves.decimals,
+            timed,
         }
     };
     let mut layers = vec![trace::Layer {
@@ -183,6 +189,7 @@ pub fn curves(
         d: trace::paper(width, height),
     }];
     let mut stages = Vec::new();
+    let mut effort = Vec::new();
     {
         let blocks = grid(
             "blocks.pgm",
@@ -197,6 +204,7 @@ pub fn curves(
             let ink = usize::from(level);
             let made = trace::traced(&blocks, level, &how, keep == Stages::Kept);
             stages.extend(stage_files(layers.len(), &names[ink], made.stages));
+            effort.push((names[ink].clone(), made.effort));
             layers.push(trace::Layer {
                 name: names[ink].clone(),
                 fill: settings.inks[ink].hex(),
@@ -223,6 +231,7 @@ pub fn curves(
         let how = tracing(&mask, over.tolerance, over.min_area, over.least);
         let made = trace::traced(&mask, 1, &how, keep == Stages::Kept);
         stages.extend(stage_files(layers.len(), name, made.stages));
+        effort.push((name.to_string(), made.effort));
         layers.push(trace::Layer {
             name: name.to_string(),
             fill: over.fill.hex(),
@@ -232,6 +241,7 @@ pub fn curves(
     Ok(Curved {
         trace: trace::document(width, height, &layers),
         stages,
+        effort,
     })
 }
 
@@ -289,7 +299,7 @@ mod curve_tests {
                 .ok_or_else(|| Error::Grid(format!("{name}: there is none")))
         };
         let settings = settings::parse(settings).unwrap();
-        let made = curves(&settings, file, Stages::Skipped).map(|made| made.trace);
+        let made = curves(&settings, file, Stages::Skipped, false).map(|made| made.trace);
         (made, asked)
     }
 
@@ -373,7 +383,7 @@ mod curve_tests {
         let settings = settings::parse(SETTINGS).unwrap();
         let given = grids();
         let file = |name: &str| Ok(given.iter().find(|(n, _)| n == name).unwrap().1.clone());
-        let kept = curves(&settings, file, Stages::Kept).unwrap();
+        let kept = curves(&settings, file, Stages::Kept, false).unwrap();
         let names: Vec<&str> = kept.stages.iter().map(|(n, _)| n.as_str()).collect();
         let layers = ["1-night", "2-sea", "3-line", "4-spray"];
         let expected: Vec<String> = layers
@@ -397,7 +407,7 @@ mod curve_tests {
                 .map(|s| s.as_str())
                 .join(",")
         );
-        let skipped = curves(&settings, file, Stages::Skipped).unwrap();
+        let skipped = curves(&settings, file, Stages::Skipped, false).unwrap();
         assert_eq!(skipped.trace, kept.trace);
         assert!(skipped.stages.is_empty());
     }
