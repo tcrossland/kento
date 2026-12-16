@@ -463,9 +463,10 @@ Suggested model: Sonnet 5.5.
   would: pixels 2.75 s and 893 MiB natively, 4.98 s and 1,008 MiB under the `wasmtime` CLI 51.0.1, 4.91 s and
   1,070 MiB through the `wasmtime` package 51.0.0 on Python 3.15.3; curves 0.20 s, 0.29 s and 0.28 s. The three
   made the same grids and the same 52,489-byte trace. Near kento's limits (a 12,000 × 12,500 gradient PNG, blocks
-  and key 10,000 × 10,000, 16 inks, a line and a spray) the pixel stage took 2.70 GiB in 27.8 s natively and 2.90
-  GiB in 31.4 s in Wasm, the same grids. Under the package a refusal comes back as `err`, its reason on stderr.
-  comic-spec's local `main` is four commits ahead of its remote, the `--pixels kento` hook-up among them.
+  and key 10,000 × 10,000, 16 inks, a line and a spray) the pixel stage peaked at 2.70 GiB resident in 27.8 s
+  natively and 2.90 GiB in 31.4 s in Wasm, the same grids (the resident set understates Wasm's use; see the
+  review below). Under the package a refusal comes back as `err`, its reason on stderr. comic-spec's local `main`
+  is four commits ahead of its remote, the `--pixels kento` hook-up among them.
 - 2026-12-16, Stage 6 — Definition of Done commands run on macOS aarch64 on 67f7d20's tree, which changes no Rust:
   `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo build --locked --release`,
   `cargo test --locked` and `cargo test --locked --release` passed (164, 8, 8, 9). The release workflow's version
@@ -483,6 +484,17 @@ Suggested model: Sonnet 5.5.
   Wasmtime action; the ADR should grant kento the original's folder too, read-only, and say the release builds and
   tests its own module; the curve stage's memory figures, the long line in the Stage 6 steps, prereleases and
   immutable releases.
+- 2026-12-16, Stage 6 — After the review: Wasm memory near the limits measured with `wasmtime run -W
+  max-memory-size`, lowered until the run fails (an allocation failure traps). The 8-bit case above fails at
+  3,623,878,656 bytes and passes at 3,690,987,520 (3.38 to 3.44 GiB). A 16-bit RGBA 12,000 × 12,500 PNG with blocks
+  9,798 × 10,206, 256 inks of which 254 are kept to boxes, key 10,000 × 10,000, a line and a spray, fails at
+  3,120,496,640 and passes at 3,154,051,072 (2.91 to 2.94 GiB). Its time was 26.3 s natively, at 4.22 GiB
+  resident, and 42.8 s in Wasm, the same grids. ADR 0002 now gives these figures and about 0.6 GiB to spare. The
+  release builds and tests with a read-only token, and a second job, running none of kento's code, checks the
+  hash and attaches the files (actions pinned by commit: `upload-artifact` v7.0.2, `download-artifact` v8.0.2);
+  its header says how to recover a failed upload. The Wasmtime action refuses a runner that isn't x86_64 (run
+  here, it refuses arm64). The ADR grants kento the original's folder read-only and says the release builds its
+  own module. Left: the minor points. A Warning fix to the workflow, so one re-run is due.
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
