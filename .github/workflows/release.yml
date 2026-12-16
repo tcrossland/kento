@@ -4,11 +4,13 @@ name: Release
 # as CI does, and attach it with its SHA-256. comic-spec pins kento.wasm by that hash (docs/design/0002).
 #
 # The build runs kento's code and its dependencies' build scripts with a read-only token; only the attach job,
-# which runs none of it, can write to the release.
+# which runs none of it, can write to the release. The attach job's hash check guards only the handover between
+# the jobs, since the build writes both files: what rejects a bad module is the hash comic-spec pins.
 #
 # Until this workflow passes, the release has no kento.wasm. If the attach job fails after uploading one file,
 # delete it (`gh release delete-asset <tag> kento.wasm --yes`, and the same for kento.wasm.sha256), then re-run
-# the failed job: an asset already attached is not replaced.
+# the failed job: an asset already attached is not replaced. The re-run needs the build's artifact, kept for 14
+# days; after that, re-run the whole workflow.
 on:
   release:
     types: [published]
@@ -54,6 +56,7 @@ jobs:
           name: kento-wasm
           path: dist/
           if-no-files-found: error
+          retention-days: 14
 
   attach:
     needs: build
