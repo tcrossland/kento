@@ -1,6 +1,6 @@
 # Plan: the pixel stage   (approved 2026-12-15)
 
-**Status:** in progress — Stage 6 of 6
+**Status:** in progress — Stage 7 of 7
 
 ## Goal
 
@@ -75,11 +75,32 @@ Suggested model: Sonnet 5.5 (well specified).
 - [x] The spray: the difference turned round, kept over the `spray_over` blocks (`kept_over`)
 - Acceptance: `line.pgm` and `spray.pgm` identical across platforms; unit tests for each step.
 
-## Stage 6 — Hook-up in comic-spec   [current]
+## Stage 6 — Hook-up in comic-spec   [done]
 Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tests).
-- [ ] In comic-spec, in its own session and worktree: `trace_art.py` writes kento's settings and reads its
+- [x] In comic-spec, in its own session and worktree: `trace_art.py` writes kento's settings and reads its
       output, behind a flag, with ImageMagick still the default
 - Acceptance: comic-spec's tests pass with either flag; a trace made through kento renders.
+
+## Stage 7 — Larger originals   [current]
+Suggested model: Sonnet 5.5 (one constant and its tests, and a measurement), a judgement rather than a measured
+run. Opus 5.5 if the memory measured calls for decoding less of the original (the region alone, or by strips).
+
+Yoshida's three *Sailing Boats* scans from the Minneapolis Institute of Art are over the 100-megapixel limit,
+though under 16,384 pixels a side: Evening 9,654 × 13,036 (125.8 MP), Night 9,649 × 12,988 (125.3 MP) and Mist
+9,970 × 12,767 (127.3 MP). kento refuses all three; no other original comic-spec traces is over 56 MP.
+- [ ] Measure a run's peak memory and time through the `kento` binary, with and without `--stages`, on the
+      three scans with their `trace_art.py` settings, fetched by the URL and SHA-256 each entry holds (the scans
+      stay out of this repository)
+- [ ] Raise the original's limit to the smallest round figure that holds them with room, about 150 MP. Keep the
+      `blocks`, `key` and corners sizes at 100 MP unless the measurement says otherwise: they share
+      `MOST_PIXELS` today, so split it into two constants — files: `src/decode.rs`, `src/settings.rs`
+- [ ] Tests: an original just under the new limit is read and one just over it refused, from its header as
+      now; the 12,000 × 9,000 cases in `src/decode.rs` and `src/settings.rs` move to sizes over the new limits
+- [ ] The figure everywhere it is stated: the size Decision below, `CHANGELOG.md`, `CLAUDE.md`'s invariants
+      and `docs/architecture.md`
+- Acceptance: the three scans run through `kento pixels` with their settings and give `blocks.pgm`, `line.pgm`
+  and, for Night, `spray.pgm`; the peak memory at the new limit is measured and recorded in the size Decision;
+  no stage hash moves.
 
 ---
 
@@ -227,6 +248,25 @@ Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tes
   review's fixes, before commit): `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
   `cargo build --locked --release`, `cargo test --locked` and `cargo test --locked --release` (106 tests each: 93
   unit, 5 in `main.rs` and 8 stage) passed. CI run 49553640869 passed on 3196b95 on Linux aarch64 and x86_64, so the stage hashes recorded on macOS, `line.pgm`, `spray.pgm` and the `key-` stages among them, hold on both.
+
+- 2026-12-16, Stage 6 — Built in comic-spec on its branch `claude/kento-tracer-594117` (020486d, 83a419a,
+  on 3b6d115), not yet merged there: `scripts/trace_art.py --pixels kento` writes kento's settings v1 from an
+  entry, runs kento and reads back `blocks.pgm`, `line.pgm` and `spray.pgm`; ImageMagick stays the default. An
+  entry that sets `denoise` or `grade` is refused. comic-spec's tests passed with either engine (9,343 passed and 7
+  skipped without kento, 9,350 with a release build), and *Bajo la ola* rendered with `great-wave` traced through
+  kento. Its review (`minnel:code-reviewer`, `sonnet`, `high`, and a re-run) found nothing Critical.
+- 2026-12-16, Stage 6 — Of comic-spec's 27 entries, kento read the 24 originals to hand and refused only the
+  three *Sailing Boats* prints, from their headers, as over 100 megapixels (Stage 7). No original was refused for
+  truncation or for data after its end-of-image marker: all 37 of comic-spec's private originals decode, and the
+  three prints end in their marker. Every entry's settings pass kento's validation. Against ImageMagick, 0.1% to
+  15% of the blocks' pixels go to another ink and the line is at most 1.18% apart, from the mode and resize
+  Decisions; kento's traces are 0.2% to 17% from the committed ones, so every artwork is retraced before kento
+  becomes the default.
+- 2026-12-16, Stage 6 — Peak memory (largest resident set) and time of one artwork's pixel work, single-threaded,
+  on macOS aarch64, ImageMagick 7.1.2-38 then kento: 5.3 MP 0.21 GiB in 21.6 s, 0.20 GiB in 1.1 s; 13.2 MP 0.50
+  GiB in 43.3 s, 0.44 GiB in 1.3 s; 34.1 MP 0.99 GiB in 46.3 s, 0.74 GiB in 1.7 s; 55.6 MP 1.59 GiB in 76.7 s,
+  1.01 GiB in 2.3 s. *Sailing Boats — Night* (125.3 MP), through a scratch build with the limit at 150 MP: 2.93
+  GiB in 76.1 s, 1.63 GiB in 3.1 s. Stage 7's limit can be set from these.
 
 ## Decisions
 - 2026-12-15 — Mode per ink, not per channel — on a grid of ink indices it is simpler, and it drops the second
