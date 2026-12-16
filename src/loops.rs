@@ -228,17 +228,13 @@ pub fn midpoints(corners: &[Corner]) -> Vec<HalfPixels> {
         .collect()
 }
 
-/// Loops as text, a loop a line and its corners as `x,y` with a space between.
-pub fn text(loops: impl Iterator<Item = Vec<Corner>>) -> String {
-    let mut out = String::new();
-    for corners in loops {
-        for (n, [x, y]) in corners.iter().enumerate() {
-            let space = if n == 0 { "" } else { " " };
-            write!(out, "{space}{x},{y}").expect("a String takes what is written to it");
-        }
-        out.push('\n');
+/// A loop as a line of text, added to `out`: its corners as `x,y` with a space between.
+pub fn line(out: &mut String, corners: &[Corner]) {
+    for (n, [x, y]) in corners.iter().enumerate() {
+        let space = if n == 0 { "" } else { " " };
+        write!(out, "{space}{x},{y}").expect("a String takes what is written to it");
     }
-    out
+    out.push('\n');
 }
 
 #[cfg(test)]
@@ -355,11 +351,18 @@ mod tests {
 
     #[test]
     fn loops_are_written_a_line_each() {
+        let text = |grid: &Grey| {
+            let mut out = String::new();
+            for corners in loops(grid, 1) {
+                line(&mut out, &corners);
+            }
+            out
+        };
         assert_eq!(
-            text(loops(&mask(&["#.", ".#"]), 1)),
+            text(&mask(&["#.", ".#"])),
             "0,0 1,0 1,1 0,1\n1,1 2,1 2,2 1,2\n"
         );
-        assert_eq!(text(loops(&mask(&["."]), 1)), "");
+        assert_eq!(text(&mask(&["."])), "");
     }
 
     /// Every boundary walked on its own, with no table of edges: along the crack between a pixel in and one out,

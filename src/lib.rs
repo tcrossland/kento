@@ -169,8 +169,9 @@ pub fn curves(
         let boxes = boxes(grid);
         let (mut found, mut sharp, mut fitted) = (String::new(), String::new(), String::new());
         for corners in loops::loops(grid, level) {
+            loops::line(&mut found, &corners);
             let middles = loops::midpoints(&corners);
-            found.push_str(&loops::text(std::iter::once(corners)));
+            drop(corners);
             let outline = fit::outline(&middles, tolerance, &boxes, detail);
             fit::corners_line(&mut sharp, outline.corners.as_deref());
             fit::cubics_line(&mut fitted, &outline.cubics);
