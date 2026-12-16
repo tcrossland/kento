@@ -1,0 +1,217 @@
+# Plan: curve fitting   (approved 2026-12-16)
+
+**Status:** in progress — Stage 1 of 7
+
+## Goal
+
+A `kento curves` command that turns the pixel stage's ink grid and masks into a trace: one closed outline per
+patch and per hole, fitted with cubic Béziers and written as SVG path data, a layer per ink and per mask. It is
+a port of the fitter in comic-spec's `scripts/trace_art.py` (`loops`, `corners`, `fit`, `outline`, `path_data`,
+`trace`, `layers`, `document`). Given the same grids and sizes, kento's text is the same as Python's, character
+for character, on each of comic-spec's 27 artworks at its four levels of detail, and the same bytes on every
+platform. `kento trace` then runs both stages in one go.
+
+## Out of scope
+
+- **Lenses for thin strokes** (`strokes`, `lens`, `key_stroke`) and **graded layers** (`graded`, `grade`): no
+  artwork entry sets either (checked 2026-12-16 against comic-spec's `main` at 15e0d66). Port each when an entry
+  needs it. Without grades every trace is a version 1 file.
+- **The search for a level's coarseness** (`within`, `found_levels`, the byte budgets) and the scoring: they stay
+  in `trace_art.py`, which calls `kento curves` once per try with the sizes it wants.
+- **Relative sizes.** comic-spec turns shares of the width into pixels (`sizes`) and passes those, as it does for
+  the pixel stage.
+- **A better fitter.** Any change to what is drawn waits until the port is proven and Python's fitter is gone:
+  until then every difference from Python is a bug in the port.
+- **Retracing and retuning the artworks with kento's pixels,** and tightening comic-spec's `--check`: comic-spec's
+  work, and it can come before or after this plan. The fitter's proof needs only that both fitters get the same
+  grids.
+
+## The boundary
+
+A sketch for Stage 1 to settle:
+
+```
+kento curves <settings.json> <dir> -o <trace.json> [--stages <dir>]
+kento trace  <settings.json> <original> -o <trace.json>
+```
+
+- `curves` reads `blocks.pgm`, and `line.pgm` and `spray.pgm` when the settings ask for them, from a directory
+  `kento pixels` wrote. The grids are untrusted input like the original: a PGM that is cut short, isn't the size
+  the settings give, or holds a value that is no ink is refused with an `Error`.
+- It writes the trace comic-spec's renderer reads today: `{"width", "height", "layers": [{"name", "fill", "d"}]}`,
+  compact, with a newline at the end. The paper is the frame's rectangle; each later ink's layer covers every
+  ink after it; then the line and the spray.
+- The settings stay version 1 with one schema for both commands. `curves` adds an optional section, and the inks
+  gain names. Roughly:
+
+  ```json
+  "names": ["paper", "sky", "wave"],
+  "curves": {"grid": 2, "decimals": 0, "tolerance": 1.95, "min_area": 12.0,
+             "focus": {"boxes": [[640, 115, 795, 455]], "detail": 3},
+             "line": {"fill": "#1B2A4A", "tolerance": 0.9, "min_area": 4.0, "least": 1.2},
+             "spray": {"fill": "#F7E8D0", "tolerance": 0.9, "min_area": 2.0, "least": 0.6}}
+  ```
+
+  Tolerances and areas are in pixels of the grid they apply to, `focus.boxes` in the frame's units as `only`'s
+  boxes are, and every value is checked before a grid is read.
+- `--stages` writes what the fitter made on the way, as text, so two platforms or the two fitters can be compared
+  at the first step where they part: each loop's corners, the indices of its sharp corners, and its cubics before
+  rounding, each float as its 16 hexadecimal digits.
+
+## Where the two fitters could part
+
+The fitter is float arithmetic throughout, and the text is only the same if each decision along the way goes the
+same way. These are the places to get right, and Stages 2 to 4 each carry a test for theirs.
+
+| In Python | In kento | Why it matters |
+|---|---|---|
+| `dict` order in `loops`: the next loop starts at the first corner still held, `ends.pop()` takes the last edge added | corners kept in the order first met, each with its edges in the order added | the order of the subpaths in `d` |
+| `max(..., key=)`, first of equals wins; `sorted(keep)` | the same tie rule, written out | which point is the far point, which corner is the worst |
+| `math.hypot`, `math.dist` | `(x*x + y*y).sqrt()` | the inputs are differences of half-pixels, so the sum is exact and `sqrt` is correctly rounded; Stage 3 checks Python gives the same double |
+| `math.degrees(math.acos(c)) > angle` | `libm::acos`, then the same multiplication | Python calls the platform's `acos`; a last-bit difference shows only if an angle falls on 55° |
+| `x**2` | `x*x` | Python calls `pow`; equal unless a platform's `pow(x, 2)` is not exact |
+| `round()`, halves to even, in `path_data`'s snap | `f64::round_ties_even`, never `round` | a coordinate that lands on a half |
+| left-to-right evaluation, no fused multiply-add | the same order, and no `mul_add` in the fitter | every sum in `_least_squares` and `bezier` |
+| JSON floats written by `json.dumps` | `serde_json` with its `float_roundtrip` feature | without it a parsed tolerance can be one unit in the last place off |
+| `f"{v:.{decimals}f}"` in `_number` | integer arithmetic on the whole units | none expected: a check that the float never enters |
+
+Rule when they can't be made to agree: kento's arithmetic is the definition, since it must be the one every
+platform shares. The case is recorded under Deviations, and Python is changed to match in comic-spec before the
+comparison in Stage 6 is run again.
+
+## Models
+
+Suggestions by judgement, not from measured runs. A reviewer keeps the model the working agreement gives it.
+
+| Stage | Model | Why | What would move it |
+|---|---|---|---|
+| 1 | Fable 5.2 | design: the boundary, the settings, who owns the format | Opus 5.5 if the sketch above is accepted as it stands |
+| 2 | Sonnet 5.5 | integer work with a slow reference to test against | Opus 5.5 if loop order proves hard to match |
+| 3 | Opus 5.5 | settled design, many places to get subtly wrong | Fable 5.2 if a float difference from Python resists diagnosis |
+| 4 | Sonnet 5.5 | integers and text; the expected output is known | — |
+| 5 | Sonnet 5.5 | wiring, checked by hashes | — |
+| 6 | Opus 5.5 | the Python side of the boundary, and tracking any artwork that differs to its cause | Sonnet 5.5 if all 108 match on the first run |
+| 7 | Sonnet 5.5 | composition of two tested stages, and docs | — |
+
+---
+
+## Stage 1 — The boundary, the settings and the trace format   [current]
+Suggested model: Fable 5.2.
+- [ ] Decide which repository owns the trace format and its JSON Schema. Recommended: kento, as the writer, with
+      the schema at `schema/trace.schema.json` and comic-spec testing its reader against a copy. Record it in
+      `docs/design/` as an ADR, since both repositories build on it — files: `docs/design/`
+- [ ] Settle the `curves` settings and the commands sketched above, and record the choices under Decisions:
+      one settings file or two, where `tolerance/detail` and the focus's least area are worked out, what
+      `--stages` writes
+- [ ] The settings parsed and checked: `names`, `curves` and its parts, unknown keys refused, every float finite
+      and within stated bounds, `decimals` and `grid` bounded; `kento pixels` accepts and ignores the section —
+      files: `src/settings.rs`
+- [ ] `serde_json`'s `float_roundtrip` feature on, with a test that floats as Python writes them (`1.95`,
+      `0.30000000000000004`, `1e-06`) parse to the same doubles — files: `Cargo.toml`, `src/settings.rs`
+- [ ] Reading a binary PGM, with its refusals — files: `src/netpbm.rs`
+- [ ] `kento curves` parses its arguments, reads the settings and the grids, and writes a trace holding the
+      paper's layer alone — files: `src/main.rs`, `src/lib.rs`
+- Acceptance: the decisions are recorded; bad settings and bad grids are refused with messages, each with a test;
+  no pixel-stage hash moves.
+
+## Stage 2 — Loops   [not started]
+Suggested model: Sonnet 5.5.
+- [ ] `loops`: the closed boundaries of the pixels at or above a level, as pixel corners, patches clockwise and
+      holes anticlockwise, turning right where two patches meet at a corner, in Python's order — files:
+      `src/loops.rs`
+- [ ] `area` in integers (twice the signed area, so nothing is halved) and the `min_area` test against it
+- [ ] `midpoints`, held as whole half-pixels until the fit needs floats
+- [ ] Unit tests carrying over the cases in comic-spec's `tests/test_trace.py` for `loops` and `area`, and one
+      against a slow reference that walks each boundary separately
+- [ ] Expected loops for the fixtures' grids, made with comic-spec's Python at a commit named in
+      `tests/fixtures/README.md` together with the command that made them
+- [ ] Measure the time and peak memory on the largest grid the settings allow (100 megapixels), and hold the
+      edges in arrays indexed by corner, not a hash map, if the measure asks for it
+- Acceptance: the loops of every fixture's `blocks.pgm`, `line.pgm` and `spray.pgm` match Python's, in order;
+  the hashes are the same on every platform CI runs.
+
+## Stage 3 — Corners and the fit   [not started]
+Suggested model: Opus 5.5.
+- [ ] `corners`: Douglas-Peucker from the first point and the point furthest from it, then the turns over 55°
+      — files: `src/fit.rs`
+- [ ] `fit`: Schneider's least squares, four Newton steps when the error is within sixteen times the bound, the
+      split at the worst point with one tangent shared there, and the fallback to control points a third of the
+      chord along, on an explicit stack in Python's order
+- [ ] `outline`: loops of ten points or fewer as straight segments, a loop with no corner fitted as one run,
+      and a run with a point in a focus box fitted `detail` times closer
+- [ ] `round_ties_even` added to the functions `CLAUDE.md`'s float invariant names; no `mul_add` in this module
+- [ ] A test over every pair of half-pixel differences up to 2,000 each way that Python's `math.hypot` and kento's
+      `sqrt` of the sum give the same double; the Python half is run once and its result recorded under
+      Deviations
+- [ ] `--stages` writes the corner indices and the cubics, floats as hexadecimal digits, and the fixtures'
+      expected files come from Python as in Stage 2
+- Acceptance: for every fixture, each cubic's eight floats equal Python's bit for bit, and the hashes are the
+  same on every platform CI runs. A difference that can't be closed is handled by the rule above and recorded.
+
+## Stage 4 — Path data and layers   [not started]
+Suggested model: Sonnet 5.5.
+- [ ] `path_data`: the snap to whole units with halves to even, relative segments from the last rounded end,
+      `h`, `v` and `l` for a cubic that is exactly a line once rounded, a segment that goes nowhere left out,
+      a command's letter written once for a run, and nothing for a subpath that never leaves its start —
+      files: `src/path.rs`
+- [ ] `_number` and `_joined` in integers: no leading zero, no trailing zeros, a space only where no minus sign
+      parts two numbers
+- [ ] `trace`: a subpath per loop kept, with the focus's smaller least area for a loop with a point in a box
+- [ ] `layers` and `document`: the paper, each ink covering the later ones, the line and the spray with their
+      own sizes, written as compact JSON with a newline
+- [ ] Unit tests carrying over comic-spec's cases for `path_data`, `_number`, `_straight` and `trace`
+- Acceptance: `kento curves` on every fixture writes the trace Python's `document` writes from the same grids
+  and sizes, byte for byte, at `decimals` 0 and 1 and with and without a focus.
+
+## Stage 5 — Stage hashes and CI   [not started]
+Suggested model: Sonnet 5.5.
+- [ ] Curve cases in `tests/stages.rs`: each runs `kento pixels` then `kento curves --stages`, and every file
+      is hashed into `tests/fixtures/stages.sha256` — cases with a hole, patches meeting at a corner, a loop
+      under ten points, a focus, a line and a spray, and both values of `decimals`
+- [ ] A test that each case's trace is the file Python made, kept beside the fixtures, so the hashes can't be
+      blessed away from Python unnoticed
+- [ ] Refusals tested through the binary: a missing grid, a grid of the wrong size, a value that is no ink
+- [ ] `docs/architecture.md` gains the curve stage: its steps, its modules and how each stays the same
+      everywhere; `README.md` and `CHANGELOG.md` (Unreleased) gain the command
+- Acceptance: CI is green on Linux aarch64 and x86_64 for the pull request and on macOS aarch64 after the merge,
+  all against one hash file.
+
+## Stage 6 — Hook-up in comic-spec, and every artwork   [not started]
+Suggested model: Opus 5.5.
+- [ ] In comic-spec, in its own session and worktree: `--curves kento` beside `--pixels`, with Python's fitter
+      still the default. `trace_art.py` writes the `curves` settings from an entry (`sizes`, the focus, the
+      layers' inks), hands kento the grids, and reads the trace back. An entry that sets `key_stroke` or `grade`
+      is refused with it
+- [ ] `within` and `found_levels` call kento once per try; measure a `--levels` run against Python's
+- [ ] On the machine that made the committed traces, run `--check` over all 27 artworks with ImageMagick's
+      pixels and kento's curves: each of the 108 traces must be the committed text. Then the same comparison with
+      kento's pixels, Python's curves against kento's
+- [ ] Each artwork that differs is followed to the step where the two part, with `--stages`, and fixed in kento
+      or settled by the rule above
+- Acceptance: comic-spec's tests pass with either fitter; all 108 traces are identical between the two fitters,
+  with both sources of pixels; the timings are recorded under Deviations.
+
+## Stage 7 — One command, and Python's fitter retired   [not started]
+Suggested model: Sonnet 5.5.
+- [ ] `kento trace <settings.json> <original> -o <trace.json>`: both stages in one process, the grids never
+      written — files: `src/main.rs`, `src/lib.rs`
+- [ ] A stage case that `kento trace` writes the bytes `pixels` then `curves` write
+- [ ] The trace's JSON Schema, in the repository Stage 1 chose, with a test that every fixture's trace is valid
+      against it
+- [ ] `README.md` says how to trace a picture end to end; `docs/architecture.md` and `CLAUDE.md`'s opening
+      describe both stages as built
+- [ ] In comic-spec, in its own session: kento's fitter becomes the default and Python's fitter and its tests
+      go, once the user says so there
+- Acceptance: one command takes an original and settings to a trace, with the same bytes on every platform; the
+  Definition of Done holds; the backlog's first-release item is unblocked.
+
+---
+
+## Deviations
+- (none yet)
+
+## Decisions
+- (none yet)
+
+## Corrections
+- (none yet)
