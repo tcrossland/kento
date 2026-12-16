@@ -202,9 +202,9 @@ Suggested model: Opus 5.5.
       `kento trace` serves single traces and doesn't replace the two calls
 - [x] In comic-spec: with kento's pixels, `--check` passes a level only when the fresh trace is the committed
       text. `apart`'s `CLOSE` allows for another build of ImageMagick, which kento's pixels don't need
-- [ ] `within` and `found_levels` call kento once per try; measure a `--levels` run against Python's. If the
+- [x] `within` and `found_levels` call kento once per try; measure a `--levels` run against Python's. If the
       tries' rereading of the grids dominates, the coarseness search in the backlog moves to Next
-- [ ] For each artwork, the longest loop and the time kento spends in `corners` and in `fit`: the work budget in
+- [x] For each artwork, the longest loop and the time kento spends in `corners` and in `fit`: the work budget in
       the backlog is set from the largest count they need, and the faster Douglas-Peucker moves to Next if any
       artwork comes near the budget or spends most of its time in `corners` (see Decisions)
 - [ ] On the machine that made the committed traces, run `--check` over all 27 artworks with ImageMagick's
@@ -565,6 +565,31 @@ Suggested model: Sonnet 5.5.
   last change moved no committed trace: with ImageMagick's pixels, the old and new fitters gave the committed text
   for all 108 traces. A symlinked original is granted the linked file's folder. comic-spec's own reviews and checks
   are recorded in its commits. Its CI skips the tests that need kento, which it doesn't download.
+- 2026-12-16, Stage 6 — `kento curves --work` reports, a line of JSON a layer on stderr, the loops fitted, the
+  longest in points, the points the skeleton and the fit visited, and the seconds in `corners` and in the fit.
+  The skeleton counts each point between a searched segment's ends and the first point's furthest; the fit counts
+  a run's points three times a pass (the chord lengths with the first fit and its worst point, then each Newton
+  step with its fit and worst point). The counts are returned by value; no stage hash moved.
+- 2026-12-16, Stage 6 — The work each artwork needs, from comic-spec's `--check --pixels kento --curves kento`
+  over all 27 artworks and their 108 levels (the originals read from disk, nothing downloaded), with a native
+  release build and with this branch's `kento.wasm` under the Wasmtime CLI: the same counts from both, and the same
+  `--check` output. The longest loop is 40,348 points (`sudden-shower`'s line); the most one grid needs is
+  4,560,224 visits (the same layer at `high`), and the most one trace needs 14,497,848 (`yomei-gate` at `high`).
+  Finding corners took 28% of the fitting time over all the traces, and at most 46% on one artwork
+  (`harvesters`), so no artwork spends most of its fitting in `corners`, and the faster Douglas-Peucker stays in
+  Later. Fitting ran at about 375 million visits a second natively and 259 million in Wasm, and fitting all four
+  levels took at most 0.16 s in Wasm (`red-fuji`). Timed at a load of 3 to 8.
+- 2026-12-16, Stage 6 — `--levels` in comic-spec, run in process on the released `kento.wasm` and profiled: on
+  *The Great Wave* 8.7 s, 4.1 s of it in 23 `kento curves` runs, of which fitting took 0.7 s; on `yomei-gate`
+  22.7 s, 17.2 s in 34 runs, fitting 1.5 s. Python's fitter took 96.8 s on *The Great Wave* (kento 7.9 s,
+  timed outside the profiler), and printed the same levels; on `yomei-gate` it was stopped after 19 minutes.
+  Each try reads the grids and finds every layer's loops again, and that dominates: on `yomei-gate`'s `high`
+  grids a native run takes 0.36 s, 0.24 s with nothing fitted and no line, so most of a try is finding the
+  loops of 15 inks in a 2.2-megapixel grid, which no coarseness changes. The coarseness search moves to Next.
+- 2026-12-16, Stage 6 — Checks on c3bcbf8's tree: `cargo build --release` passed; `cargo test` passed (167 unit,
+  9 binary, 9 curve, 9 stage); `cargo clippy --all-targets -- -D warnings`, natively and for `wasm32-wasip2`,
+  clean; `cargo fmt --check` clean; the curve and stage tests with `KENTO_WASM` on the `kento.wasm` built from it
+  passed (9 and 9).
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
