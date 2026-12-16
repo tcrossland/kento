@@ -123,7 +123,7 @@ pub struct TooLong;
 
 impl Loops<'_> {
     /// Walks the loop that starts at `start`, which must hold an edge, and takes its edges: `TooLong` as soon as it
-    /// has more than `most` corners, which leaves the edges not yet walked as they are, so the walk ends there.
+    /// has more than `most` corners, the rest of its edges left unwalked.
     fn walk(&mut self, start: Corner, most: u64) -> Result<Vec<Corner>, TooLong> {
         let at = self.mask.index(start);
         let held = self.held[at];
@@ -165,7 +165,7 @@ impl Loops<'_> {
     }
 
     /// The next loop, or `TooLong` if it has more than `most` corners, which is found holding no more than `most`
-    /// of them. After `TooLong` the loops are not to be asked for again.
+    /// of them. After `TooLong` there are no more loops: the one cut short has edges left that would start others.
     pub fn next_within(&mut self, most: u64) -> Option<Result<Vec<Corner>, TooLong>> {
         let width = self.mask.grid.width as usize;
         let places = self.mask.grid.data.len() * 4;
@@ -175,7 +175,11 @@ impl Loops<'_> {
             match self.mask.edge(x, y, (self.next % 4) as u8) {
                 // a corner that holds two edges starts two loops, so it is looked at again
                 Some((corner, _)) if self.held[self.mask.index(corner)].count() > 0 => {
-                    return Some(self.walk(corner, most));
+                    let walked = self.walk(corner, most);
+                    if walked.is_err() {
+                        self.next = places;
+                    }
+                    return Some(walked);
                 }
                 _ => self.next += 1,
             }
@@ -296,7 +300,9 @@ mod tests {
         assert_eq!(within.next_within(8), Some(Ok(all[0].clone())));
         assert_eq!(within.next_within(4), Some(Ok(all[1].clone())));
         assert_eq!(within.next_within(0), None);
-        assert_eq!(loops(&grid, 1).next_within(7), Some(Err(TooLong)));
+        let mut cut = loops(&grid, 1);
+        assert_eq!(cut.next_within(7), Some(Err(TooLong)));
+        assert_eq!(cut.next_within(8), None);
     }
 
     #[test]

@@ -147,9 +147,9 @@ fn grid(
 /// at before any grid is asked for. `file` gives a grid's bytes by its name, a binary PGM: `blocks.pgm`, then
 /// `line.pgm` and `spray.pgm` if `curves` traces them, each asked for once, when it is needed, so no two are held
 /// together. Each is checked before it is traced: its size, and that every pixel is an ink or, in a mask, 0 or 1.
-/// `timed` says whether to time the fit, for `Curved::effort`. A run that would visit more than `fit::MOST_VISITS`
-/// points fitting, or take more than `fit::MOST_POINTS` past the area test, all its layers together, is refused
-/// with `Error::Work` before it does.
+/// `timed` says whether to time the fit, for `Curved::effort`. A run that would pass one of `fit::Allowance::run`'s
+/// limits, all its layers together, is refused with `Error::Work` before it does: the points it visits fitting,
+/// the points it holds, the corners of one loop, and the bytes of path data and of stage text it writes.
 pub fn curves(
     settings: &Settings,
     file: impl FnMut(&str) -> Result<Vec<u8>, Error>,

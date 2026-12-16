@@ -78,9 +78,9 @@ pub fn traced(
     let mut d = String::new();
     let mut stages = keep_stages.then(<[String; 3]>::default);
     let mut effort = Effort::default();
-    let mut found = loops::loops(grid, level);
+    let mut walk = loops::loops(grid, level);
     // a loop longer than a run may hold at all is refused before it is walked whole, whatever its area
-    while let Some(corners) = found.next_within(left.loop_points) {
+    while let Some(corners) = walk.next_within(left.loop_points) {
         let corners = corners.map_err(|_| fit::Over::Loop)?;
         let twice = loops::twice_area(&corners);
         let large = loops::at_least(twice, how.min_area);
@@ -422,6 +422,20 @@ mod tests {
         assert_eq!(within(16.0, false, 0), (Ok(0), 0));
         assert_eq!(within(16.0, true, 24), (Ok(24), 0));
         assert_eq!(within(16.0, true, 0), (Err(fit::Over::Points), 0));
+    }
+
+    #[test]
+    fn a_loop_past_the_cap_is_refused_though_its_area_would_leave_it_out() {
+        // each speck has 12 corners round it and an area of 9, under 16
+        let within = |loop_points: u64| {
+            let mut left = fit::Allowance {
+                loop_points,
+                ..fit::Allowance::unlimited()
+            };
+            traced(&specks(), 1, &how(1.0, 16.0), false, &mut left).map(|m| (m.d, m.effort.loops))
+        };
+        assert_eq!(within(12), Ok((String::new(), 0)));
+        assert_eq!(within(11), Err(fit::Over::Loop));
     }
 
     #[test]
