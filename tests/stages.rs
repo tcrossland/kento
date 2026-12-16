@@ -286,16 +286,14 @@ fn rectify_hashed(
     let mut found: Vec<(String, String)> = sizes
         .iter()
         .map(|size| {
-            let out = dir.join("picture.ppm");
+            let (out, original) = (dir.join("picture.ppm"), Path::new(FIXTURES).join(original));
             let mut args = vec![
                 Path::new("rectify"),
                 &settings_file,
-                Path::new(original),
+                &original,
                 Path::new("-o"),
                 &out,
             ];
-            let original = Path::new(FIXTURES).join(original);
-            args[2] = &original;
             if let Some(size) = size {
                 args.extend([Path::new("--size"), Path::new(size)]);
             }

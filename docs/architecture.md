@@ -154,7 +154,7 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 |---|---|
 | `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `trace`, the two in turn; and `picture`, the original rectified and resized, which `rectify` writes |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
-| `settings.rs` | The settings schema for both stages and `parse`, which refuses an unknown key and checks every value before any pixel work |
+| `settings.rs` | The settings schema for every command and `parse`, which refuses an unknown key and checks every value before any pixel work |
 | `decode.rs` | JPEG and PNG to 8-bit RGB, with the size limits |
 | `rectify.rs` | The crop, the corners pulled square, the levels and the saturation |
 | `resize.rs` | Lanczos3 resizing in fixed point |
@@ -224,7 +224,7 @@ about 2.1 GB at the limit, plus the grids, which leaves about 1.6 GB below `kent
 | Exit code | Meaning |
 |---|---|
 | 0 | Success: the files were written, or the help or the version was printed |
-| 1 | Bad settings, an original or a grid that can't be read, a run past its work limits, or a file that can't be written |
+| 1 | Bad settings, a size asked for that is out of bounds, an original or a grid that can't be read, a run past its work limits, or a file that can't be written |
 | 2 | A mistake on the command line |
 
 ## How each step stays the same everywhere

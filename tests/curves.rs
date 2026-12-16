@@ -301,6 +301,50 @@ fn trace_checks_the_settings_before_it_reads_the_original() {
 }
 
 #[test]
+fn every_command_checks_what_it_needs_before_it_reads_the_original() {
+    let dir = scratch("refused-before-reading");
+    // no inks or blocks: `pixels` and `trace` need both, `rectify` neither
+    let bare = dir.join("bare.json");
+    std::fs::write(&bare, r#"{"version": 1, "frame": [600, 400]}"#).unwrap();
+    let unsorted = dir.join("unsorted.json");
+    let blocks = r#""blocks": {"width": 140, "height": 100, "median": 3, "mode": 3},"#;
+    assert!(SETTINGS.contains(blocks));
+    std::fs::write(&unsorted, SETTINGS.replace(blocks, "")).unwrap();
+    let (none, out) = (dir.join("none.png"), dir.join("out"));
+    let needs = "kento: settings: inks and blocks are needed to sort the pixels\n";
+    for (args, said) in [
+        (vec!["pixels".as_ref(), bare.as_path()], needs),
+        (vec!["trace".as_ref(), unsorted.as_path()], needs),
+        (
+            vec![
+                "rectify".as_ref(),
+                bare.as_path(),
+                "--size".as_ref(),
+                "0x5".as_ref(),
+            ],
+            "kento: the size is 0 × 5: it has no area\n",
+        ),
+        (
+            vec![
+                "rectify".as_ref(),
+                bare.as_path(),
+                "--size".as_ref(),
+                "16385x1".as_ref(),
+            ],
+            "kento: the size is 16385 × 1: it must be at most 16384 a side and 100000000 pixels in all\n",
+        ),
+    ] {
+        let mut args: Vec<&Path> = args;
+        // the original isn't there, and what was asked for is refused first
+        args.extend([none.as_path(), "-o".as_ref(), out.as_path()]);
+        let ran = kento(&args);
+        assert_eq!(ran.status.code(), Some(1), "{args:?}");
+        assert_eq!(String::from_utf8(ran.stderr).unwrap(), said, "{args:?}");
+        assert!(!out.exists());
+    }
+}
+
+#[test]
 fn trace_names_an_original_it_cant_read() {
     let dir = scratch("trace-no-original");
     let file = dir.join("settings.json");

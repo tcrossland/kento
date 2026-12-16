@@ -3,9 +3,11 @@
 //! know is refused, so a misspelt setting can't pass unnoticed.
 //!
 //! One file serves every command. The pixel stage reads all but `names` and `curves`, which it checks and then
-//! ignores; the curve stage reads those two, the frame, the inks and the sizes of the grids. `rectify` reads the
-//! frame and `rectify` alone, so its settings need no `inks` or `blocks`: an artwork has none before its palette is
-//! chosen.
+//! ignores; the curve stage reads those two, the frame, the inks and the sizes of the grids. The `rectify` command
+//! reads only the frame and the `rectify` key, so its settings need no `inks` or `blocks`: an artwork has none
+//! before its palette is chosen.
+//!
+//! An optional key given as `null` is read as left out.
 
 use serde::Deserialize;
 

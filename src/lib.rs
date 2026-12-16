@@ -309,7 +309,12 @@ pub fn sortable(settings: &Settings) -> Result<&settings::Blocks, Error> {
 /// `decode::MOST_SIDE` a side and `settings::MOST_SIZE_PIXELS` in all.
 pub fn picture_size(settings: &Settings, size: Option<[u32; 2]>) -> Result<[u32; 2], Error> {
     let [width, height] = size.unwrap_or(settings.frame);
-    settings::within_size("the size", width, height).map_err(Error::Asked)?;
+    let what = if size.is_some() {
+        "the size"
+    } else {
+        "the frame"
+    };
+    settings::within_size(what, width, height).map_err(Error::Asked)?;
     Ok([width, height])
 }
 
@@ -665,7 +670,7 @@ mod tests {
         assert!(refused(Some([16_385, 1]), &bare).contains("at most 16384 a side"));
         assert!(refused(Some([10_001, 10_000]), &bare).contains("100000000 pixels in all"));
         let wide = settings::parse(r#"{"version": 1, "frame": [20000, 40]}"#).unwrap();
-        assert!(refused(None, &wide).contains("the size is 20000 × 40"));
+        assert!(refused(None, &wide).contains("the frame is 20000 × 40"));
     }
 
     const TRACED: &str = r##"{"version": 1, "frame": [600, 400], "inks": ["#F7E8D0", "#1B2A4A", "#6F9FB5"],

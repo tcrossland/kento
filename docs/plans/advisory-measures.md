@@ -1,6 +1,6 @@
 # Plan: the advisory measures   (approved 2026-12-16)
 
-**Status:** in progress — Stage 1 of 6
+**Status:** in progress — Stage 2 of 6
 
 ## Goal
 
@@ -34,7 +34,7 @@ Suggested models are judgement, not measured runs.
 
 ---
 
-## Stage 1 — The rectified picture at any size   [current]
+## Stage 1 — The rectified picture at any size   [done]
 Suggested model: Sonnet 5.5 (a settled design on existing functions, easy to check). Opus 5.5 if making `inks`
 and `blocks` optional reaches past `settings.rs` and `lib.rs`.
 - [x] `kento rectify <settings.json> <original> -o <picture.ppm> [--size WxH]`: decoded, rectified
@@ -50,7 +50,7 @@ and `blocks` optional reaches past `settings.rs` and `lib.rs`.
 - Acceptance: the Definition of Done; the new hashes the same on every CI platform and in Wasm; no existing hash
   moved.
 
-## Stage 2 — Drawing a trace   [not started]
+## Stage 2 — Drawing a trace   [current]
 Suggested model: Opus 5.5 (fixed-point coverage, flattening and the bounds on untrusted input are design
 choices). Sonnet 5.5 would do once the rasteriser's design is written down.
 - [ ] `kento draw <trace.json> -o <picture.ppm> --size WxH`: a trace kento writes (schema version 1; a `grade`
@@ -126,6 +126,13 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   and `cargo fmt --check` clean. In Wasm: `cargo clippy --target wasm32-wasip2 --all-targets -- -D warnings`
   clean, the unit tests under Wasmtime 51.0.1 passed (183 and 9), and the stage and curve tests on `kento.wasm`
   passed against the same hashes.
+- 2026-12-16, Stage 1 — pre-merge review of 96f780e..HEAD (271ad72), thorough (`high`): Claude Code's `/code-review`
+  at `high` (in this session; no separate duration or tokens), then `minnel:code-reviewer` on `sonnet` (198 s,
+  82,067 tokens). No Critical findings. Two Warnings fixed: binary-level tests that `pixels`, `trace` and
+  `rectify` refuse what they need before reading the original, and the architecture page's settings row and exit
+  codes. Suggestions taken: a dead value in `rectify_hashed`, `null` read as absent said in `settings.rs`, a
+  refused default size named as the frame, and this plan moved on to Stage 2. Left: `CLAUDE.md`'s two-stage
+  overview.
 
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
