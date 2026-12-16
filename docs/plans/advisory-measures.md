@@ -120,6 +120,12 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
 ---
 
 ## Deviations
+- 2026-12-16, Stage 1 — checks run on macOS aarch64 on the tree of commit 4d75fe6: `cargo build --release` clean;
+  `cargo test` 217 passed (183 unit, 11 command line, 12 curves, 2 schema, 9 stages); `KENTO_BLESS=1 cargo test
+  --release --test stages` added six `rectify-` hashes and moved none; `cargo clippy --all-targets -- -D warnings`
+  and `cargo fmt --check` clean. In Wasm: `cargo clippy --target wasm32-wasip2 --all-targets -- -D warnings`
+  clean, the unit tests under Wasmtime 51.0.1 passed (183 and 9), and the stage and curve tests on `kento.wasm`
+  passed against the same hashes.
 
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
