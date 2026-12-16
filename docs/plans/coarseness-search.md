@@ -1,6 +1,6 @@
 # Plan: the coarseness search   (approved 2026-12-16)
 
-**Status:** in progress — Stage 3 of 4
+**Status:** in progress — Stage 4 of 4
 
 ## Goal
 
@@ -67,19 +67,19 @@ Suggested per stage; judgements, not from a measured run.
       refusal over budget
 - Acceptance: unit tests pass; the plain run's output and work counts unchanged.
 
-## Stage 3 — Command line and comic-spec's fixtures   [current]
+## Stage 3 — Command line and comic-spec's fixtures   [done]
 
-- [ ] `--budget <bytes>`, `--finest <by>`, the `{"by":…}` line on standard output, `--stages` and `--work`
+- [x] `--budget <bytes>`, `--finest <by>`, the `{"by":…}` line on standard output, `--stages` and `--work`
       refused beside `--budget` — files: `src/main.rs`
-- [ ] `make.py` also runs comic-spec's `within`, `coarser` and `sizes`, writing `budget-*.json` and their list:
+- [x] `make.py` also runs comic-spec's `within`, `coarser` and `sizes`, writing `budget-*.json` and their list:
       `png-line-spray`, `png-discs` and `jpeg-only`; the finest fitting, a bisection, a budget too small;
       `c0 = 1.4` and `finest = 0.25` among them — files: `tests/fixtures/curves/`
-- [ ] Regenerated against comic-spec's current `main`, every existing fixture byte-identical; the README pins
-      the commit — files: `tests/fixtures/README.md`
-- [ ] `tests/curves.rs` runs each listed search and compares the trace and `by`
+- [x] Regenerated against comic-spec's last commit with a Python fitter, every existing fixture byte-identical;
+      the README pins the commit — files: `tests/fixtures/README.md`
+- [x] `tests/curves.rs` runs each listed search and compares the trace and `by`
 - Acceptance: the curve tests pass natively and with `KENTO_WASM` on a fresh `kento.wasm`.
 
-## Stage 4 — Measure, document   [not started]
+## Stage 4 — Measure, document   [current]
 
 - [ ] Peak memory and time of a search on a 100-megapixel grid built to keep just under 2^24 points at the
       finest coarseness (many small patches; one long loop), against a plain run, natively and under `wasmtime`
@@ -106,6 +106,18 @@ Suggested per stage; judgements, not from a measured run.
 - 2026-12-16, Stage 2 — Checks on the tree committed with this entry: `cargo build --release` passed; `cargo test`
   passed (188 unit, 10 binary, 12 curve, 2 schema, 9 stage), `stages.sha256` untouched; `cargo clippy
   --all-targets -- -D warnings` clean natively and for `wasm32-wasip2`; `cargo fmt --check` clean.
+- 2026-12-16, Stage 3 — comic-spec's `main` (8fa5ecc) no longer has a Python fitter: bbb6950 fits every trace
+  with kento. The fixtures are made from its parent, e05e3a7, whose `within`, `coarser`, `sizes`, `Sizes`,
+  `FOCUS_SPECK` and `FINER` are the same as on `main` (compared function by function with `ast`). That
+  trace_art.py already squares by multiplying, in a form `make.py` didn't know, so `make.py` now rewrites a power
+  only where it finds one. Regenerated from it, every existing fixture is byte-identical. The searches: 12, over
+  `png-line-spray` (at 1.4 from 0.25, and at 1 from 1), `png-discs` (1 from 1) and `jpeg-only` (2 from 0.25), each
+  with the finest trace's length, halfway, and one byte under the coarsest: four find the finest, four halve to a
+  mean, four are refused. kento writes each trace and `by` as `within` does, natively and in Wasm.
+- 2026-12-16, Stage 3 — Checks on the tree committed with this entry: `cargo build --release` passed; `cargo test`
+  passed (188 unit, 11 binary, 13 curve, 2 schema, 9 stage); `cargo clippy --all-targets -- -D warnings` clean
+  natively and for `wasm32-wasip2`; `cargo fmt --check` clean; the curve and stage tests with `KENTO_WASM` on the
+  `kento.wasm` built from this tree passed (13 and 9).
 
 ## Decisions
 
