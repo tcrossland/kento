@@ -466,6 +466,11 @@ Suggested model: Sonnet 5.5.
   and key 10,000 × 10,000, 16 inks, a line and a spray) the pixel stage took 2.70 GiB in 27.8 s natively and 2.90
   GiB in 31.4 s in Wasm, the same grids. Under the package a refusal comes back as `err`, its reason on stderr.
   comic-spec's local `main` is four commits ahead of its remote, the `--pixels kento` hook-up among them.
+- 2026-12-16, Stage 6 — Definition of Done commands run on macOS aarch64 on 67f7d20's tree, which changes no Rust:
+  `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo build --locked --release`,
+  `cargo test --locked` and `cargo test --locked --release` passed (164, 8, 8, 9). The release workflow's version
+  check was run here: it passes `v0.1.0` and refuses `v0.2.0` against `kento 0.1.0`. Neither workflow has run in
+  Actions on this branch.
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
