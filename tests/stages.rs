@@ -253,7 +253,8 @@ fn curve_cases() -> Vec<(String, String)> {
 
 /// Runs `kento pixels` on a curve case, then `kento curves` at 0 and 1 decimals, the first with `--stages`, and
 /// gives each file the two wrote with its hash: the grids, the stage files, `trace-0.json` and `trace-1.json`.
-/// Each stage file and trace must be the one Python made from the same grids.
+/// Each stage file and trace must be the one Python made from the same grids, and `kento trace` on the original
+/// must write the bytes of `trace-1.json`.
 fn curve_hashed(case: &str, original: &str) -> Vec<(String, String)> {
     let python = Path::new(FIXTURES).join("curves").join(case);
     let dir = scratch(&format!("curves-{case}"));
@@ -305,6 +306,19 @@ fn curve_hashed(case: &str, original: &str) -> Vec<(String, String)> {
         );
         found.push((format!("trace-{decimals}.json"), sha256(&bytes)));
     }
+    // the settings file is left at 1 decimal
+    let traced = dir.join("traced.json");
+    ok(&kento(&[
+        Path::new("trace"),
+        &file,
+        &Path::new(FIXTURES).join(original),
+        Path::new("-o"),
+        &traced,
+    ]));
+    assert!(
+        std::fs::read(&traced).unwrap() == std::fs::read(dir.join("trace-1.json")).unwrap(),
+        "curves-{case}: kento trace differs from pixels then curves"
+    );
     let staged = hashes_in(&stages);
     let mut theirs: Vec<String> = std::fs::read_dir(&python)
         .unwrap()

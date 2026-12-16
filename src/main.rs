@@ -10,6 +10,7 @@ use kento::{Error, Stages};
 const USAGE: &str = "\
 usage: kento pixels <settings.json> <original> -o <dir> [--stages]
        kento curves <settings.json> <dir> -o <trace.json> [--stages <dir>] [--work]
+       kento trace <settings.json> <original> -o <trace.json>
        kento --help | --version
 
   pixels    decode an original, rectify it (its region, corners, levels and saturation), resize it
@@ -31,7 +32,9 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             With --work it writes what fitting took to standard error, a JSON line a layer: the loops
             fitted, the longest in points, the points the skeleton and the fit visited, the same on
             every machine, and the seconds spent finding corners and fitting, which are not. With
-            --stages too, every loop is fitted, those the trace leaves out as well, and counted";
+            --stages too, every loop is fitted, those the trace leaves out as well, and counted
+  trace     pixels then curves on an original, in one go, the grids kept in memory: the same trace
+            as the two write";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq, Eq)]
@@ -50,6 +53,11 @@ enum Asked {
         out: PathBuf,
         stages: Option<PathBuf>,
         work: bool,
+    },
+    Trace {
+        settings: PathBuf,
+        original: PathBuf,
+        out: PathBuf,
     },
 }
 
@@ -154,6 +162,26 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 work,
             })
         }
+        Some("trace") => {
+            let Parsed {
+                paths, out, stages, ..
+            } = parsed(&args[1..], "file", false, false)?;
+            if stages.is_some() {
+                return Err("trace keeps no stages: run pixels and curves for them".into());
+            }
+            let [settings, original] = <[PathBuf; 2]>::try_from(paths).map_err(|given| {
+                format!(
+                    "trace takes two paths, a settings file and an original; {} given",
+                    given.len()
+                )
+            })?;
+            let out = out.ok_or("trace needs -o <trace.json>")?;
+            Ok(Asked::Trace {
+                settings,
+                original,
+                out,
+            })
+        }
         Some(_) => Err(format!("unknown command {}", args[0].to_string_lossy())),
     }
 }
@@ -240,6 +268,14 @@ fn curves(
     Ok(())
 }
 
+/// Both stages on an original, the grids never written.
+fn trace(settings: &Path, original: &Path, out: &Path) -> Result<(), String> {
+    let settings = settings_at(settings)?;
+    let original = read_at_most(original, MOST_BYTES)?;
+    let made = kento::trace(original, &settings).map_err(|e| e.to_string())?;
+    std::fs::write(out, made).map_err(|e| format!("{}: {e}", out.display()))
+}
+
 /// What fitting a layer took, as a line of JSON. A layer's name is plain letters, digits, `-` and `_`, as the
 /// settings check, so it is written as it stands.
 fn effort_line(name: &str, effort: &kento::trace::Effort) -> String {
@@ -279,6 +315,11 @@ fn main() -> ExitCode {
             stages,
             work,
         }) => finished(curves(&settings, &grids, &out, stages.as_deref(), work)),
+        Ok(Asked::Trace {
+            settings,
+            original,
+            out,
+        }) => finished(trace(&settings, &original, &out)),
         Err(why) => {
             eprintln!("kento: {why}\n\n{USAGE}");
             ExitCode::from(2)
@@ -371,6 +412,35 @@ mod tests {
     }
 
     #[test]
+    fn trace_takes_two_paths_and_a_file() {
+        let expected = Asked::Trace {
+            settings: "s.json".into(),
+            original: "o.jpg".into(),
+            out: "trace.json".into(),
+        };
+        assert_eq!(
+            asked(&args("trace s.json o.jpg -o trace.json")),
+            Ok(expected)
+        );
+        assert_eq!(
+            asked(&args("trace s.json o.jpg")),
+            Err("trace needs -o <trace.json>".into())
+        );
+        assert_eq!(
+            asked(&args("trace s.json -o trace.json")).unwrap_err(),
+            "trace takes two paths, a settings file and an original; 1 given"
+        );
+        assert_eq!(
+            asked(&args("trace s.json o.jpg -o trace.json --stages")),
+            Err("trace keeps no stages: run pixels and curves for them".into())
+        );
+        assert_eq!(
+            asked(&args("trace s.json o.jpg -o trace.json --work")),
+            Err("unknown option --work".into())
+        );
+    }
+
+    #[test]
     fn what_is_missing_is_named() {
         assert_eq!(
             asked(&args("pixels s.json o.jpg")),
@@ -446,7 +516,7 @@ mod tests {
 
     #[test]
     fn an_unknown_word_is_refused() {
-        assert_eq!(asked(&args("trace")), Err("unknown command trace".into()));
+        assert_eq!(asked(&args("fit")), Err("unknown command fit".into()));
         assert_eq!(
             asked(&args("pixels s.json o.jpg -o out --fast")),
             Err("unknown option --fast".into())

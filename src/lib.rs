@@ -7,6 +7,8 @@
 //! The curve stage, `curves`, makes a trace from those grids: it reads and checks them, finds each layer's loops
 //! (`loops`), fits cubics to them (`fit`), writes those as SVG path data (`path`) and lays the layers out as JSON
 //! (`trace`).
+//!
+//! `trace` runs the two in turn on one original, the grids passed from one to the other in memory.
 
 pub mod blocks;
 pub mod decode;
@@ -152,11 +154,7 @@ pub fn curves(
     keep: Stages,
     timed: bool,
 ) -> Result<Curved, Error> {
-    let (Some(curves), Some(names)) = (&settings.curves, &settings.names) else {
-        return Err(Error::Settings(
-            "curves and names are needed to trace the grids".into(),
-        ));
-    };
+    let (curves, names) = traceable(settings)?;
     let b = &settings.blocks;
     let last = (settings.inks.len() - 1) as u8;
     let scale = u64::from(curves.grid);
@@ -243,6 +241,31 @@ pub fn curves(
         stages,
         effort,
     })
+}
+
+/// The settings' `curves` and `names`, which tracing needs.
+fn traceable(settings: &Settings) -> Result<(&settings::Curves, &[String]), Error> {
+    match (&settings.curves, &settings.names) {
+        (Some(curves), Some(names)) => Ok((curves, names)),
+        _ => Err(Error::Settings(
+            "curves and names are needed to trace the grids".into(),
+        )),
+    }
+}
+
+/// Both stages on one original: the trace `curves` makes of the grids `pixels` makes, which are handed over in
+/// memory and never written. The settings must have `curves`, and are looked at before the original is decoded.
+/// The bytes of the original are taken, as `pixels` takes them.
+pub fn trace(original: Vec<u8>, settings: &Settings) -> Result<String, Error> {
+    traceable(settings)?;
+    let mut grids = pixels(original, settings, Stages::Skipped)?.outputs;
+    // each grid is moved out when it is asked for, so it is freed once read
+    let file = |name: &str| match grids.iter().position(|(n, _)| n == name) {
+        Some(at) => Ok(grids.swap_remove(at).1),
+        // `settings::parse` refuses a curves.line or a curves.spray the pixel stage isn't asked to make
+        None => Err(Error::Grid(format!("{name}: the pixel stage made none"))),
+    };
+    Ok(curves(settings, file, Stages::Skipped, false)?.trace)
 }
 
 /// A layer's stages as files, named by its place in the trace, the paper being 0, and its name; none if they
@@ -494,5 +517,44 @@ mod tests {
         // the three pictures before sorting, the key's size, five from sorting and six from the key
         assert_eq!(kept.stages.len(), 15);
         assert!(skipped.stages.is_empty());
+    }
+
+    const TRACED: &str = r##"{"version": 1, "frame": [600, 400], "inks": ["#F7E8D0", "#1B2A4A", "#6F9FB5"],
+        "names": ["paper", "night", "sea"],
+        "blocks": {"width": 140, "height": 100, "median": 3, "mode": 3},
+        "key": {"width": 70, "height": 50, "smooth": 3, "window": 5},
+        "line": {"threshold": 6}, "spray": {"threshold": 3.5, "over": [1, 2]},
+        "curves": {"grid": 1, "decimals": 1, "tolerance": 1.95, "min_area": 12,
+                   "line": {"fill": "#1B2A4A", "tolerance": 0.9, "min_area": 4},
+                   "spray": {"fill": "#F7E8D0", "tolerance": 0.9, "min_area": 2}}}"##;
+
+    #[test]
+    fn a_trace_is_the_curves_of_the_pixels() {
+        let original = include_bytes!("../tests/fixtures/great-wave-crop.png");
+        let settings = settings::parse(TRACED).unwrap();
+        let grids = pixels(original.to_vec(), &settings, Stages::Skipped)
+            .unwrap()
+            .outputs;
+        let file = |name: &str| Ok(grids.iter().find(|(n, _)| n == name).unwrap().1.clone());
+        let two = curves(&settings, file, Stages::Skipped, false)
+            .unwrap()
+            .trace;
+        assert_eq!(trace(original.to_vec(), &settings).unwrap(), two);
+        assert!(two.contains(r#"{"name":"line","#) && two.contains(r#"{"name":"spray","#));
+    }
+
+    #[test]
+    fn settings_that_cant_trace_are_refused_before_the_original_is_decoded() {
+        // the pixel stage's settings alone
+        let plain = TRACED[..TRACED.find(r#""curves""#).unwrap()]
+            .replace(r#""names": ["paper", "night", "sea"],"#, "");
+        let plain = format!("{}}}", plain.trim_end().trim_end_matches(','));
+        let settings = settings::parse(&plain).unwrap();
+        assert_eq!(
+            trace(b"no picture".to_vec(), &settings)
+                .unwrap_err()
+                .to_string(),
+            "settings: curves and names are needed to trace the grids"
+        );
     }
 }

@@ -1,10 +1,10 @@
 # kento
 
 A command-line tracer that turns a scanned artwork into flat vector shapes, byte-identical on every machine. It
-takes the tracing settings as JSON and the original image, and works in two stages: pixel work (the ink grid and
-masks, which it can also write as raw bytes) and curve fitting (SVG path data). The pixel stage comes first;
-curve fitting follows once that stage is byte-identical across platforms. Its first user is comic-spec's
-`trace_art.py`.
+takes the tracing settings as JSON and the original image, and works in two stages: pixel work (`kento pixels`:
+the ink grid and masks, written as netpbm files) and curve fitting (`kento curves`: SVG path data, as a trace whose
+format `schema/trace.schema.json` defines). `kento trace` runs both in one process. Its first user is
+comic-spec's `trace_art.py`.
 
 ## Invariants
 
@@ -41,7 +41,8 @@ the whole document into every turn).
 - Build: `cargo build --release`
 - Test: `cargo test` (after a change meant to alter output: `KENTO_BLESS=1 cargo test --test stages`, then look at what changed)
 - Lint / format: `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`
-- Run: `cargo run --release -- pixels <settings.json> <original> -o <dir> --stages`
+- Run: `cargo run --release -- trace <settings.json> <original> -o <trace.json>`, or a stage at a time:
+  `pixels <settings.json> <original> -o <dir> --stages`, then `curves <settings.json> <dir> -o <trace.json>`
 
 ## Conventions
 
