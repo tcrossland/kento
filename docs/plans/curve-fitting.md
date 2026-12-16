@@ -423,6 +423,15 @@ Suggested model: Sonnet 5.5.
   `cargo clippy --all-targets -- -D warnings`, `cargo build --release`, `cargo test` and `cargo test --release`
   passed (164 unit tests, 8 of the binary, 8 of `kento curves`, 9 stage tests). No earlier stage hash moved.
   Linux and the Wasm job await CI, and macOS the merge.
+- 2026-12-16, Stage 5 — Pre-merge review of `e301a08..9ad477a`, thorough: `/code-review high` (three findings,
+  no figures of its own), then `minnel:code-reviewer` on Sonnet at high effort (5 min 42 s, 103,925 tokens): no
+  Critical, two Warnings, five Suggestions. It reran fmt, clippy and the stage and curve tests on 9ad477a, ran the
+  Wasm job's steps locally (a logging `wasmtime` shim saw 51 calls), checked that the 76 blessed hashes of Python
+  files equal those files' hashes, and confirmed the no-NaN reasoning. Warnings: the stage test no longer checks
+  that kento writes the same set of stage files as Python, so a bless can drop one unnoticed (reproduced); and the
+  Wasm job hasn't run in Actions yet. Suggestions: under Wasm, test that a non-UTF-8 path is refused rather than
+  skip; clippy for `wasm32-wasip2`; Wasmtime's download has no checksum pin; a `debug_assert!` that the cubics
+  written are finite; the shared `scratch` helper.
 
 ## Decisions
 - 2026-12-16 — A `curves.focus` box with no area (`x0 >= x1` or `y0 >= y1`) is refused — because comic-spec's
