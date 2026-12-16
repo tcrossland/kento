@@ -28,3 +28,6 @@ See [[kento-review-notes]].
   corners, 1.1 GB peak for `loops::loops` alone against the plan's "200 MB on every grid". With `--stages`,
   1,000 x 1,000 noise of 256 inks takes 1.3 GB and writes 1.2 GB (all layers' texts are held until the end).
   Three 100 MP grids without loops: 502 MB.
+- The comb is not the longest loop. An induced tree (top row; teeth every 3 columns; leaves on the left in odd rows
+  from 3, on the right in even rows from 2) is one loop of 133,313,936 corners, 2.6 GB with `--stages` against the
+  comb's 2.0 (027e25c, 2026-12-16). Use it as the worst single loop, and don't call it the maximum either.
