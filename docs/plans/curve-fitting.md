@@ -1,6 +1,6 @@
 # Plan: curve fitting   (approved 2026-12-16)
 
-**Status:** in progress — Stage 5 of 7
+**Status:** in progress — Stage 6 of 7
 
 ## Goal
 
@@ -166,7 +166,7 @@ Suggested model: Sonnet 5.5.
 - Acceptance: `kento curves` on every fixture writes the trace Python's `document` writes from the same grids
   and sizes, byte for byte, at `decimals` 0 and 1 and with and without a focus.
 
-## Stage 5 — Stage hashes and CI   [current]
+## Stage 5 — Stage hashes and CI   [done]
 Suggested model: Sonnet 5.5.
 - [x] Curve cases in `tests/stages.rs`: each runs `kento pixels` then `kento curves --stages`, and every file
       is hashed into `tests/fixtures/stages.sha256` — cases with a hole, patches meeting at a corner, a loop
@@ -183,7 +183,7 @@ Suggested model: Sonnet 5.5.
 - Acceptance: CI is green on Linux aarch64 and x86_64 and on `wasm32-wasip2` for the pull request, and on macOS
   aarch64 after the merge, all against one hash file.
 
-## Stage 6 — Hook-up in comic-spec, and every artwork   [not started]
+## Stage 6 — Hook-up in comic-spec, and every artwork   [current]
 Suggested model: Opus 5.5.
 - [ ] Before the hook-up, decide in an ADR how comic-spec runs kento: a native binary as a subprocess, `kento.wasm`
       under the `wasmtime` Python package (backlog item), or PyO3. Measure first: `kento.wasm` against native on
@@ -450,6 +450,10 @@ Suggested model: Sonnet 5.5.
   Suggestion, is left: under Wasm the non-UTF-8 test matches Wasmtime's wording, which can change only when the
   pin moves, and its exit-code and nothing-written checks stand without it. No further run is due. Linux and the
   Wasm job await the pull request's CI, and macOS the merge.
+- 2026-12-16, Stage 5 — CI on 22b6a51 (run 49814361480): `test` passed on ubuntu-26.04 x86_64 and
+  ubuntu-26.04-arm aarch64, and `wasm` passed every step on ubuntu-26.04 (164 and 6 unit tests in Wasm, then 8 and
+  9 tests running `kento.wasm`). Merged as #11 (0f3d6b4); on main (run 49815285310) macOS arm64 passed too, and the
+  Wasm job's tests. Every platform made the bytes in the one hash file; the stage is done.
 
 ## Decisions
 - 2026-12-16 — A `curves.focus` box with no area (`x0 >= x1` or `y0 >= y1`) is refused — because comic-spec's
