@@ -151,7 +151,7 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   to 255) rather than a layer laid white on black, and `--size` is optional, the trace's own size by default.
   A run is held to a step count of its own, `MOST_DRAW_STEPS`, besides the trace's length: a short trace of long
   lines on a large canvas costs far more than its bytes.
-- 2026-12-17, Stage 2 — checks run on macOS aarch64 on the tree of the branch's first commit, `feat(draw)`: `cargo build --release` clean; `cargo test` 247 passed (208 unit,
+- 2026-12-17, Stage 2 — checks run on macOS aarch64 on the tree of 6d34961: `cargo build --release` clean; `cargo test` 247 passed (208 unit,
   13 command line, 15 curves, 2 schema, 9 stages); `KENTO_BLESS=1 cargo test --release --test stages` added 20
   `draw-` hashes and moved none; `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` clean. In
   Wasm: clippy clean, the unit tests under Wasmtime 51.0.1 passed (208 and 11), and the stage and curve tests on
