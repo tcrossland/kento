@@ -243,19 +243,20 @@ pub fn curves(
     })
 }
 
-/// The settings' `curves` and `names`, which tracing needs.
-fn traceable(settings: &Settings) -> Result<(&settings::Curves, &[String]), Error> {
+/// The settings' `curves` and `names`, which tracing needs, or an `Error` if either is missing.
+pub fn traceable(settings: &Settings) -> Result<(&settings::Curves, &[String]), Error> {
     match (&settings.curves, &settings.names) {
         (Some(curves), Some(names)) => Ok((curves, names)),
         _ => Err(Error::Settings(
-            "curves and names are needed to trace the grids".into(),
+            "curves and names are needed to trace".into(),
         )),
     }
 }
 
 /// Both stages on one original: the trace `curves` makes of the grids `pixels` makes, which are handed over in
 /// memory and never written. The settings must have `curves`, and are looked at before the original is decoded.
-/// The bytes of the original are taken, as `pixels` takes them.
+/// The bytes of the original are taken, as `pixels` takes them. The pixel stage makes every grid before the first is
+/// traced, so the masks are held while the ink grid is, which `curves` from a folder avoids.
 pub fn trace(original: Vec<u8>, settings: &Settings) -> Result<String, Error> {
     traceable(settings)?;
     let mut grids = pixels(original, settings, Stages::Skipped)?.outputs;
@@ -396,7 +397,7 @@ mod curve_tests {
         let (made, asked) = ran(&[], &plain);
         assert_eq!(
             made.unwrap_err().to_string(),
-            "settings: curves and names are needed to trace the grids"
+            "settings: curves and names are needed to trace"
         );
         assert!(asked.is_empty());
     }
@@ -543,18 +544,18 @@ mod tests {
         assert!(two.contains(r#"{"name":"line","#) && two.contains(r#"{"name":"spray","#));
     }
 
+    /// The pixel stage's settings alone: no `names`, no `curves`.
+    const UNTRACED: &str = r##"{"version": 1, "frame": [600, 400], "inks": ["#F7E8D0", "#1B2A4A"],
+        "blocks": {"width": 140, "height": 100, "median": 3, "mode": 3}}"##;
+
     #[test]
     fn settings_that_cant_trace_are_refused_before_the_original_is_decoded() {
-        // the pixel stage's settings alone
-        let plain = TRACED[..TRACED.find(r#""curves""#).unwrap()]
-            .replace(r#""names": ["paper", "night", "sea"],"#, "");
-        let plain = format!("{}}}", plain.trim_end().trim_end_matches(','));
-        let settings = settings::parse(&plain).unwrap();
+        let settings = settings::parse(UNTRACED).unwrap();
         assert_eq!(
             trace(b"no picture".to_vec(), &settings)
                 .unwrap_err()
                 .to_string(),
-            "settings: curves and names are needed to trace the grids"
+            "settings: curves and names are needed to trace"
         );
     }
 }

@@ -271,6 +271,8 @@ fn curves(
 /// Both stages on an original, the grids never written.
 fn trace(settings: &Path, original: &Path, out: &Path) -> Result<(), String> {
     let settings = settings_at(settings)?;
+    // before the original is read, which may be large
+    kento::traceable(&settings).map_err(|e| e.to_string())?;
     let original = read_at_most(original, MOST_BYTES)?;
     let made = kento::trace(original, &settings).map_err(|e| e.to_string())?;
     std::fs::write(out, made).map_err(|e| format!("{}: {e}", out.display()))
