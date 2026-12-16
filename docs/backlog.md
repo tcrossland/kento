@@ -16,7 +16,6 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 ## Next
 
 ### Unscheduled
-- A work budget for the fit: refuse a grid whose point visits, as `kento curves --work` counts them, pass a fixed count, with an `Error`, in `kento curves` and `kento trace` alike (`trace` reaches the fit from an original), sized for memory as well as time (`--stages` at the limit takes about 3.7 GB natively, and in `kento.wasm` an allocation past 4 GiB traps rather than giving an `Error`) — fix — value: H, effort: L — why now: both are quadratic in the worst case, so a crafted 100-megapixel grid runs for tens of minutes (Stage 3's comb); a count, unlike a timeout, is the same on every platform. The most any of comic-spec's grids needs is 4,560,224 visits (Stage 6), so 10^9 a grid leaves 219 times that, about 4 s in `kento.wasm`
 - The coarseness search in kento: `kento curves --budget <bytes>` bisects comic-spec's `within` with the grids read and each layer's loops found once, scaling the tolerances by the coarseness as `sizes` does, in Python's order (`x*by` and `x*by*by`) — feat — value: M, effort: M — why now: Stage 6 found that each `--levels` try finds every loop again, which takes most of the run (17.2 s of `yomei-gate`'s 22.7 s, fitting 1.5 s of it); keeping the loops between tries must still fit the memory a grid at the limit allows
 
 ## Later / maybe
@@ -27,6 +26,7 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 - Relative sizes in the settings, as shares of the width — feat — value: L, effort: M — why now: comic-spec passes pixels for now
 - Measure whether dropping the spare copy of the ink grid in `blocks.rs` lowers the peak memory — debt — value: L, effort: L — why now: Stage 7's review judged it unlikely to; measure before changing it
 - Measure `libm`'s share of a run (the resize weights' `sin`, Oklab's `pow` and `cbrt`, the corners' `acos`) — debt — value: L, effort: L — why now: only if a run is slow and a profile points at them; a faster routine must stay deterministic (a table, or a cheaper exact function), since a flag for the platform's maths would write bytes no hash or Python file checks, against the same-bytes invariant
+- A painterly trial: trace Van Gogh's *The Starry Night* (public domain; Wikimedia Commons' 1280 px Google Art Project thumbnail) at the original's own size, with 12–16 inks picked a region at a time, `"space": "Oklab"`, the cypress's and the lights' inks kept to their boxes with `only`, `line` and `spray` for the brushstrokes, `focus` on the village and stars and `rectify.region` to crop the canvas edge; score each change with `magick compare` against the original — chore — value: L, effort: M — why now: a first trace (six inks by k-means, 640 × 507 blocks) lost the cypress's colours and the strokes, and no run yet shows how many points and bytes such a trace takes against the curve stage's work limits
 
 ## Parked (with reason)
 - (none)

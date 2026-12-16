@@ -131,8 +131,9 @@ and a loop a line, with each cubic's floats as their 16 hexadecimal digits so tw
 bit. Every loop is written, whether or not the trace keeps it.
 
 `--work` writes to standard error what fitting each layer took, a line of JSON each: the loops fitted, the longest
-in points, the points the skeleton and the fit visited, and the seconds spent in each. The counts are the same on
-every machine, and are the measure a work budget would count; the seconds are not, and never reach the trace.
+in points, the points held (those of every loop taken past the area test), the points the skeleton and the fit
+visited, and the seconds spent in each. The counts are the same on every machine, and are what the work limits
+count (see [Errors and exit codes](#errors-and-exit-codes)); the seconds are not, and never reach the trace.
 The clock is read only when `--work` asks for it. With `--stages` too, every loop is fitted, those the trace leaves
 out as well, and counted.
 
@@ -176,10 +177,45 @@ The curve stage trusts its grids no more than an original. A PGM that is over 10
 another size than the settings give, or holding a pixel that is no ink (in a mask, anything but 0 or 1) is refused
 before it is traced, and then no file is written.
 
+A grid that passes can still be built to be slow or large to trace: finding a loop's corners and fitting it are
+quadratic in the worst case, and a grid of many small loops makes path data in gigabytes. So a run of `curves` or
+`trace` is held to four limits, all its layers together, in `src/fit.rs`. Each is a count, not a timeout, so a run
+is refused at the same place on every platform:
+
+| Limit | Counts | Largest of comic-spec's 92 runs |
+|---|---|---|
+| `MOST_VISITS`, 10^9 | points the skeleton and the fit visit, as `--work` counts them | 14,497,848 |
+| `MOST_POINTS`, 2^24 | points of the loops taken past the area test (every loop with `--stages`) | 733,512; 2,476,424 with `--stages` |
+| `MOST_TRACE_BYTES`, 256 MiB | path data written | 329,138 bytes in the largest trace |
+| `MOST_STAGE_BYTES`, 512 MiB | text written with `--stages` | not measured |
+
+Each is charged before the work it pays for (path data a segment at a time, stage text a line at a time), and the
+first charge that doesn't fit ends the run with an `Error` naming the layer and the limit. A run within the limits
+is unchanged, with one exception. A loop is found whole before it can be charged, so finding one stops once it
+has more than `MOST_POINTS` corners, and the run is refused even if `min_area` would have left that loop out:
+finding it is the cost the limit caps. 10^9 visits take about 4 s in `kento.wasm`.
+
+The limits are there to keep `kento.wasm` below 4 GiB, where an allocation traps rather than giving an `Error`.
+Measured on macOS aarch64 with the release binary and `kento.wasm` under Wasmtime, on grids built for each:
+
+| Run | Native | `kento.wasm` |
+|---|---|---|
+| Passes with one loop of exactly `MOST_POINTS` corners (a Hilbert curve 1 pixel wide, tolerance 0) | 3.4 s, 1,527 MB | 5.7 s, 2,470 MB |
+| Passes at 94% of the path-data limit (15 layers of small discs, tolerance 0) | 4.0 s, 522 MB | 8.0 s, 572 MB |
+| Passes at 95% of the stage-text limit (`--stages`, its cubics in one file) | 2.5 s, 797 MB | 4.8 s, 1,115 MB |
+| Refused for a loop over `MOST_POINTS` (a 100-megapixel comb, one loop of 133M corners) | 0.5 s, 338 MB | 0.8 s, 488 MB |
+| Refused at `MOST_VISITS` (a 2,048-wide comb, one loop under `MOST_POINTS`) | 1.4 s, 296 MB | 2.2 s, 313 MB |
+
+With `--stages`, the stage text grows faster than the path data (at least 136 bytes a cubic against about 50), so
+it reaches its limit first. The first row is the worst case a run that passes can reach. `MOST_POINTS` counts every
+loop of the run together, so at most one loop has that many points, and fitting it holds about 128 bytes a point:
+its corners and middles, their parameters, and up to a cubic a point while the list of cubics grows. That is
+about 2.1 GB at the limit, plus the grids, which leaves about 1.6 GB below `kento.wasm`'s 4 GiB.
+
 | Exit code | Meaning |
 |---|---|
 | 0 | Success: the files were written, or the help or the version was printed |
-| 1 | Bad settings, an original or a grid that can't be read, or a file that can't be written |
+| 1 | Bad settings, an original or a grid that can't be read, a run past its work limits, or a file that can't be written |
 | 2 | A mistake on the command line |
 
 ## How each step stays the same everywhere
@@ -261,8 +297,3 @@ which is pure Rust.
 
 The fixtures are public-domain scans, or files made for the tests; `tests/fixtures/README.md` gives each one's
 source and how it was made.
-
-## Still to come
-
-A work budget, so that a grid built to be slow to fit is refused rather than traced: see the
-[backlog](backlog.md).

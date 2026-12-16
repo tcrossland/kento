@@ -147,13 +147,47 @@ fn grid(
 /// at before any grid is asked for. `file` gives a grid's bytes by its name, a binary PGM: `blocks.pgm`, then
 /// `line.pgm` and `spray.pgm` if `curves` traces them, each asked for once, when it is needed, so no two are held
 /// together. Each is checked before it is traced: its size, and that every pixel is an ink or, in a mask, 0 or 1.
-/// `timed` says whether to time the fit, for `Curved::effort`.
+/// `timed` says whether to time the fit, for `Curved::effort`. A run that would pass one of `fit::Allowance::run`'s
+/// limits, all its layers together, is refused with `Error::Work` before it does: the points it visits fitting,
+/// the points it holds, the corners of one loop, and the bytes of path data and of stage text it writes.
 pub fn curves(
+    settings: &Settings,
+    file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
+    keep: Stages,
+    timed: bool,
+) -> Result<Curved, Error> {
+    curves_within(settings, file, keep, timed, fit::Allowance::run())
+}
+
+/// `curves` within `allowed`, which the tests make small.
+fn curves_within(
     settings: &Settings,
     mut file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
     keep: Stages,
     timed: bool,
+    allowed: fit::Allowance,
 ) -> Result<Curved, Error> {
+    let mut left = allowed;
+    let refused = |name: &str, over: fit::Over| {
+        let (what, most) = match over {
+            fit::Over::Visits => ("visit more than {} points", allowed.visits),
+            fit::Over::Points => ("hold more than {} points", allowed.points),
+            fit::Over::Trace => ("write more than {} bytes of path data", allowed.trace_bytes),
+            fit::Over::Stages => ("write more than {} bytes of stages", allowed.stage_bytes),
+            fit::Over::Loop => ("find a loop of more than {} points", allowed.loop_points),
+        };
+        // the stages fit and hold every loop, the trace only those it keeps
+        let every = if keep == Stages::Kept && matches!(over, fit::Over::Visits | fit::Over::Points)
+        {
+            ", with --stages counting every loop"
+        } else {
+            ""
+        };
+        let what = what.replace("{}", &most.to_string());
+        Error::Work(format!(
+            "tracing {name} would {what}, the most a run may{every}"
+        ))
+    };
     let (curves, names) = traceable(settings)?;
     let b = &settings.blocks;
     let last = (settings.inks.len() - 1) as u8;
@@ -200,7 +234,8 @@ pub fn curves(
         // each ink's layer covers every later ink, so no gap opens between two fitted edges
         for level in 1..=last {
             let ink = usize::from(level);
-            let made = trace::traced(&blocks, level, &how, keep == Stages::Kept);
+            let made = trace::traced(&blocks, level, &how, keep == Stages::Kept, &mut left)
+                .map_err(|over| refused(&names[ink], over))?;
             stages.extend(stage_files(layers.len(), &names[ink], made.stages));
             effort.push((names[ink].clone(), made.effort));
             layers.push(trace::Layer {
@@ -227,7 +262,8 @@ pub fn curves(
             "a mask is 0 or 1",
         )?;
         let how = tracing(&mask, over.tolerance, over.min_area, over.least);
-        let made = trace::traced(&mask, 1, &how, keep == Stages::Kept);
+        let made = trace::traced(&mask, 1, &how, keep == Stages::Kept, &mut left)
+            .map_err(|over| refused(name, over))?;
         stages.extend(stage_files(layers.len(), name, made.stages));
         effort.push((name.to_string(), made.effort));
         layers.push(trace::Layer {
@@ -547,6 +583,151 @@ mod tests {
     /// The pixel stage's settings alone: no `names`, no `curves`.
     const UNTRACED: &str = r##"{"version": 1, "frame": [600, 400], "inks": ["#F7E8D0", "#1B2A4A"],
         "blocks": {"width": 140, "height": 100, "median": 3, "mode": 3}}"##;
+
+    #[test]
+    fn a_run_is_refused_once_it_would_pass_its_allowance() {
+        let original = include_bytes!("../tests/fixtures/great-wave-crop.png");
+        let settings = settings::parse(TRACED).unwrap();
+        let grids = pixels(original.to_vec(), &settings, Stages::Skipped)
+            .unwrap()
+            .outputs;
+        let file = |name: &str| Ok(grids.iter().find(|(n, _)| n == name).unwrap().1.clone());
+        let run = |keep, allowed| curves_within(&settings, file, keep, false, allowed);
+        let refusal = |keep, allowed| run(keep, allowed).unwrap_err().to_string();
+        let whole = run(Stages::Kept, fit::Allowance::unlimited()).unwrap();
+        // what the run spends: its fit, its points, its path data (the paper's is not fitted) and its stage text
+        let trace: serde_json::Value = serde_json::from_str(&whole.trace).unwrap();
+        let layers = trace["layers"].as_array().unwrap();
+        let spent = fit::Allowance {
+            visits: whole
+                .effort
+                .iter()
+                .map(|(_, e)| e.work.skeleton + e.work.fit)
+                .sum(),
+            points: whole.effort.iter().map(|(_, e)| e.points).sum(),
+            trace_bytes: layers[1..]
+                .iter()
+                .map(|l| l["d"].as_str().unwrap().len() as u64)
+                .sum(),
+            stage_bytes: whole.stages.iter().map(|(_, t)| t.len() as u64).sum(),
+            // with the stages every loop is fitted, so the longest fitted is the longest found
+            loop_points: whole
+                .effort
+                .iter()
+                .map(|(_, e)| e.longest as u64)
+                .max()
+                .unwrap(),
+        };
+        assert!(
+            spent.visits > 0 && spent.points > 0 && spent.trace_bytes > 0 && spent.stage_bytes > 0
+        );
+        // exactly what the run needs is enough, and it changes nothing
+        let exact = run(Stages::Kept, spent).unwrap();
+        assert_eq!(
+            (exact.trace, exact.stages),
+            (whole.trace.clone(), whole.stages)
+        );
+        // a unit less of each is refused, naming the limit
+        let less = [
+            (
+                fit::Allowance {
+                    visits: spent.visits - 1,
+                    ..spent
+                },
+                "visit more than {} points",
+                spent.visits - 1,
+            ),
+            (
+                fit::Allowance {
+                    points: spent.points - 1,
+                    ..spent
+                },
+                "hold more than {} points",
+                spent.points - 1,
+            ),
+            (
+                fit::Allowance {
+                    trace_bytes: spent.trace_bytes - 1,
+                    ..spent
+                },
+                "write more than {} bytes of path data",
+                spent.trace_bytes - 1,
+            ),
+            (
+                fit::Allowance {
+                    stage_bytes: spent.stage_bytes - 1,
+                    ..spent
+                },
+                "write more than {} bytes of stages",
+                spent.stage_bytes - 1,
+            ),
+            (
+                fit::Allowance {
+                    loop_points: spent.loop_points - 1,
+                    ..spent
+                },
+                "find a loop of more than {} points",
+                spent.loop_points - 1,
+            ),
+        ];
+        for (n, (allowed, what, most)) in less.into_iter().enumerate() {
+            let said = refusal(Stages::Kept, allowed);
+            let what = what.replace("{}", &most.to_string());
+            // only the visits and the points count the loops the trace leaves out
+            let every = if n < 2 {
+                ", with --stages counting every loop"
+            } else {
+                ""
+            };
+            assert!(
+                said.starts_with("work: tracing ")
+                    && said.ends_with(&format!(" would {what}, the most a run may{every}")),
+                "{said}"
+            );
+        }
+        // without the stages, the path data is all that is written
+        let plain = run(
+            Stages::Skipped,
+            fit::Allowance {
+                stage_bytes: 0,
+                ..spent
+            },
+        )
+        .unwrap();
+        assert_eq!(plain.trace, whole.trace);
+        // the first layer is refused when nothing at all is allowed, and the stages are named
+        let nothing = fit::Allowance {
+            visits: 0,
+            points: 0,
+            trace_bytes: 0,
+            stage_bytes: 0,
+            loop_points: u64::MAX,
+        };
+        assert_eq!(
+            refusal(
+                Stages::Kept,
+                fit::Allowance {
+                    stage_bytes: u64::MAX,
+                    ..nothing
+                }
+            ),
+            "work: tracing night would hold more than 0 points, the most a run may, with --stages counting every loop"
+        );
+        assert_eq!(
+            refusal(Stages::Kept, nothing),
+            "work: tracing night would write more than 0 bytes of stages, the most a run may"
+        );
+        assert_eq!(
+            refusal(
+                Stages::Skipped,
+                fit::Allowance {
+                    loop_points: 0,
+                    ..nothing
+                }
+            ),
+            "work: tracing night would find a loop of more than 0 points, the most a run may"
+        );
+    }
 
     #[test]
     fn settings_that_cant_trace_are_refused_before_the_original_is_decoded() {

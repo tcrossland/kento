@@ -12,7 +12,7 @@
 
 use std::fmt::Write as _;
 
-use crate::fit::{Cubic, Point};
+use crate::fit::{Allowance, Cubic, Over, Point};
 
 /// `units` of `10^-decimals` as the shortest SVG number, added to `out`: `-.5`, `12`, `3.2`.
 fn number(out: &mut String, units: i128, decimals: u32) {
@@ -62,9 +62,30 @@ fn straight([x1, y1, x2, y2, x, y]: [i128; 6]) -> bool {
 /// that is exactly a line once rounded is written as `h`, `v` or `l`, the rest as `c`; one that goes nowhere is
 /// left out, and a command's letter is written once for a run of it. Nothing is left of a subpath that never leaves
 /// its start.
-pub fn path_data(curves: &[Cubic], [sx, sy]: [f64; 2], decimals: u32) -> String {
+pub fn path_data(curves: &[Cubic], scale: [f64; 2], decimals: u32) -> String {
+    let mut out = String::new();
+    write_path(
+        &mut out,
+        curves,
+        scale,
+        decimals,
+        &mut Allowance::unlimited(),
+    )
+    .expect("an unlimited allowance is never spent");
+    out
+}
+
+/// `path_data`, added to `out`, each segment charged to `left` before it is written (the start with the first), so
+/// `out` grows by no more than was left: `Over` once a segment doesn't fit, and the run ends.
+pub fn write_path(
+    out: &mut String,
+    curves: &[Cubic],
+    [sx, sy]: [f64; 2],
+    decimals: u32,
+    left: &mut Allowance,
+) -> Result<(), Over> {
     let Some(start) = curves.first().map(|c| c[0]) else {
-        return String::new();
+        return Ok(());
     };
     let one = 10u64.pow(decimals) as f64;
     let snap = |[x, y]: Point| {
@@ -74,8 +95,10 @@ pub fn path_data(curves: &[Cubic], [sx, sy]: [f64; 2], decimals: u32) -> String 
         ]
     };
     let [mut x, mut y] = snap(start);
-    let mut out = String::from("M");
-    joined(&mut out, &[x, y], decimals);
+    // the start, written only once a segment leaves it
+    let mut head = String::from("M");
+    joined(&mut head, &[x, y], decimals);
+    let mut segment = String::new();
     let mut last = 'M';
     for c in curves {
         let [[x1, y1], [x2, y2], [x3, y3]] = [c[1], c[2], c[3]].map(snap);
@@ -93,20 +116,27 @@ pub fn path_data(curves: &[Cubic], [sx, sy]: [f64; 2], decimals: u32) -> String 
         } else {
             ('l', &units[4..])
         };
+        segment.clear();
         // a letter again only when the command changes; after `M` more numbers would be absolute line-tos
         if command != last {
-            out.push(command);
+            segment.push(command);
         } else if written[0] >= 0 {
-            out.push(' ');
+            segment.push(' ');
         }
-        joined(&mut out, written, decimals);
+        joined(&mut segment, written, decimals);
+        left.trace((head.len() + segment.len()) as u64)?;
+        out.push_str(&head);
+        head.clear();
+        out.push_str(&segment);
         last = command;
     }
     if last == 'M' {
-        return String::new();
+        // nothing left the start, so nothing is written
+        return Ok(());
     }
+    left.trace(1)?;
     out.push('z');
-    out
+    Ok(())
 }
 
 #[cfg(test)]
@@ -131,6 +161,40 @@ mod tests {
         let mut out = String::new();
         number(&mut out, units, decimals);
         out
+    }
+
+    #[test]
+    fn path_data_is_charged_as_it_is_written() {
+        let square = [
+            line((0.0, 0.0), (4.0, 0.0)),
+            line((4.0, 0.0), (4.0, 4.0)),
+            line((4.0, 4.0), (0.0, 4.0)),
+            line((0.0, 4.0), (0.0, 0.0)),
+        ];
+        let text = plain(&square, 0);
+        let within = |curves: &[Cubic], trace_bytes: u64| {
+            let mut out = String::from("M9 9z");
+            let mut left = Allowance {
+                trace_bytes,
+                ..Allowance::unlimited()
+            };
+            let done = write_path(&mut out, curves, [1.0, 1.0], 0, &mut left);
+            (done, out, left.trace_bytes)
+        };
+        let all = text.len() as u64;
+        assert_eq!(within(&square, all), (Ok(()), format!("M9 9z{text}"), 0));
+        // a segment at a time, each charged before it is written, so what is written never passes the limit
+        for less in 0..all {
+            let (done, out, left) = within(&square, less);
+            assert_eq!(done, Err(Over::Trace));
+            assert!(text.starts_with(&out[5..]), "{out}");
+            assert_eq!(out.len() as u64 - 5 + left, less, "{out}");
+        }
+        assert_eq!(within(&square, 0).0, Err(Over::Trace));
+        // a subpath that goes nowhere is neither written nor charged
+        let nowhere = [line((1.0, 1.0), (1.0, 1.0))];
+        assert_eq!(within(&nowhere, 0), (Ok(()), "M9 9z".to_string(), 0));
+        assert_eq!(within(&[], 0), (Ok(()), "M9 9z".to_string(), 0));
     }
 
     #[test]
