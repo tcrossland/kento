@@ -358,9 +358,10 @@ Suggested model: Sonnet 5.5.
 - 2026-12-16, Stage 4 — `trace` is `trace::traced` in `src/trace.rs`, and `layers` is the body of `curves` in
   `src/lib.rs`, which already asked for the grids one at a time. Without `--stages`, a loop the trace leaves out is
   not fitted, as in Python; with it, every loop is fitted, as decided in Stage 3.
-- 2026-12-16, Stage 4 — The bound of 2^53 units a side is kept as it is, which Stage 2 left open. A fitted control
-  point can stray a few sides past the picture, so past 2^53: it is held in `i64`, and `_straight`'s products in
-  `i128`, where Python's integers have no bound.
+- 2026-12-16, Stage 4 — The bound of 2^53 units a side is kept as it is, which Stage 2 left open, and path data is
+  held in `i128`. The bound holds a cubic's ends, but a control point is within four chords of an end, a chord at
+  most the grid's diagonal, and units are scaled by the frame over the grid's own width: up to about 2^69 units on a
+  grid 1 pixel wide and 16,384 tall, past `i64`. Whether the fitter can make such a point is not known.
 - 2026-12-16, Stage 4 — Python's `_number` divides by 10^`decimals` into a float before it formats, and past 2^52
   units that can move the last decimal place: 11 of 400 traces made at the widest frames the settings allow differed
   from kento's there, and none with an integer `_number` handed to Python. By the rule above, kento's integers are
@@ -379,6 +380,16 @@ Suggested model: Sonnet 5.5.
   `cargo clippy --all-targets -- -D warnings`, `cargo build --release`, `cargo test` and `cargo test --release`
   passed (163 unit tests, 8 of the command line, 9 of `kento curves` through the binary, 9 stage cases). No stage
   hash moved. Linux is left to CI.
+- 2026-12-16, Stage 4 — Pre-merge review of `b04cf8c..5fc726e`, thorough: `/code-review high`, run in the session
+  with no figures of its own (three nits), then `minnel:code-reviewer` on Sonnet at high effort (11 min 41 s,
+  146,797 tokens): no Critical, three Warnings, three Suggestions. The Warnings were a `least` under
+  `min_area / detail²` that no test covered, a stale sentence in the README, and path data's `i64`, not shown to
+  hold (above). The Suggestions: `document` held the trace about four times over, a case of `straight` no test
+  covered, and two changelog entries that were one. All six are fixed in 843a4db.
+- 2026-12-16, Stage 4 — Definition of Done commands run on macOS aarch64 on 843a4db's tree: `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo build --release`, `cargo test` and `cargo test --release`
+  passed (164 unit tests, 8 of the command line, 9 of `kento curves` through the binary, 9 stage cases). No stage
+  hash moved.
 
 ## Decisions
 - 2026-12-16 — A `curves.focus` box with no area (`x0 >= x1` or `y0 >= y1`) is refused — because comic-spec's
