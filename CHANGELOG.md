@@ -10,6 +10,8 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - `schema/trace.schema.json`: the trace's JSON Schema.
 - `kento rectify <settings.json> <original> -o <picture.ppm> [--size WxH]` writes the original rectified and resized to any size, the frame's by default; its settings need no `inks` or `blocks`.
 - `kento curves --work` writes what fitting each layer took to standard error, a line of JSON each: the loops fitted, the longest, the points held and visited, and the time spent.
+- `kento curves --budget <bytes> [--finest <by>]` writes the finest trace of at most that many bytes, as comic-spec's `within` finds it, and prints the coarseness it chose as `{"by":…}`.
+- `curves.coarseness` in the settings traces every layer that many times as loosely, and `speck` on the line or the spray sets the least area kept in a focus at any coarseness.
 
 ### Fixed
 

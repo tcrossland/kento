@@ -10,6 +10,7 @@ use kento::{Error, Stages};
 const USAGE: &str = "\
 usage: kento pixels <settings.json> <original> -o <dir> [--stages]
        kento curves <settings.json> <dir> -o <trace.json> [--stages <dir>] [--work]
+       kento curves <settings.json> <dir> -o <trace.json> --budget <bytes> [--finest <by>]
        kento trace <settings.json> <original> -o <trace.json>
        kento rectify <settings.json> <original> -o <picture.ppm> [--size WxH]
        kento --help | --version
@@ -37,7 +38,14 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             well, and counted.
             A run is refused if it would visit more than 10^9 points, hold more than 2^24 points,
             find a loop of more than 2^24 points, or write more than 256 MiB of path data or 512 MiB
-            of stages, all its layers together
+            of stages, all its layers together.
+            With --budget it writes the finest trace of at most <bytes> bytes, as comic-spec's `within`
+            finds it: from --finest times the settings' coarseness (0.001 to 8, 1 if not given) to 8
+            times it, it tries the coarsest, refused if that is over the budget, then the finest, kept
+            if it fits, then halves the range 7 times by the geometric mean, keeping the finest that
+            fits. It reads the grids and finds each layer's loops once; each try is limited as a run
+            is. It writes how many times coarser than the settings the trace is to standard output, as
+            a line of JSON, {\"by\":<by>}. It takes neither --stages nor --work
   trace     pixels then curves on an original, in one go, the grids kept in memory: the same trace
             as the two write
   rectify   decode an original, rectify it as pixels does and resize it to WxH pixels, the frame's
@@ -46,7 +54,7 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             100,000,000 pixels in all";
 
 /// What the command line asks for.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 enum Asked {
     Help,
     Version,
@@ -62,6 +70,7 @@ enum Asked {
         out: PathBuf,
         stages: Option<PathBuf>,
         work: bool,
+        search: Option<Search>,
     },
     Trace {
         settings: PathBuf,
@@ -76,6 +85,13 @@ enum Asked {
     },
 }
 
+/// A search for the finest trace within a budget: its bytes, and the finest coarseness it tries.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Search {
+    budget: u64,
+    finest: f64,
+}
+
 /// A command's arguments.
 struct Parsed {
     /// Its paths, in order.
@@ -88,6 +104,9 @@ struct Parsed {
     work: bool,
     /// The width and height that followed `--size`.
     size: Option<[u32; 2]>,
+    /// What followed `--budget` and `--finest`.
+    budget: Option<u64>,
+    finest: Option<f64>,
 }
 
 /// What a command takes besides its paths and `-o`.
@@ -95,8 +114,8 @@ struct Parsed {
 struct Takes {
     /// Whether a directory follows `--stages`.
     stages_directory: bool,
-    /// Whether the command takes `--work`.
-    work: bool,
+    /// Whether the command takes `--work`, `--budget` and `--finest`.
+    more: bool,
     /// Whether the command takes `--size`.
     size: bool,
 }
@@ -104,7 +123,7 @@ struct Takes {
 /// What `pixels` and `trace` take: `--stages` alone, which `trace` then refuses.
 const PLAIN: Takes = Takes {
     stages_directory: false,
-    work: false,
+    more: false,
     size: false,
 };
 
@@ -112,6 +131,7 @@ const PLAIN: Takes = Takes {
 fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, String> {
     let (mut paths, mut out, mut stages, mut work, mut size) =
         (Vec::new(), None, None, false, None);
+    let (mut budget, mut finest) = (None, None);
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         let mut value = |option: &str, what: &str| {
@@ -131,7 +151,25 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
                     None
                 });
             }
-            Some("--work") if takes.work => work = true,
+            Some("--work") if takes.more => work = true,
+            Some("--budget") if takes.more => {
+                let given = value("--budget", "number of bytes")?;
+                let read = given.to_str().and_then(|n| n.parse::<u64>().ok());
+                budget = Some(read.filter(|&n| n > 0).ok_or_else(|| {
+                    format!(
+                        "--budget needs a whole number of bytes over 0, not {}",
+                        given.display()
+                    )
+                })?);
+            }
+            Some("--finest") if takes.more => {
+                let given = value("--finest", "number")?;
+                let read = given.to_str().and_then(|n| n.parse::<f64>().ok());
+                finest =
+                    Some(read.ok_or_else(|| {
+                        format!("--finest needs a number, not {}", given.display())
+                    })?);
+            }
             Some("--size") if takes.size => {
                 let given = rest
                     .next()
@@ -150,6 +188,8 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
         stages,
         work,
         size,
+        budget,
+        finest,
     })
 }
 
@@ -203,13 +243,15 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 out,
                 stages,
                 work,
+                budget,
+                finest,
                 ..
             } = parsed(
                 &args[1..],
                 "file",
                 Takes {
                     stages_directory: true,
-                    work: true,
+                    more: true,
                     size: false,
                 },
             )?;
@@ -220,12 +262,24 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 )
             })?;
             let out = out.ok_or("curves needs -o <trace.json>")?;
+            let search = match (budget, finest) {
+                (None, Some(_)) => return Err("--finest needs --budget".into()),
+                (None, None) => None,
+                (Some(_), _) if stages.is_some() || work => {
+                    return Err("--budget takes neither --stages nor --work".into());
+                }
+                (Some(budget), finest) => Some(Search {
+                    budget,
+                    finest: finest.unwrap_or(1.0),
+                }),
+            };
             Ok(Asked::Curves {
                 settings,
                 grids,
                 out,
                 stages: stages.flatten(),
                 work,
+                search,
             })
         }
         Some("trace") => {
@@ -369,6 +423,19 @@ fn curves(
     Ok(())
 }
 
+/// The finest trace of the grids in `dir` within `search`'s budget, and how many times coarser than the settings
+/// it is, written to standard output once the trace is written.
+fn searched(settings: &Path, dir: &Path, out: &Path, search: Search) -> Result<(), String> {
+    let settings = settings_at(settings)?;
+    let grid = |name: &str| read_at_most(&dir.join(name), MOST_GRID_BYTES).map_err(Error::Grid);
+    let found =
+        kento::search(&settings, grid, search.budget, search.finest).map_err(|e| e.to_string())?;
+    std::fs::write(out, found.trace).map_err(|e| format!("{}: {e}", out.display()))?;
+    // serde_json writes the shortest digits that read back as the same double
+    println!("{}", serde_json::json!({ "by": found.by }));
+    Ok(())
+}
+
 /// Both stages on an original, the grids never written.
 fn trace(settings: &Path, original: &Path, out: &Path) -> Result<(), String> {
     let settings = settings_at(settings)?;
@@ -434,7 +501,15 @@ fn main() -> ExitCode {
             out,
             stages,
             work,
+            search: None,
         }) => finished(curves(&settings, &grids, &out, stages.as_deref(), work)),
+        Ok(Asked::Curves {
+            settings,
+            grids,
+            out,
+            search: Some(search),
+            ..
+        }) => finished(searched(&settings, &grids, &out, search)),
         Ok(Asked::Trace {
             settings,
             original,
@@ -498,6 +573,7 @@ mod tests {
             out: "trace.json".into(),
             stages: None,
             work: false,
+            search: None,
         };
         assert_eq!(
             asked(&args("curves s.json dir -o trace.json")),
@@ -533,6 +609,73 @@ mod tests {
                     "--stages needs a directory (write ./-name for one whose name starts with -)"
                         .into()
                 )
+            );
+        }
+    }
+
+    #[test]
+    fn a_search_takes_a_budget_and_a_finest_coarseness() {
+        let search = |line: &str| match asked(&args(line)) {
+            Ok(Asked::Curves { search, .. }) => Ok(search),
+            Ok(other) => panic!("{other:?}"),
+            Err(why) => Err(why),
+        };
+        assert_eq!(
+            search("curves s.json dir -o t.json --budget 200000"),
+            Ok(Some(Search {
+                budget: 200_000,
+                finest: 1.0
+            }))
+        );
+        assert_eq!(
+            search("curves --finest .25 s.json dir --budget 9 -o t.json"),
+            Ok(Some(Search {
+                budget: 9,
+                finest: 0.25
+            }))
+        );
+        for (line, why) in [
+            (
+                "curves s.json dir -o t.json --budget 0",
+                "--budget needs a whole number of bytes over 0, not 0",
+            ),
+            (
+                "curves s.json dir -o t.json --budget 2e5",
+                "--budget needs a whole number of bytes over 0, not 2e5",
+            ),
+            (
+                "curves s.json dir -o t.json --budget",
+                "--budget needs a number of bytes (write ./-name for one whose name starts with -)",
+            ),
+            (
+                "curves s.json dir -o t.json --budget 9 --finest x",
+                "--finest needs a number, not x",
+            ),
+            (
+                "curves s.json dir -o t.json --finest 1",
+                "--finest needs --budget",
+            ),
+            (
+                "curves s.json dir -o t.json --budget 9 --work",
+                "--budget takes neither --stages nor --work",
+            ),
+            (
+                "curves s.json dir -o t.json --budget 9 --stages made",
+                "--budget takes neither --stages nor --work",
+            ),
+            (
+                "pixels s.json o.jpg -o out --budget 9",
+                "unknown option --budget",
+            ),
+            (
+                "trace s.json o.jpg -o t.json --finest 1",
+                "unknown option --finest",
+            ),
+        ] {
+            assert_eq!(
+                search(line).map(|_| ()).err(),
+                Some(why.to_string()),
+                "{line}"
             );
         }
     }

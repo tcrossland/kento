@@ -67,17 +67,27 @@ Each case also holds four traces: `trace-<decimals>.json` without a focus and `t
 one, at 0 and 1 decimal places. The focus is the case's own, or else `curves/focus.json`, whose `detail` of 2.3 is
 no whole number. `png-line-spray`'s line gives a `least` area, and its spray leaves it to the `detail`.
 
+`png-line-spray`, `png-discs` and `jpeg-only` also hold the traces comic-spec's `within` finds within a budget,
+`budget-<n>.json`, which `kento curves --budget` must write, and `curves/budgets.json` lists each search: its case,
+the `curves` settings kento is given (the sizes at a coarseness of 1, the case's own coarseness, and a `speck` for
+the line and the spray as comic-spec's `layers` works it out), its budget and finest coarseness, and the `by` it
+found with its trace, or, where even the coarsest trace is over the budget, that trace's length. Each case is
+searched at its coarseness and finest with three budgets: the finest trace's length, halfway to the coarsest's,
+and one byte under the coarsest's.
+
 - **Made with:** `loops`, `midpoints`, `corners`, `outline` and `document` of `scripts/trace_art.py` in
-  [comic-spec](https://github.com/tcrossland/comic-spec) at 3b6d1150ae3eeaac70c870f336a117526c906fd3, imported by
-  `curves/make.py`, on Python 3.15.3 on macOS aarch64. `make.py` first writes the squares in `_worst`,
-  `_reparameterise`, `trace` and `layers` as products (`x*x` for `x**2`), as kento computes them: Python's `**`
-  calls the platform's `pow`, which on macOS is not always correctly rounded. It hands `document` sizes in pixels
-  in place of the ones `sizes` works out from an artwork's shares of its width.
+  [comic-spec](https://github.com/tcrossland/comic-spec) at e05e3a76d3d34177fbc555e60f78f058f3ba80b6 (the last
+  commit with its Python fitter; its `within`, `coarser` and `sizes` are the same on `main` at 8fa5ecc, checked
+  2026-12-16), imported by `curves/make.py`, on Python 3.15.3 on macOS aarch64. That trace_art.py squares by
+  multiplying (`x*x`), as kento does: Python's `**` calls the platform's `pow`, which on macOS is not always
+  correctly rounded; given an earlier one, `make.py` rewrites its squares so. For the traces it hands `document`
+  sizes in pixels in place of the ones `sizes` works out from an artwork's shares of its width; for the searches it
+  runs `within`, `coarser` and `sizes` themselves, on widths of 1,000, so each share is its size in pixels.
 - **Command,** from this repository, with comic-spec checked out beside it:
 
   ```sh
   cargo build --release
   mkdir -p target/comic-spec
-  git -C ../comic-spec show 3b6d115:scripts/trace_art.py > target/comic-spec/trace_art.py
+  git -C ../comic-spec show e05e3a7:scripts/trace_art.py > target/comic-spec/trace_art.py
   python3 -I -B tests/fixtures/curves/make.py target/comic-spec/trace_art.py target/release/kento
   ```

@@ -7,9 +7,9 @@ change must keep are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reason
 the Decisions sections of the [pixel-stage plan](plans/archive/pixel-stage.md) and the
 [curve-fitting plan](plans/archive/curve-fitting.md).
 
-Last updated 2026-12-16, with both stages, `kento trace` and `kento rectify` complete, hashed, and checked in Wasm
-too. The measures that guide a person's choice of settings are being added ([ADR
-0003](design/0003-kento-takes-the-advisory-measures.md)).
+Last updated 2026-12-16, with both stages, `kento trace`, the coarseness search and `kento rectify`
+complete, hashed, and checked in Wasm too. The measures that guide a person's choice of settings are being
+added ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md)).
 
 ## Two stages
 
@@ -146,13 +146,35 @@ count (see [Errors and exit codes](#errors-and-exit-codes)); the seconds are not
 The clock is read only when `--work` asks for it. With `--stages` too, every loop is fitted, those the trace leaves
 out as well, and counted.
 
+`curves.coarseness` (1 if not given) traces every layer that many times as loosely: each tolerance used is the
+setting times the coarseness, and each area the setting times it twice, in that order, as comic-spec's `sizes`
+works them out, so kento's doubles are Python's. In a focus, the line's or the spray's `speck` is the least area
+kept at any coarseness: a patch there is kept from the area over the focus's `detail` squared, or the speck if
+that is larger, as comic-spec's `layers` takes it. `least`, the other way to set that area, is used as given.
+
+### The coarseness search
+
+`kento curves ... --budget <bytes> [--finest <by>]` writes the finest trace of at most `<bytes>`, as comic-spec's
+`within` finds it, and prints `{"by":…}`, how many times coarser than the settings it is. It tries the coarsest,
+eight times the settings' coarseness (refused if even that is over the budget), then the finest, `--finest` times
+it (1 if not given, and from 0.001 to 8), kept if it fits; then it halves the range seven times by the geometric
+mean, a correctly rounded square root, keeping the finest try that fits. `tests/fixtures/curves/budgets.json`
+holds twelve searches made by comic-spec's own `within`, which kento matches trace for trace and `by` bit for bit.
+
+The tries differ only in their tolerances and areas, so the grids are read and each layer's loops found once, at
+the finest coarseness the search can try (every try is at least that coarse, and every area threshold grows with
+the coarseness), and each try fits them at its own. What is kept of a loop is its area, its midpoints, whether
+it touches a focus box, and its sharp corners, which no tolerance changes; of a small patch outside every box,
+which no try keeps, only its area and its count of points. The best try so far is kept as layers, and the trace
+written once at the end.
+
 ## Modules
 
 The crate is a library, `src/lib.rs`, with a thin command line in front, `src/main.rs`.
 
 | Module | What it holds |
 |---|---|
-| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `trace`, the two in turn; and `picture`, the original rectified and resized, which `rectify` writes |
+| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; and `picture`, the original rectified and resized, which `rectify` writes |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
 | `settings.rs` | The settings schema for every command and `parse`, which refuses an unknown key and checks every value before any pixel work |
 | `decode.rs` | JPEG and PNG to 8-bit RGB, with the size limits |
@@ -166,8 +188,8 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 | `raster.rs` | The two picture types: `Rgb`, three bytes a pixel, and `Grey`, one byte a pixel |
 | `netpbm.rs` | Writing pictures as binary PPM and PGM, and reading a PGM back as a grid |
 | `path.rs` | A loop's cubics as SVG path data, in integers once rounded |
-| `trace.rs` | One grid traced, a subpath for each loop kept, and the trace's layers written as compact JSON |
-| `error.rs` | `Error`: bad settings, an original that can't be read, or a grid that can't be |
+| `trace.rs` | One grid traced, a subpath for each loop kept; a grid's loops found once and traced again at a coarser tracing, for the search; and the trace's layers written as compact JSON |
+| `error.rs` | `Error`: bad settings, an original that can't be read, a grid that can't be, a run past its work limits, or a search with no trace within its budget |
 
 The library does no input or output of its own: `pixels` takes the original's bytes and the parsed settings, and
 returns named files, `curves` is handed a function that gives a grid's bytes by its name, and returns the
@@ -221,10 +243,32 @@ loop of the run together, so at most one loop has that many points, and fitting 
 its corners and middles, their parameters, and up to a cubic a point while the list of cubics grows. That is
 about 2.1 GB at the limit, plus the grids, which leaves about 1.6 GB below `kento.wasm`'s 4 GiB.
 
+A search is held to the same limits. Each try has a run's allowance of its own and is charged as a lone run at
+its coarseness is, so a try is refused where that run would be, and a search makes at most nine. Finding the
+loops is charged to a run's allowance too: the loop cap, the points the finest try holds and its skeletons'
+visits, so the loops kept between tries hold no more than 2^24 points. A search that fails there would fail as
+comic-spec's does, though it may name another limit first. What the kept loops cost, measured as above on
+100-megapixel grids built to keep the most a run may:
+
+| Search, nine tries unless said | Native | `kento.wasm`, linear memory needed |
+|---|---|---|
+| 4,194,172 single pixels, 16,776,688 points (the most loops, so the most kept per point) | 2.3 s, 726 MB (a lone run 289 MB) | 512–576 MiB (a lone run 384–448 MiB) |
+| 2,042,041 squares of 2 × 2 pixels, 16,336,328 points | 4.7 s, 681 MB (a lone run 304 MB) | 482 MB resident |
+| One Hilbert curve of exactly 2^24 corners, tolerance 0, two tries | 6.8 s, 2,660 MB (a lone run 1,527 MB) | 2.0–2.25 GiB (a lone run 2.25–2.375 GiB) |
+| The same at tolerance 0.3 | 17.1 s, 3,582 MB (a lone run 887 MB) | 1.18 GB resident, under 1.25 GiB (a lone run over 1.25 GiB) |
+
+Many small loops cost a search more than a lone run, which fits each loop and drops it: the kept loops hold
+about 100 bytes a loop beyond their points, some 400 MB in the first row. A search frees the grid and its edges
+before its first try, where a lone run holds them while it fits, so in Wasm the first row needs only 64–192 MiB
+more. One long loop costs a search nothing more. Natively the resident size grows with the tries on a loop this
+long, though the heap a try holds is a lone run's: counted by a wrapping allocator, the last row's search holds
+at most 1,013 MB live, against 1,006 MB for a lone run. macOS's allocator doesn't reuse the gigabyte of cubics
+one try frees for the next.
+
 | Exit code | Meaning |
 |---|---|
 | 0 | Success: the files were written, or the help or the version was printed |
-| 1 | Bad settings, a size asked for that is out of bounds, an original or a grid that can't be read, a run past its work limits, or a file that can't be written |
+| 1 | Bad settings, a size asked for that is out of bounds, an original or a grid that can't be read, a run past its work limits, a search with no trace within its budget, or a file that can't be written |
 | 2 | A mistake on the command line |
 
 ## How each step stays the same everywhere
