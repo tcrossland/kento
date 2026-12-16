@@ -1,6 +1,6 @@
 # Plan: the coarseness search   (approved 2026-12-16)
 
-**Status:** done (2026-12-16), awaiting merge
+**Status:** done (2026-12-16)
 
 ## Goal
 
@@ -8,7 +8,7 @@
 most `budget` bytes as comic-spec's `within` does, and writes the same trace and the same coarseness `by`. It
 reads the grids and finds each layer's loops once, where comic-spec runs `kento curves` once a try and each run
 finds every loop again: on `yomei-gate` that was 17.2 s of 22.7 s, fitting 1.5 s of it
-([curve-fitting plan](archive/curve-fitting.md), Stage 6).
+([curve-fitting plan](curve-fitting.md), Stage 6).
 
 Done means: the search writes the same trace bytes and the same `by` as comic-spec's Python `within`, checked
 against fixtures made from comic-spec by `tests/fixtures/curves/make.py`; the loops kept between tries are
@@ -163,6 +163,9 @@ Suggested per stage; judgements, not from a measured run.
   wrapping nits, fixed in 69ccb53), then `minnel:code-reviewer` (`sonnet`, `medium`): 56 s, 25,870 tokens, 3 tool
   uses. No Critical or Warning; it confirmed the `FINEST` bound and the rewrapping. Its note on the assert is
   marked fixed.
+- 2026-12-16 — Merged in PR 22 as 0c2c170, after CI passed on Linux x86_64 and aarch64 and in Wasm. comic-spec
+  doesn't call the search yet: its `curve_settings` must send base sizes with `coarseness` and `speck`, and
+  `run_kento` must read `by` from standard output. That work is comic-spec's.
 
 ## Decisions
 

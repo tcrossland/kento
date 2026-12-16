@@ -12,7 +12,6 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
 - [docs/plans/advisory-measures.md](plans/advisory-measures.md): the rectified picture, drawing a trace, the scores, the palette survey and the kind measures, so comic-spec can drop ImageMagick ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md))
-- [docs/plans/coarseness-search.md](plans/coarseness-search.md): The coarseness search in kento: `kento curves --budget <bytes>` bisects comic-spec's `within` with the grids read and each layer's loops found once, scaling the tolerances by the coarseness as `sizes` does, in Python's order (`x*by` and `x*by*by`) — feat — value: M, effort: M — why now: Stage 6 found that each `--levels` try finds every loop again, which takes most of the run (17.2 s of `yomei-gate`'s 22.7 s, fitting 1.5 s of it); keeping the loops between tries must still fit the memory a grid at the limit allows
 
 ## Next
 
