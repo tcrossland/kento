@@ -524,6 +524,24 @@ Suggested model: Sonnet 5.5.
   build job printed after testing the file, and the one in `kento.wasm.sha256`. Downloaded here, the file
   matches that hash, reports `kento 0.1.0` under Wasmtime 51.0.1, and passes the curve and stage tests on macOS
   aarch64 (8 and 9). This is the hash comic-spec pins.
+- 2026-12-16, Stage 6 — `kento.wasm` is built with `simd128` (`.cargo/config.toml`), which Wasmtime and the
+  `wasmtime` package enable by default. No stage hash moved: the stage and curve tests pass on it (9 and 8), and
+  the unit and binary tests in Wasm (164 and 6); on *Sailing Boats — Night* at `high` it made the same grids and
+  trace as the scalar build and as ADR 0002's run. Its pixel stage took 6.40 to 6.65 s of CPU over five runs
+  against the scalar build's 6.84 to 7.11, about 9% less, alternating the two on a machine at a load of 7 to 9
+  (so both are slower than ADR 0002's 4.98 s); the curve stage didn't change (0.39 to 0.50 s for both). The
+  module grows by 13.6 KB. `memchr` and `simd-adler32` gain SIMD paths, both exact integer work; zune-jpeg has
+  none. The released file, and so comic-spec's pin, changes at the next release.
+- 2026-12-16, Stage 6 — Pre-merge review of `19b853b..2c14272`, standard: `/code-review medium` (two nits, no
+  figures of its own), then `minnel:code-reviewer` on Sonnet at medium effort (21 s, 25,125 tokens): no Critical,
+  no Warning, three Suggestions. It cited the record of checks on 95f6e44 and found no `RUSTFLAGS` in the
+  workflows. Suggestions: `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` in the environment makes Cargo ignore the
+  config's `rustflags`, giving a scalar module without a word (correct, only slower); the changelog's "9% less
+  time" is CPU time on one artwork; and the architecture bullet's new sentence runs past the file's wrapping.
+- 2026-12-16, Stage 6 — After the review: `.cargo/config.toml`'s comment says `RUSTFLAGS` overrides its flags
+  and how to keep SIMD when a build sets it; the changelog says "about 9% less CPU time on the largest artwork";
+  the architecture bullet is rewrapped. The config still applies (the module built is byte-identical to the one
+  timed). All three were Suggestions, so no re-run is due.
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
