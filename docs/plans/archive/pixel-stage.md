@@ -1,6 +1,6 @@
 # Plan: the pixel stage   (approved 2026-12-15)
 
-**Status:** in progress — Stage 7 of 7
+**Status:** done (2026-12-16)
 
 ## Goal
 
@@ -81,22 +81,22 @@ Suggested model: Opus 5.5 (the Python side of the boundary, and the tracer's tes
       output, behind a flag, with ImageMagick still the default
 - Acceptance: comic-spec's tests pass with either flag; a trace made through kento renders.
 
-## Stage 7 — Larger originals   [current]
+## Stage 7 — Larger originals   [done]
 Suggested model: Sonnet 5.5 (one constant and its tests, and a measurement), a judgement rather than a measured
 run. Opus 5.5 if the memory measured calls for decoding less of the original (the region alone, or by strips).
 
 Yoshida's three *Sailing Boats* scans from the Minneapolis Institute of Art are over the 100-megapixel limit,
 though under 16,384 pixels a side: Evening 9,654 × 13,036 (125.8 MP), Night 9,649 × 12,988 (125.3 MP) and Mist
 9,970 × 12,767 (127.3 MP). kento refuses all three; no other original comic-spec traces is over 56 MP.
-- [ ] Measure a run's peak memory and time through the `kento` binary, with and without `--stages`, on the
+- [x] Measure a run's peak memory and time through the `kento` binary, with and without `--stages`, on the
       three scans with their `trace_art.py` settings, fetched by the URL and SHA-256 each entry holds (the scans
       stay out of this repository)
-- [ ] Raise the original's limit to the smallest round figure that holds them with room, about 150 MP. Keep the
+- [x] Raise the original's limit to the smallest round figure that holds them with room, about 150 MP. Keep the
       `blocks`, `key` and corners sizes at 100 MP unless the measurement says otherwise: they share
       `MOST_PIXELS` today, so split it into two constants — files: `src/decode.rs`, `src/settings.rs`
-- [ ] Tests: an original just under the new limit is read and one just over it refused, from its header as
+- [x] Tests: an original just under the new limit is read and one just over it refused, from its header as
       now; the 12,000 × 9,000 cases in `src/decode.rs` and `src/settings.rs` move to sizes over the new limits
-- [ ] The figure everywhere it is stated: the size Decision below, `CHANGELOG.md`, `CLAUDE.md`'s invariants
+- [x] The figure everywhere it is stated: the size Decision below, `CHANGELOG.md`, `CLAUDE.md`'s invariants
       and `docs/architecture.md`
 - Acceptance: the three scans run through `kento pixels` with their settings and give `blocks.pgm`, `line.pgm`
   and, for Night, `spray.pgm`; the peak memory at the new limit is measured and recorded in the size Decision;
@@ -267,6 +267,32 @@ though under 16,384 pixels a side: Evening 9,654 × 13,036 (125.8 MP), Night 9,6
   GiB in 43.3 s, 0.44 GiB in 1.3 s; 34.1 MP 0.99 GiB in 46.3 s, 0.74 GiB in 1.7 s; 55.6 MP 1.59 GiB in 76.7 s,
   1.01 GiB in 2.3 s. *Sailing Boats — Night* (125.3 MP), through a scratch build with the limit at 150 MP: 2.93
   GiB in 76.1 s, 1.63 GiB in 3.1 s. Stage 7's limit can be set from these.
+- 2026-12-16, Stage 7 — The limit is 150 MP (the size Decision) and the sizes' limit its own constant,
+  `settings::MOST_SIZE_PIXELS`. comic-spec's `kento_settings` (83a419a) wrote the three scans' settings; each scan,
+  its SHA-256 checked, gives `blocks.pgm` and `line.pgm`, and Night `spray.pgm`. Night was on disk; Evening and
+  Mist were downloaded to a scratch folder. The new test at the limit decodes a
+  12,000 × 12,500 grey PNG whole, about 10 s in a debug build; the settings' tests pin 10,000 × 10,000 accepted
+  and 10,001 × 10,000 refused, since their limit didn't move. The crafted files behind the Decision's figures were
+  12,000 × 12,500: 8-bit RGB and 16-bit RGBA PNGs, and baseline, progressive 4:4:4 and progressive CMYK JPEGs,
+  each run with `--stages`; the largest settings were `blocks` and `key` at 16,384 × 6,103, 256 inks, median and
+  mode 7, `key.smooth` 7, window 25, with corners, levels and saturation. The highest figures came with `blocks`
+  and `key` at 10,000 × 10,000 and 9,798 × 10,206, the original's own shape, where the picture between the resize's
+  passes is largest, and `only` keeping 254 inks to boxes. `image`'s default 512 MiB allocation limit didn't refuse
+  the 1.2 GB decode of the 16-bit PNG.
+- 2026-12-16, Stage 7 — Definition of Done commands run on macOS aarch64 on the uncommitted tree over 4508866:
+  `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo build --locked --release`,
+  `cargo test --locked` and `cargo test --locked --release` (107 tests each: 94 unit, 5 in `main.rs` and 8 stage)
+  passed. No hash in `stages.sha256` moved. CI on Linux has not run on it.
+- 2026-12-16, Stage 7 — Pre-merge review, thorough: `/code-review high`, then `minnel:code-reviewer` (`sonnet`,
+  `high`) on the uncommitted tree against 4508866: 490 s, 107,175 tokens, 24 tool uses. No
+  Critical findings. Its two Warnings, the worst-case memory understated as a ceiling and `docs/architecture.md`
+  left stale, are fixed, as are a module doc in `lib.rs` and the plan's close-out. The memory it found (stage
+  pictures held without `--stages`, the copy in `rectified`, the unbounded file) is in the backlog.
+- 2026-12-16, Stage 7 — After the review's fixes, the Definition of Done commands run again on macOS aarch64 on
+  the uncommitted tree over 4508866: fmt, clippy, the release build and the tests in debug and in release (107
+  each) passed; no hash moved.
+- 2026-12-16, Stage 7 — Re-run on the fixes, light (`minnel:code-reviewer`, `sonnet`, `low`): 26 s, 39,715 tokens,
+  7 tool uses; nothing Critical and no Warning.
 
 ## Decisions
 - 2026-12-15 — Mode per ink, not per channel — on a grid of ink indices it is simpler, and it drops the second
@@ -275,10 +301,17 @@ though under 16,384 pixels a side: Evening 9,654 × 13,036 (125.8 MP), Night 9,6
   retuning, and exact on every platform.
 - 2026-12-15 — Our own image operations, not `imageproc` or `fast_image_resize` — their platform-specific SIMD
   paths are the drift this project removes.
-- 2026-12-15 — Originals up to 16,384 pixels a side and 100 megapixels — room for a large museum scan (the Met's
-  Great Wave is 3,859 × 2,594). The decoded picture is 300 MB at the limit; the review measured a run's peak at
-  1.2 to 2 GB with `--stages`, depending on the format, so a crafted file can't take more than that. Since
-  Stage 3, settings that resize to the largest sizes take it to about 3 GB.
+- 2026-12-15, raised 2026-12-16 — Originals up to 16,384 pixels a side and 150 megapixels, 450 MB once decoded;
+  the `blocks`, `key` and corners sizes stay at 100 megapixels. The largest original comic-spec traces is 127.3
+  MP (*Sailing Boats — Mist*), so 130 MP would leave 2% over it and 150 MP leaves 18%. Measured on macOS aarch64,
+  the three *Sailing Boats* scans with their own settings peak at 1.61 to 1.63 GiB in 2.8 s, with or without
+  `--stages` (`pixels` makes the stage pictures either way; `--stages` only writes them). A crafted 150 MP file
+  costs more: with artwork-sized settings 2.0 GiB (baseline JPEG) to 4.1 GiB (16-bit RGBA PNG), and with the
+  largest settings tried up to 7.4 GiB resident (8.4 GiB footprint) in about 40 s, varying by over 1 GiB with the
+  file's content and from run to run. These are measurements, not a ceiling: on top of them the whole file is held
+  in memory, and nothing bounds its length. A machine with 8 GB may swap or kill such a run.
+  - 2026-12-16, after Stage 7: a file over 512 MiB is now refused (room for an uncompressed 8-bit RGB PNG of 150 MP),
+    and stage pictures are copied out only with `--stages`. The memory figures above predate both.
 - 2026-12-15 — Floats only where the settings are floats, and only IEEE 754's basic operations (`+ − × ÷`,
   `floor`, `round`), which every platform rounds alike; every per-pixel blend is integer. The corners' map is
   worked in `f64` and each sampling position rounded to 1/4096 of a pixel before blending.

@@ -21,9 +21,7 @@ Decoder (src/decode.rs, JPEG through zune-jpeg 0.5.15 directly, PNG through `ima
 - zune's own width/height refusal gives a message with "If use `set_limits`..." and Debug-quoted text; kento's
   own limit message differs. Licences read: zune-jpeg and zune-core MIT OR Apache-2.0 OR Zlib; png MIT OR Apache-2.0.
 
-CLI: arguments are `OsString`; `-o` followed by anything starting with `-` is refused with the generic
-"-o needs a directory" (the `./-name` hint is only in a code comment). `pixels` without `--stages` exits 1
-after decoding.
+CLI: arguments are `OsString`; `-o` followed by anything starting with `-` is refused.
 
 Settings: the `only` free-ink rule is gone (paper is never in `only`, so a free ink exists).
 
@@ -45,3 +43,5 @@ Stage 2 (rectify) facts verified 2026-12-15 on the uncommitted tree over 7f632f0
 - Convexity check is a bare `> 0.0` on float cross products, so near-collinear decimal points (for example 0.1 and
   0.2 with 0.3 scaled) can pass; the map then returns flat garbage without an error.
 - sed on macOS needs `sed -i ''`.
+
+Memory at the 150 MP limit, and what bounds the file's length: [[kento-memory-notes]].

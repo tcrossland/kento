@@ -1,4 +1,5 @@
-- [kento review notes](kento-review-notes.md) — verified decoder, CLI and settings facts for kento, dated 2026-12-15
+- [kento review notes](kento-review-notes.md) — verified decoder, CLI and settings facts for kento, review habits, dated 2026-12-15
 - [kento resize notes](kento-resize-notes.md) — Stage 3 resize, libm, memory at limits, IM comparison, dated 2026-12-15
 - [kento blocks notes](kento-blocks-notes.md) — Stage 4 median/mode/nearest/only, cbrt fma check, timing, test gaps, dated 2026-12-15
 - [kento key notes](kento-key-notes.md) — Stage 5 line/spray/kept_over, brute-force and ImageMagick checks, memory at limit, dated 2026-12-15
+- [kento memory notes](kento-memory-notes.md) — peak memory at 150 MP before and after the 2026-12-16 cut, how to measure it

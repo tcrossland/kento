@@ -17,9 +17,12 @@ use crate::raster::Rgb;
 
 /// The widest and tallest original read, in pixels.
 pub const MOST_SIDE: u32 = 16_384;
-/// The most pixels an original may have: 100 megapixels, 300 MB once decoded. A run's peak memory is several
-/// times that: about 1.2 to 2 GB at the limit with `--stages`, depending on the format.
-pub const MOST_PIXELS: u64 = 100_000_000;
+/// The most pixels an original may have: 150 megapixels, 450 MB once decoded. A run's peak memory is several
+/// times that. The sizes the settings resize to are held to less (`settings::MOST_SIZE_PIXELS`).
+pub const MOST_PIXELS: u64 = 150_000_000;
+/// The longest file read as an original: 512 MiB. It holds an 8-bit RGB PNG of `MOST_PIXELS` that doesn't compress
+/// at all, with room to spare; one with an alpha channel or 16 bits a channel that barely compresses may be refused.
+pub const MOST_BYTES: u64 = 512 * 1024 * 1024;
 
 /// Whether the JPEG decoder may use the platform's vector instructions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,14 +33,20 @@ pub enum Simd {
 
 /// The original's pixels, from the bytes of its file. Grey and 16-bit pictures become 8-bit RGB, and an alpha
 /// channel is dropped. The pixels are taken as they are stored: no colour profile is applied, and an EXIF
-/// orientation is not, as ImageMagick doesn't without being asked. A file over `MOST_SIDE` a side or
-/// `MOST_PIXELS` in all is refused before its pixels are decoded.
+/// orientation is not, as ImageMagick doesn't without being asked. A file longer than `MOST_BYTES` is refused, and
+/// one over `MOST_SIDE` a side or `MOST_PIXELS` in all is refused before its pixels are decoded.
 pub fn decode(file: &[u8]) -> Result<Rgb, Error> {
     decode_with(file, Simd::On)
 }
 
 /// As `decode`, with the JPEG decoder's vector instructions on or off.
 pub fn decode_with(file: &[u8], simd: Simd) -> Result<Rgb, Error> {
+    if file.len() as u64 > MOST_BYTES {
+        return Err(Error::Decode(format!(
+            "its file is over {} MiB, the most kento reads",
+            MOST_BYTES / (1024 * 1024)
+        )));
+    }
     match image::guess_format(file) {
         Ok(image::ImageFormat::Jpeg) => jpeg(file, simd),
         Ok(image::ImageFormat::Png) => png(file),
@@ -145,6 +154,22 @@ mod tests {
     }
 
     #[test]
+    fn a_file_too_long_is_refused_whatever_it_holds() {
+        // zeroed pages the system never has to find: only the length is looked at
+        let most = MOST_BYTES as usize;
+        let refused = decode(&vec![0; most + 1]);
+        assert!(
+            matches!(&refused, Err(Error::Decode(why)) if why.contains("over 512 MiB")),
+            "{refused:?}"
+        );
+        let at_the_limit = decode(&vec![0; most]);
+        assert!(
+            matches!(&at_the_limit, Err(Error::Decode(why)) if !why.contains("MiB")),
+            "{at_the_limit:?}"
+        );
+    }
+
+    #[test]
     fn a_file_that_is_no_picture_is_refused() {
         assert!(matches!(decode(b"not a picture"), Err(Error::Decode(_))));
     }
@@ -190,9 +215,19 @@ mod tests {
     }
 
     #[test]
+    fn an_original_at_the_limit_is_read() {
+        let picture = decode(&grey_png(12_000, 12_500)).unwrap();
+        assert_eq!((picture.width, picture.height), (12_000, 12_500));
+    }
+
+    #[test]
     fn an_original_too_large_is_refused_before_it_is_decoded() {
-        let refused = decode(&png_header(12_000, 9_000));
-        assert!(matches!(refused, Err(Error::Decode(why)) if why.contains("12000 × 9000")));
+        let refused = decode(&png_header(12_000, 12_501));
+        assert!(
+            matches!(&refused, Err(Error::Decode(why))
+                if why.contains("12000 × 12501") && why.contains("150 megapixels")),
+            "{refused:?}"
+        );
         let too_wide = decode(&png_header(MOST_SIDE + 1, 1));
         assert!(matches!(too_wide, Err(Error::Decode(why)) if why.contains("16385 × 1")));
     }
