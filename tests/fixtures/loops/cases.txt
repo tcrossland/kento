@@ -1,0 +1,7 @@
+jpeg-line-spray great-wave.jpg
+jpeg-only great-wave.jpg
+progressive great-wave-progressive.jpg
+jpeg-444 great-wave-444.jpg
+jpeg-grey great-wave-grey.jpg
+png-line-spray great-wave-crop.png
+png-no-windows great-wave-crop.png
