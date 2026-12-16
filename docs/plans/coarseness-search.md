@@ -1,6 +1,6 @@
 # Plan: the coarseness search   (approved 2026-12-16)
 
-**Status:** in progress — Stage 1 of 4
+**Status:** in progress — Stage 2 of 4
 
 ## Goal
 
@@ -46,17 +46,17 @@ Suggested per stage; judgements, not from a measured run.
 
 ---
 
-## Stage 1 — `coarseness` and `speck` in the settings   [current]
+## Stage 1 — `coarseness` and `speck` in the settings   [done]
 
-- [ ] `curves.coarseness` (default 1) and `curves.line.speck` / `curves.spray.speck`, validated; `speck` refused
+- [x] `curves.coarseness` (default 1) and `curves.line.speck` / `curves.spray.speck`, validated; `speck` refused
       beside `least` — files: `src/settings.rs`
-- [ ] Each tolerance used is `tolerance*coarseness`, each area `min_area*coarseness*coarseness`; the least in a
-      focus `max(min_area(c)/(d*d), speck)` — files: `src/lib.rs`, `src/trace.rs`
-- [ ] Tests: a coarseness `c` traces as `tolerance r*c` and `min_area (r*c)*c` at coarseness 1; a `speck` as the
+- [x] Each tolerance used is `tolerance*coarseness`, each area `min_area*coarseness*coarseness`; the least in a
+      focus `max(min_area(c)/(d*d), speck)` — files: `src/lib.rs`
+- [x] Tests: a coarseness `c` traces as `tolerance r*c` and `min_area (r*c)*c` at coarseness 1; a `speck` as the
       `least` it works out to
 - Acceptance: `cargo test` passes with `tests/fixtures/stages.sha256` and the curve fixtures unchanged.
 
-## Stage 2 — The search in the library   [not started]
+## Stage 2 — The search in the library   [current]
 
 - [ ] Split `trace::traced` into finding a layer's loops (walk, area at a floor, midpoints, focus test, sharp
       corners) and fitting found loops; the plain run still streams a loop at a time and charges as now — files:
@@ -88,6 +88,11 @@ Suggested per stage; judgements, not from a measured run.
 - Acceptance: the Definition of Done; `/minnel:premerge` before merge.
 
 ## Deviations
+
+- 2026-12-16, Stage 1 — Checks on the tree committed with this entry: `cargo build --release` passed;
+  `cargo test` passed (182 unit, 10 binary, 12 curve, 2 schema, 9 stage), `stages.sha256` and the curve
+  fixtures untouched; `cargo clippy --all-targets -- -D warnings` clean; `cargo fmt --check` clean. The `speck`
+  test needed a focus over the whole crop and specks of 8 and 4 before the floor changed what is kept at 1.7.
 
 ## Decisions
 

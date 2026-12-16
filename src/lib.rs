@@ -230,7 +230,8 @@ fn curves_within(
             last,
             &format!("the last of the {} inks is {last}", settings.inks.len()),
         )?;
-        let how = tracing(&blocks, curves.tolerance, curves.min_area, None);
+        let (tolerance, min_area) = coarsened(curves.tolerance, curves.min_area, curves.coarseness);
+        let how = tracing(&blocks, tolerance, min_area, None);
         // each ink's layer covers every later ink, so no gap opens between two fitted edges
         for level in 1..=last {
             let ink = usize::from(level);
@@ -261,7 +262,14 @@ fn curves_within(
             1,
             "a mask is 0 or 1",
         )?;
-        let how = tracing(&mask, over.tolerance, over.min_area, over.least);
+        let (tolerance, min_area) = coarsened(over.tolerance, over.min_area, curves.coarseness);
+        let detail = focus.map_or(1.0, |f| f.detail);
+        let how = tracing(
+            &mask,
+            tolerance,
+            min_area,
+            least_in_focus(over, min_area, detail),
+        );
         let made = trace::traced(&mask, 1, &how, keep == Stages::Kept, &mut left)
             .map_err(|over| refused(name, over))?;
         stages.extend(stage_files(layers.len(), name, made.stages));
@@ -277,6 +285,26 @@ fn curves_within(
         stages,
         effort,
     })
+}
+
+/// A tolerance and an area at the coarseness `by`: `tolerance * by` and `min_area * by * by`, in comic-spec's
+/// order, so each is the double its `sizes` gives. At 1 both are as given.
+pub fn coarsened(tolerance: f64, min_area: f64, by: f64) -> (f64, f64) {
+    (tolerance * by, min_area * by * by)
+}
+
+/// The area a patch of a line or a spray in a focus `detail` times finer is kept from, `min_area` being its area
+/// at this coarseness: its `least` as given; or `min_area` over `detail` squared, or its `speck` if that is
+/// larger, as comic-spec's `layers` takes the larger, the first of equals; or, with neither, None, which
+/// `trace::traced` takes as `min_area` over `detail` squared.
+fn least_in_focus(over: &settings::Over, min_area: f64, detail: f64) -> Option<f64> {
+    match over.speck {
+        Some(speck) => {
+            let scaled = min_area / (detail * detail);
+            Some(if speck > scaled { speck } else { scaled })
+        }
+        None => over.least,
+    }
 }
 
 /// The settings' `curves` and `names`, which tracing needs, or an `Error` if either is missing.
@@ -578,6 +606,78 @@ mod tests {
             .trace;
         assert_eq!(trace(original.to_vec(), &settings).unwrap(), two);
         assert!(two.contains(r#"{"name":"line","#) && two.contains(r#"{"name":"spray","#));
+    }
+
+    /// `TRACED` with its `curves` changed by `change`.
+    fn traced_with(change: impl FnOnce(&mut serde_json::Value)) -> Settings {
+        let mut read: serde_json::Value = serde_json::from_str(TRACED).unwrap();
+        change(&mut read["curves"]);
+        settings::parse(&read.to_string()).unwrap()
+    }
+
+    /// The trace of the crop's grids, sorted with `TRACED`, under `settings`.
+    fn crop_traced(settings: &Settings) -> String {
+        let original = include_bytes!("../tests/fixtures/great-wave-crop.png");
+        let sorting = settings::parse(TRACED).unwrap();
+        let grids = pixels(original.to_vec(), &sorting, Stages::Skipped)
+            .unwrap()
+            .outputs;
+        let file = |name: &str| Ok(grids.iter().find(|(n, _)| n == name).unwrap().1.clone());
+        curves(settings, file, Stages::Skipped, false)
+            .unwrap()
+            .trace
+    }
+
+    #[test]
+    fn a_coarseness_scales_each_tolerance_once_and_each_area_twice() {
+        let by = 1.7;
+        let coarse = crop_traced(&traced_with(|c| c["coarseness"] = by.into()));
+        // the same sizes worked out beforehand, as comic-spec's `sizes` does: `r * by` and `r * by * by`
+        let scaled = crop_traced(&traced_with(|c| {
+            c["tolerance"] = (1.95 * by).into();
+            c["min_area"] = (12.0 * by * by).into();
+            for (over, area) in [("line", 4.0), ("spray", 2.0)] {
+                c[over]["tolerance"] = (0.9 * by).into();
+                c[over]["min_area"] = (area * by * by).into();
+            }
+        }));
+        assert_eq!(coarse, scaled);
+        assert_ne!(coarse, crop_traced(&traced_with(|_| {})));
+        // a coarseness of 1 is the settings as they were
+        assert_eq!(
+            crop_traced(&traced_with(|c| c["coarseness"] = 1.into())),
+            crop_traced(&traced_with(|_| {}))
+        );
+    }
+
+    #[test]
+    fn a_speck_is_the_least_area_in_a_focus_unless_the_detail_allows_less() {
+        for by in [1.7, 5.0] {
+            let focused = |c: &mut serde_json::Value| {
+                c["coarseness"] = by.into();
+                c["focus"] = serde_json::json!({"boxes": [[0, 0, 600, 400]], "detail": 3});
+            };
+            let specked = crop_traced(&traced_with(|c| {
+                focused(c);
+                c["line"]["speck"] = 8.into();
+                c["spray"]["speck"] = 4.into();
+            }));
+            // comic-spec's `max(min_area / detail², speck)`, its min_area at this coarseness: at 1.7 the speck,
+            // at 5 the area over the detail squared
+            let least = |area: f64, speck: f64| {
+                let scaled = area * by * by / (3.0 * 3.0);
+                if speck > scaled { speck } else { scaled }
+            };
+            let given = crop_traced(&traced_with(|c| {
+                focused(c);
+                c["line"]["least"] = least(4.0, 8.0).into();
+                c["spray"]["least"] = least(2.0, 4.0).into();
+            }));
+            assert_eq!(specked, given, "{by}");
+            // without it, a patch in the focus is kept from the area over the detail squared alone
+            let unspecked = crop_traced(&traced_with(focused));
+            assert_eq!(specked == unspecked, by == 5.0, "{by}");
+        }
     }
 
     /// The pixel stage's settings alone: no `names`, no `curves`.
