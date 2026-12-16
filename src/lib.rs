@@ -11,6 +11,7 @@ pub mod blocks;
 pub mod decode;
 pub mod error;
 pub mod key;
+pub mod loops;
 pub mod netpbm;
 pub mod raster;
 pub mod rectify;
