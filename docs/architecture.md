@@ -6,16 +6,25 @@ same across platforms. For what kento does and how to run it, see the [README](.
 change must keep are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larger choices are in
 the Decisions section of the [pixel-stage plan](plans/archive/pixel-stage.md).
 
-Last updated 2026-12-16, with both stages complete, hashed, and checked in Wasm too.
+Last updated 2026-12-16, with both stages and `kento trace` complete, hashed, and checked in Wasm too.
 
 ## Two stages
 
-Tracing runs in two stages, and each can be run on its own:
+Tracing runs in two stages, and each can be run on its own; `kento trace` runs both in one process:
 
 1. **Pixel work** turns the original into an **ink grid**, each pixel one of a few flat colours (the
    **inks**), and masks for the key line and the spray. This is `kento pixels`.
 2. **Curve fitting** follows the edges of each ink and mask and fits them with Bézier curves, giving SVG path
    data. This is `kento curves`, which writes the trace.
+
+`kento trace <settings.json> <original> -o <trace.json>` hands the pixel stage's grids to the curve stage in
+memory, as the same PGM bytes `pixels` writes, so its trace is the one `pixels` then `curves` write; the stage test
+checks that on every curve case. It checks that the settings have `curves` and `names` before it decodes the
+original, and keeps no stages: run the two commands for those.
+
+The trace's format is kento's ([ADR 0001](design/0001-kento-owns-the-trace-format.md)), and
+[`schema/trace.schema.json`](../schema/trace.schema.json) defines it: a width and a height, and layers from the
+bottom up, each a name, a `#RRGGBB` fill and SVG path data.
 
 Most of what follows describes the pixel stage.
 
@@ -132,7 +141,7 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 
 | Module | What it holds |
 |---|---|
-| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; and `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked |
+| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; and `trace`, the two in turn |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
 | `settings.rs` | The settings schema for both stages and `parse`, which refuses an unknown key and checks every value before any pixel work |
 | `decode.rs` | JPEG and PNG to 8-bit RGB, with the size limits |
@@ -150,8 +159,8 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 | `error.rs` | `Error`: bad settings, an original that can't be read, or a grid that can't be |
 
 The library does no input or output of its own: `pixels` takes the original's bytes and the parsed settings, and
-returns named files, and `curves` is handed a function that gives a grid's bytes by its name, and returns the
-trace and the stages. The command line writes them. That keeps the library testable without a file system, and
+returns named files, `curves` is handed a function that gives a grid's bytes by its name, and returns the
+trace and the stages, and `trace` hands `curves` the files `pixels` returned. The command line writes them. That keeps the library testable without a file system, and
 lets the hashes cover exactly what a caller gets.
 
 ## Errors and exit codes
@@ -222,9 +231,12 @@ which is pure Rust.
   `tests/fixtures/stages.sha256`. After a change meant to alter the output, run
   `KENTO_BLESS=1 cargo test --test stages` to rewrite the file, then look at what moved.
 - **The curve cases** among them are the cases in `tests/fixtures/curves/`, each run through `kento pixels`, then
-  `kento curves` at 0 and 1 decimals. Their stage files and traces must also equal the ones comic-spec's Python
+  `kento curves` at 0 and 1 decimals, and `kento trace` on the original, which must write the bytes `curves`
+  wrote at 1 decimal. Their stage files and traces must also equal the ones comic-spec's Python
   made from the same grids, kept beside the case, and that is checked while blessing too, so the hashes can't
   drift from Python unnoticed. `tests/curves.rs` adds each case without and with a focus, and the refusals.
+- **The schema test**, `tests/schema.rs`, checks `schema/trace.schema.json` against JSON Schema 2020-12, every
+  fixture trace against the schema, and that the schema refuses what kento never writes.
 - **CI** (`.github/workflows/ci.yml`) runs format, lint, the release build, and the tests in debug and in
   release. It runs on Linux aarch64 and x86_64 for each pull request, and adds macOS aarch64 on each push to
   `main` and on a run started by hand. Every job compares against the same hash file, so the platforms that ran
@@ -251,4 +263,5 @@ source and how it was made.
 
 ## Still to come
 
-`kento trace`, for both stages in one run: see the [curve-fitting plan](plans/curve-fitting.md).
+A work budget, so that a grid built to be slow to fit is refused rather than traced: see the
+[backlog](backlog.md).

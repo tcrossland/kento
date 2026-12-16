@@ -6,6 +6,8 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ### Added
 
+- `kento trace <settings.json> <original> -o <trace.json>` runs both stages in one go, the grids kept in memory, and writes the trace `pixels` then `curves` would.
+- `schema/trace.schema.json`: the trace's JSON Schema.
 - `kento curves --work` writes what fitting each layer took to standard error, a line of JSON each: the loops fitted, the longest, the points visited and the time spent.
 
 ### Changed

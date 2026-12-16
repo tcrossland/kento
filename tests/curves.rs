@@ -1,5 +1,5 @@
 //! The curve stage run as a user runs it, through the `kento` binary: on grids the pixel stage wrote, and on grids
-//! it must refuse.
+//! it must refuse; and what `kento trace` refuses.
 
 mod common;
 
@@ -144,7 +144,7 @@ fn settings_without_curves_are_refused() {
     let said = refused(&settings, &grids, &dir.join("trace.json"));
     assert_eq!(
         said,
-        "kento: settings: curves and names are needed to trace the grids\n"
+        "kento: settings: curves and names are needed to trace\n"
     );
 }
 
@@ -271,4 +271,47 @@ fn the_traces_are_the_ones_python_writes() {
             assert_ne!(traces[0], traces[1], "{case}: its focus changes nothing");
         }
     }
+}
+
+#[test]
+fn trace_checks_the_settings_before_it_reads_the_original() {
+    let dir = scratch("trace-no-curves");
+    let file = dir.join("settings.json");
+    let plain = &SETTINGS[..SETTINGS.find(r#""curves""#).unwrap()];
+    std::fs::write(
+        &file,
+        format!("{} }}", plain.trim_end().trim_end_matches(',')),
+    )
+    .unwrap();
+    let out = dir.join("trace.json");
+    // the original isn't there, and the settings are refused first
+    let ran = kento(&[
+        "trace".as_ref(),
+        &file,
+        &dir.join("none.png"),
+        "-o".as_ref(),
+        &out,
+    ]);
+    assert_eq!(ran.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(ran.stderr).unwrap(),
+        "kento: settings: curves and names are needed to trace\n"
+    );
+    assert!(!out.exists());
+}
+
+#[test]
+fn trace_names_an_original_it_cant_read() {
+    let dir = scratch("trace-no-original");
+    let file = dir.join("settings.json");
+    std::fs::write(&file, SETTINGS).unwrap();
+    let (original, out) = (dir.join("none.png"), dir.join("trace.json"));
+    let ran = kento(&["trace".as_ref(), &file, &original, "-o".as_ref(), &out]);
+    assert_eq!(ran.status.code(), Some(1));
+    let said = String::from_utf8(ran.stderr).unwrap();
+    assert!(
+        said.starts_with(&format!("kento: {}: ", original.display())),
+        "{said}"
+    );
+    assert!(!out.exists());
 }

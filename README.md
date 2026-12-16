@@ -4,7 +4,7 @@ A command-line program that traces a scanned artwork into flat vector shapes, an
 
 The name is from Japanese woodblock printing: *kentō* are the registration marks cut into every block, so that each colour prints in exactly the same place.
 
-**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data; one command for both stages is still to come.
+**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data, and `kento trace` runs both stages in one go.
 
 ## What it does
 
@@ -13,7 +13,7 @@ Tracing an artwork means redrawing it as flat vector shapes in a few colours. ke
 1. **Pixel work.** Straighten and resize the scan, map each pixel to one of a few **inks** (the flat colours the trace is drawn in), and find the key lines and tones. The result is an **ink grid**, one ink per cell, plus masks for the line and the spray.
 2. **Curve fitting.** Follow the edges of each ink and mask, and fit them with Bézier curves to give SVG path data.
 
-It reads the tracing settings as JSON and the original image, in two commands for now, and writes the trace. Either stage can also be run on its own: the pixel stage writes the ink grid and masks as raw bytes, for inspection, for comparing two machines' output, or for a curve fitter of your own.
+It reads the tracing settings as JSON and the original image, and writes the trace. Either stage can also be run on its own: the pixel stage writes the ink grid and masks as raw bytes, for inspection, for comparing two machines' output, or for a curve fitter of your own.
 
 ## Why it gives the same bytes everywhere
 
@@ -59,10 +59,18 @@ wasmtime run --dir . kento.wasm --help
 **A first trace.** In a clone of this repository, with `kento.wasm` downloaded or copied to its root, trace *The Great Wave* with one of the test settings:
 
 ```bash
+wasmtime run --dir . kento.wasm trace tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg -o great-wave.json
+```
+
+`trace` writes the trace: JSON layers of SVG path data, the same text as comic-spec's Python wrote in `tests/fixtures/curves/jpeg-line-spray/trace-0.json`. [`schema/trace.schema.json`](schema/trace.schema.json) describes the format.
+
+**The stages one at a time.** The same trace in two steps, the grids kept in between:
+
+```bash
 wasmtime run --dir . kento.wasm pixels tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg -o out && wasmtime run --dir . kento.wasm curves tests/fixtures/curves/jpeg-line-spray/settings.json out -o great-wave.json
 ```
 
-`pixels` writes the ink grid and the masks to `out/` as netpbm files (add `--stages` to keep every picture on the way), and `curves` writes the trace: JSON layers of SVG path data, the same text as comic-spec's Python wrote in `tests/fixtures/curves/jpeg-line-spray/trace-0.json`.
+`pixels` writes the ink grid and the masks to `out/` as netpbm files (add `--stages` to keep every picture on the way), and `curves` traces them (add `--stages <dir>` for each layer's loops, corners and cubics as text).
 
 **Settings.** A JSON object, with every size in pixels:
 
@@ -72,7 +80,7 @@ wasmtime run --dir . kento.wasm pixels tests/fixtures/curves/jpeg-line-spray/set
 - `blocks`: the size the picture is sorted into inks at, and its `median` and `mode` windows;
 - optionally `space`, the colour space the nearest ink is found in (`sRGB` or `Oklab`), and `rectify` (crop, perspective, levels, saturation);
 - optionally `key` (how the picture is read for the masks), and `line` and `spray`, the masks themselves;
-- `names` (each ink's layer name) and `curves` (how finely each layer is traced), which only `curves` reads.
+- `names` (each ink's layer name) and `curves` (how finely each layer is traced), which `curves` and `trace` read and `pixels` ignores.
 
 Unknown keys are refused. Each field is described in [`src/settings.rs`](src/settings.rs), and `tests/fixtures/curves/*/settings.json` hold examples.
 

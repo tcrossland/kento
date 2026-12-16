@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "kento trace, version 1",
+  "description": "A traced picture: its frame, in the trace's units, and its layers from the bottom up, each a flat fill over SVG path data. A version 1 trace names no version.",
+  "type": "object",
+  "properties": {
+    "width": {
+      "description": "The frame's width in the trace's units: the settings' frame times curves.grid.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740992
+    },
+    "height": {
+      "description": "The frame's height in the trace's units.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740992
+    },
+    "layers": {
+      "description": "The paper first, the frame's rectangle; then a layer for each later ink, covering every ink after it; then the line and the spray when the settings trace them.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "The ink's name from the settings, or line or spray.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "fill": {
+            "description": "The layer's colour as #RRGGBB, in capitals.",
+            "type": "string",
+            "pattern": "^#[0-9A-F]{6}$"
+          },
+          "d": {
+            "description": "SVG path data, filled even-odd: a closed subpath for each patch and each hole, an absolute M then relative c, l, h and v segments then z. A number is written in its shortest form, with no leading or trailing zero, and parted from the one before by a space unless it starts with a minus sign. Empty when nothing is kept.",
+            "type": "string",
+            "pattern": "^(?:M(?:0|-?(?:[1-9][0-9]*(?:\\.[0-9]*[1-9])?|\\.[0-9]*[1-9]))(?: 0| (?:[1-9][0-9]*(?:\\.[0-9]*[1-9])?|\\.[0-9]*[1-9])|-(?:[1-9][0-9]*(?:\\.[0-9]*[1-9])?|\\.[0-9]*[1-9]))(?:[chlv](?:0|-?(?:[1-9][0-9]*(?:\\.[0-9]*[1-9])?|\\.[0-9]*[1-9]))(?: 0| (?:[1-9][0-9]*(?:\\.[0-9]*[1-9])?|\\.[0-9]*[1-9])|-(?:[1-9][0-9]*(?:\\.[0-9]*[1-9])?|\\.[0-9]*[1-9]))*)*z)*$"
+          }
+        },
+        "required": ["name", "fill", "d"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["width", "height", "layers"],
+  "additionalProperties": false
+}

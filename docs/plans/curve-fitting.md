@@ -1,6 +1,6 @@
 # Plan: curve fitting   (approved 2026-12-16)
 
-**Status:** in progress — Stage 6 of 7
+**Status:** in progress — Stage 7 of 7
 
 ## Goal
 
@@ -223,12 +223,12 @@ Suggested model: Opus 5.5.
 
 ## Stage 7 — One command, and Python's fitter retired   [current]
 Suggested model: Sonnet 5.5.
-- [ ] `kento trace <settings.json> <original> -o <trace.json>`: both stages in one process, the grids never
+- [x] `kento trace <settings.json> <original> -o <trace.json>`: both stages in one process, the grids never
       written — files: `src/main.rs`, `src/lib.rs`
-- [ ] A stage case that `kento trace` writes the bytes `pixels` then `curves` write
-- [ ] The trace's JSON Schema, `schema/trace.schema.json` (ADR 0001), with a test that every fixture's trace is valid
+- [x] A stage case that `kento trace` writes the bytes `pixels` then `curves` write
+- [x] The trace's JSON Schema, `schema/trace.schema.json` (ADR 0001), with a test that every fixture's trace is valid
       against it
-- [ ] `README.md` says how to trace a picture end to end; `docs/architecture.md` and `CLAUDE.md`'s opening
+- [x] `README.md` says how to trace a picture end to end; `docs/architecture.md` and `CLAUDE.md`'s opening
       describe both stages as built
 - [ ] In comic-spec, in its own session: kento's fitter becomes the default and Python's fitter and its tests
       go, once the maintainer decides there
@@ -623,6 +623,55 @@ Suggested model: Sonnet 5.5.
   `main`) passed, 9,413 tests in 102 s with no trace test skipped, so its kento fitter's tests ran; all 108 traces
   are identical between the two fitters with both sources of pixels; the timings are above. kento's code is
   unchanged since the checks recorded on 29bfb53, and CI passed on 8b12921. Stage 7 is current.
+- 2026-12-16, Stage 7 — `kento trace` takes no `--stages` and no `--work`: it refuses both, and the two commands
+  give them. `kento::trace` checks for `curves` and `names` before decoding, then hands `curves` the PGM bytes
+  `pixels` returned, each moved out as it is asked for, so the grids go through the same reading and checks as
+  from a folder. The stage case runs `kento trace` on each curve case's original at 1 decimal and holds it to
+  that case's `trace-1.json`; it adds no hash, since the bytes are those of a file already hashed.
+- 2026-12-16, Stage 7 — `schema/trace.schema.json` is JSON Schema 2020-12, describing what kento writes: no
+  `version`, integer sides from 1 to 2^53, at least one layer, names as the settings allow them, fills in
+  capitals, and path data as `M` then `c`, `l`, `h` and `v` then `z`, a subpath at a time. Checked with comic-spec's
+  Python `jsonschema` (`Draft202012Validator`): the schema is valid, all 32 fixture traces and comic-spec's 108
+  committed traces pass, and a trace without `width`, with an extra member, a fill in small letters, an absolute
+  `L`, or no layers fails.
+- 2026-12-16, Stage 7 — The acceptance names the backlog's first-release item, which went when 0.1.0 was released;
+  nothing in the backlog waits on this stage.
+- 2026-12-16, Stage 7 — Checks on 7a49329's tree, with the schema beside it: `cargo build --release` passed;
+  `cargo test` passed (170 unit, 10 binary, 10 curve, 9 stage); `cargo clippy --all-targets -- -D warnings`,
+  natively and for `wasm32-wasip2`, clean; `cargo fmt --check` clean; the curve and stage tests with `KENTO_WASM`
+  on the `kento.wasm` built from it passed (10 and 9). The schema's own test is still to come.
+- 2026-12-16, Stage 7 — The schema's test, `tests/schema.rs`, uses the `jsonschema` crate 0.66.1 (MIT) as a
+  dev-dependency, its default features off, so with no HTTP or TLS. It adds 56 crates to `Cargo.lock`, each
+  licensed MIT, Apache-2.0, MIT-0, Zlib, BSD-2-Clause or Unlicense, or a choice including one (read from each
+  crate's own `Cargo.toml`), and moves no existing one. The test checks the schema against the 2020-12
+  meta-schema, the 32 fixture traces against the schema, and that ten traces kento never writes are refused; with
+  the fill's pattern changed to small letters, both tests fail. It builds for `wasm32-wasip2` as well, which CI's
+  Wasm lint and unit tests compile it for. Checks on the commit that adds it: `cargo build --locked --release`
+  passed; `cargo test --locked` passed (170 unit, 10 binary, 10 curve, 2 schema, 9 stage); `cargo clippy --locked
+  --all-targets -- -D warnings`, natively and for `wasm32-wasip2`, clean; `cargo fmt --check` clean; the unit tests
+  in Wasm under Wasmtime passed (170 and 8); the curve and stage tests with `KENTO_WASM` passed (10 and 9).
+- 2026-12-16, Stage 7 — Pre-merge review of `3b03c26..0301c0e`, standard: `/code-review medium` (four nits and one
+  pre-existing), then `minnel:code-reviewer` on Sonnet at medium effort (25 s, 32,723 tokens):
+  no Critical, no Warning. It cited the record of checks on 0301c0e and ran the schema test itself. It rated as
+  Suggestions: `curves`' doc says no two grids are held together, which `trace` doesn't keep, since `pixels` has
+  made them all; the CLI reads the original before the settings are checked for `curves`; the refusal says "trace
+  the grids" when `trace` was given an original; the schema's `d` pattern checks the alphabet and the `M…z` shape,
+  not the numbers, and doesn't say so; the refusal test slices the settings text; and the CLI's `trace` has no
+  test of a failure. It agreed the missing work budget is pre-existing, now reached from an original, and that the
+  backlog's item should name `trace`. Every licence the dev-dependency brings is permissive or offers a permissive
+  choice.
+- 2026-12-16, Stage 7 — After the review, all six Suggestions fixed: `kento::traceable` is public, and the CLI's
+  `trace` calls it before it reads the original; the refusal reads "curves and names are needed to trace"; `trace`'s
+  doc says the masks are held while the ink grid is traced; the refusal test has settings of its own; `tests/curves.rs`
+  runs `kento trace` with pixel-only settings and no original (the settings are refused) and with no original (the
+  path is named); and the schema's `d` pattern is the number grammar kento writes, shortest form, no `-0`, a space
+  before a number unless it starts with a minus sign, and its description says so. All 32 fixture traces and
+  comic-spec's 108 still pass it (Python `jsonschema`), and the schema test refuses fourteen bad traces. The
+  backlog's work budget names `kento trace`. No re-run is due. Checks on the fix's tree: `cargo build --locked
+  --release` passed; `cargo test --locked` passed (170 unit, 10 binary, 12 curve, 2 schema, 9 stage); `cargo
+  clippy --locked --all-targets -- -D warnings`, natively and for `wasm32-wasip2`, clean; `cargo fmt --check`
+  clean; the unit tests in Wasm under Wasmtime passed (170 and 8); the curve and stage tests with `KENTO_WASM`
+  passed (12 and 9).
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
