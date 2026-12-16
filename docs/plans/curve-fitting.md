@@ -538,6 +538,10 @@ Suggested model: Sonnet 5.5.
   workflows. Suggestions: `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` in the environment makes Cargo ignore the
   config's `rustflags`, giving a scalar module without a word (correct, only slower); the changelog's "9% less
   time" is CPU time on one artwork; and the architecture bullet's new sentence runs past the file's wrapping.
+- 2026-12-16, Stage 6 — After the review: `.cargo/config.toml`'s comment says `RUSTFLAGS` overrides its flags
+  and how to keep SIMD when a build sets it; the changelog says "about 9% less CPU time on the largest artwork";
+  the architecture bullet is rewrapped. The config still applies (the module built is byte-identical to the one
+  timed). All three were Suggestions, so no re-run is due.
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
