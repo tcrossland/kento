@@ -590,6 +590,13 @@ Suggested model: Sonnet 5.5.
   9 binary, 9 curve, 9 stage); `cargo clippy --all-targets -- -D warnings`, natively and for `wasm32-wasip2`,
   clean; `cargo fmt --check` clean; the curve and stage tests with `KENTO_WASM` on the `kento.wasm` built from it
   passed (9 and 9).
+- 2026-12-16, Stage 6 — Pre-merge review of `8e14e93..d4a3fc2`, standard: `/code-review medium` (four nits, no
+  figures of its own), then `minnel:code-reviewer` on Sonnet at medium effort (22 s, 36,168 tokens): no Critical,
+  no Warning. It cited the record of checks on c3bcbf8. Of the nits it rated two Suggestions: `--work` with
+  `--stages` also counts the loops the trace leaves out, which `--stages` fits, and neither the usage nor the
+  architecture says so (the 27 artworks were measured without `--stages`); and `Work`'s derived equality takes in
+  its times, so two fits of one loop compare unequal. Two it left as nits: the clock read on every loop whether or
+  not `--work` was asked for, needing no action; and the work lines printed before the trace is written.
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
