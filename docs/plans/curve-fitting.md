@@ -503,6 +503,11 @@ Suggested model: Sonnet 5.5.
   architecture.md and this record overstate it (comic-spec's pin is what rejects a bad module); a
   `retention-days` of 7 to 14 for the artifact, long enough to re-run a failed attach; and optionally
   `--clobber`, which it judges defensible to leave out. No further run is due.
+- 2026-12-16, Stage 6 — After the re-run: the release workflow's header and architecture.md say the attach
+  job's hash check guards only the handover between the jobs, and that comic-spec's pin is what rejects a bad
+  module (the record of the fixes above says the second job "checks the hash", which is true of that check only).
+  The build's artifact is kept 14 days, and the header says a re-run of a failed attach needs it. `--clobber` is
+  left out, so an attached asset is never replaced. Both are Suggestions, so no re-run is due.
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
