@@ -56,17 +56,23 @@ same hashes must come out on every platform CI runs on; that is the test that ke
 ## curves/
 
 The loops comic-spec's Python finds in the grids `kento pixels` makes from the pictures above, their corners and
-the cubics it fits to them; `kento curves --stages` must write the same files, each cubic's floats bit for bit.
+the cubics it fits to them, and the traces it writes; `kento curves` must write the same bytes, each cubic's floats
+bit for bit in the `--stages` files.
 `curves/cases.txt` names each case and its original, `curves/<case>/settings.json` holds its settings, and the
 files beside it are its layers' loops (`1-`), corners (`2-`) and cubics (`3-`), a loop a line. Two cases have a
 focus, so their runs in its boxes are fitted closer, and `png-discs` has loops with no corner, each fitted as one
 run. The originals' works, sources and licences are as above.
 
-- **Made with:** `loops`, `midpoints`, `corners` and `outline` of `scripts/trace_art.py` in
+Each case also holds four traces: `trace-<decimals>.json` without a focus and `trace-<decimals>-focus.json` with
+one, at 0 and 1 decimal places. The focus is the case's own, or else `curves/focus.json`, whose `detail` of 2.3 is
+no whole number. `png-line-spray`'s line gives a `least` area, and its spray leaves it to the `detail`.
+
+- **Made with:** `loops`, `midpoints`, `corners`, `outline` and `document` of `scripts/trace_art.py` in
   [comic-spec](https://github.com/tcrossland/comic-spec) at 3b6d1150ae3eeaac70c870f336a117526c906fd3, imported by
-  `curves/make.py`, on Python 3.15.3 on macOS aarch64. `make.py` first writes the two squares in `_worst` and
-  `_reparameterise` as products (`x*x` for `x**2`), as kento computes them: Python's `**` calls the platform's
-  `pow`, which on macOS is not always correctly rounded.
+  `curves/make.py`, on Python 3.15.3 on macOS aarch64. `make.py` first writes the squares in `_worst`,
+  `_reparameterise`, `trace` and `layers` as products (`x*x` for `x**2`), as kento computes them: Python's `**`
+  calls the platform's `pow`, which on macOS is not always correctly rounded. It hands `document` sizes in pixels
+  in place of the ones `sizes` works out from an artwork's shares of its width.
 - **Command,** from this repository, with comic-spec checked out beside it:
 
   ```sh

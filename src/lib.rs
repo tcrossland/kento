@@ -4,9 +4,9 @@
 //! code, so its arithmetic is the same on every platform. Decoding is the exception: it goes through zune-jpeg and
 //! `image` (`decode`), and the tests check its output on each platform CI runs on.
 //!
-//! The curve stage, `curves`, makes a trace from those grids. So far it reads and checks them and writes the
-//! paper's layer, and, when the stages are kept, finds each layer's loops (`loops`) and fits cubics to them
-//! (`fit`); the path data made from the cubics follows.
+//! The curve stage, `curves`, makes a trace from those grids: it reads and checks them, finds each layer's loops
+//! (`loops`), fits cubics to them (`fit`), writes those as SVG path data (`path`) and lays the layers out as JSON
+//! (`trace`).
 
 pub mod blocks;
 pub mod decode;
@@ -15,6 +15,7 @@ pub mod fit;
 pub mod key;
 pub mod loops;
 pub mod netpbm;
+pub mod path;
 pub mod raster;
 pub mod rectify;
 pub mod resize;
@@ -153,38 +154,34 @@ pub fn curves(
     };
     let b = &settings.blocks;
     let last = (settings.inks.len() - 1) as u8;
-    // A focus is traced finer only if it is finer, as in Python; its boxes in a grid's pixels.
-    let focus = curves.focus.as_ref().filter(|f| f.detail != 1.0);
-    let detail = focus.map_or(1.0, |f| f.detail);
-    let boxes = |grid: &raster::Grey| {
-        focus.map_or_else(Vec::new, |f| {
-            fit::in_grid(&f.boxes, [grid.width, grid.height], settings.frame)
-        })
-    };
-    // The stages of a layer, the `place`th of the trace: the pixels of `grid` at `level` or over.
-    let stages_of = |place: usize, name: &str, grid: &raster::Grey, level: u8, tolerance: f64| {
-        if keep == Stages::Skipped {
-            return Vec::new();
+    let scale = u64::from(curves.grid);
+    let (width, height) = (
+        u64::from(settings.frame[0]) * scale,
+        u64::from(settings.frame[1]) * scale,
+    );
+    let focus = curves.focus.as_ref();
+    let tracing = |grid: &raster::Grey, tolerance: f64, min_area: f64, least: Option<f64>| {
+        trace::Tracing {
+            tolerance,
+            min_area,
+            boxes: focus.map_or_else(Vec::new, |f| {
+                fit::in_grid(&f.boxes, [grid.width, grid.height], settings.frame)
+            }),
+            detail: focus.map_or(1.0, |f| f.detail),
+            least,
+            // the frame times the grid is far below 2^53, so it is exact as a float
+            scale: [
+                width as f64 / f64::from(grid.width),
+                height as f64 / f64::from(grid.height),
+            ],
+            decimals: curves.decimals,
         }
-        let boxes = boxes(grid);
-        let (mut found, mut sharp, mut fitted) = (String::new(), String::new(), String::new());
-        for corners in loops::loops(grid, level) {
-            loops::line(&mut found, &corners);
-            let middles = loops::midpoints(&corners);
-            drop(corners);
-            let outline = fit::outline(&middles, tolerance, &boxes, detail);
-            fit::corners_line(&mut sharp, outline.corners.as_deref());
-            fit::cubics_line(&mut fitted, &outline.cubics);
-        }
-        [
-            ("1-loops", found),
-            ("2-corners", sharp),
-            ("3-cubics", fitted),
-        ]
-        .into_iter()
-        .map(|(what, text)| (format!("{what}-{place}-{name}.txt"), text.into_bytes()))
-        .collect()
     };
+    let mut layers = vec![trace::Layer {
+        name: names[0].clone(),
+        fill: settings.inks[0].hex(),
+        d: trace::paper(width, height),
+    }];
     let mut stages = Vec::new();
     {
         let blocks = grid(
@@ -194,19 +191,19 @@ pub fn curves(
             last,
             &format!("the last of the {} inks is {last}", settings.inks.len()),
         )?;
+        let how = tracing(&blocks, curves.tolerance, curves.min_area, None);
         // each ink's layer covers every later ink, so no gap opens between two fitted edges
         for level in 1..=last {
-            let place = usize::from(level);
-            stages.extend(stages_of(
-                place,
-                &names[place],
-                &blocks,
-                level,
-                curves.tolerance,
-            ));
+            let ink = usize::from(level);
+            let made = trace::traced(&blocks, level, &how, keep == Stages::Kept);
+            stages.extend(stage_files(layers.len(), &names[ink], made.stages));
+            layers.push(trace::Layer {
+                name: names[ink].clone(),
+                fill: settings.inks[ink].hex(),
+                d: made.d,
+            });
         }
     }
-    let mut place = usize::from(last);
     for (name, mask_name, over) in [
         ("line", "line.pgm", &curves.line),
         ("spray", "spray.pgm", &curves.spray),
@@ -223,22 +220,30 @@ pub fn curves(
             1,
             "a mask is 0 or 1",
         )?;
-        place += 1;
-        stages.extend(stages_of(place, name, &mask, 1, over.tolerance));
+        let how = tracing(&mask, over.tolerance, over.min_area, over.least);
+        let made = trace::traced(&mask, 1, &how, keep == Stages::Kept);
+        stages.extend(stage_files(layers.len(), name, made.stages));
+        layers.push(trace::Layer {
+            name: name.to_string(),
+            fill: over.fill.hex(),
+            d: made.d,
+        });
     }
-    let scale = u64::from(curves.grid);
-    let (width, height) = (
-        u64::from(settings.frame[0]) * scale,
-        u64::from(settings.frame[1]) * scale,
-    );
-    let layers = [trace::Layer {
-        name: names[0].clone(),
-        fill: settings.inks[0].hex(),
-        d: trace::paper(width, height),
-    }];
     Ok(Curved {
         trace: trace::document(width, height, &layers),
         stages,
+    })
+}
+
+/// A layer's stages as files, named by its place in the trace, the paper being 0, and its name; none if they
+/// weren't kept.
+fn stage_files(place: usize, name: &str, texts: Option<[String; 3]>) -> Vec<File> {
+    texts.map_or_else(Vec::new, |texts| {
+        ["1-loops", "2-corners", "3-cubics"]
+            .into_iter()
+            .zip(texts)
+            .map(|(what, text)| (format!("{what}-{place}-{name}.txt"), text.into_bytes()))
+            .collect()
     })
 }
 
@@ -302,14 +307,52 @@ mod curve_tests {
         given
     }
 
+    /// The layers of a trace's text as `name fill d`.
+    fn layers(text: &str) -> Vec<String> {
+        let read: serde_json::Value = serde_json::from_str(text).unwrap();
+        read["layers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| {
+                ["name", "fill", "d"]
+                    .map(|k| l[k].as_str().unwrap())
+                    .join(" ")
+            })
+            .collect()
+    }
+
     #[test]
-    fn the_paper_is_laid_at_the_frame_times_the_grid() {
+    fn the_layers_are_the_paper_each_ink_then_the_line_and_the_spray() {
         let (text, asked) = ran(&grids(), SETTINGS);
-        assert_eq!(
-            text.unwrap(),
-            "{\"width\":12,\"height\":8,\"layers\":[{\"name\":\"paper\",\"fill\":\"#F7E8D0\",\"d\":\"M0 0h12v8h-12z\"}]}\n"
+        let text = text.unwrap();
+        assert!(
+            text.starts_with("{\"width\":12,\"height\":8,\"layers\":[") && text.ends_with("]}\n")
         );
+        let laid = layers(&text);
+        let names: Vec<&str> = laid.iter().map(|l| l.split(' ').next().unwrap()).collect();
+        assert_eq!(names, ["paper", "night", "sea", "line", "spray"]);
+        assert_eq!(laid[0], "paper #F7E8D0 M0 0h12v8h-12z");
+        // the sea is two single pixels of 4 × 4 units, each a diamond through its edges' middles
+        assert_eq!(
+            laid[2],
+            "sea #6F9FB5 M10 0l2 2-2 2-2-2 2-2zM2 4l2 2-2 2-2-2 2-2z"
+        );
+        assert!(laid[3].starts_with("line #101010 M") && laid[4].starts_with("spray #FFFFFF M"));
         assert_eq!(asked, ["blocks.pgm", "line.pgm", "spray.pgm"]);
+    }
+
+    #[test]
+    fn a_layer_with_nothing_kept_is_still_laid() {
+        let bare = SETTINGS.replace(
+            r#""tolerance": 1.3, "min_area": 1,"#,
+            r#""tolerance": 1.3, "min_area": 100,"#,
+        );
+        assert_ne!(bare, SETTINGS);
+        let laid = layers(&ran(&grids(), &bare).0.unwrap());
+        assert_eq!(laid[1], "night #1B2A4A ");
+        assert_eq!(laid[2], "sea #6F9FB5 ");
+        assert!(laid[3].len() > "line #101010 ".len());
     }
 
     #[test]

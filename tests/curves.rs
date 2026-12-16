@@ -71,10 +71,13 @@ fn the_grids_the_pixel_stage_wrote_are_traced() {
         "{}",
         String::from_utf8_lossy(&ran.stderr)
     );
-    assert_eq!(
-        std::fs::read_to_string(&out).unwrap(),
-        "{\"width\":1200,\"height\":800,\"layers\":[{\"name\":\"paper\",\"fill\":\"#F7E8D0\",\"d\":\"M0 0h1200v800h-1200z\"}]}\n"
-    );
+    let trace = std::fs::read_to_string(&out).unwrap();
+    assert!(trace.starts_with(
+        "{\"width\":1200,\"height\":800,\"layers\":[{\"name\":\"paper\",\"fill\":\"#F7E8D0\",\"d\":\"M0 0h1200v800h-1200z\"}"
+    ));
+    for name in ["night", "sea", "line", "spray"] {
+        assert!(trace.contains(&format!("{{\"name\":\"{name}\"")), "{name}");
+    }
 }
 
 #[test]
@@ -218,6 +221,60 @@ fn the_loops_and_cubics_are_the_ones_python_makes() {
                     == std::fs::read(cases.join(case).join(&name)).unwrap(),
                 "{case}/{name} differs from Python's"
             );
+        }
+    }
+}
+
+/// Every case at 0 and 1 decimals, without a focus and with one (its own, or `focus.json`), against the trace
+/// comic-spec's Python `document` writes from the same grids and sizes, byte for byte.
+#[test]
+fn the_traces_are_the_ones_python_writes() {
+    let cases = Path::new(FIXTURES).join("curves");
+    let read = |path: PathBuf| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    };
+    let lent = read(cases.join("focus.json"));
+    for line in std::fs::read_to_string(cases.join("cases.txt"))
+        .unwrap()
+        .lines()
+    {
+        let (case, original) = line.split_once(' ').unwrap();
+        let dir = scratch(&format!("trace-{case}"));
+        let settings = read(cases.join(case).join("settings.json"));
+        let (file, grids) = (dir.join("settings.json"), dir.join("pixels"));
+        std::fs::write(&file, settings.to_string()).unwrap();
+        let original = Path::new(FIXTURES).join(original);
+        let ran = kento(&["pixels".as_ref(), &file, &original, "-o".as_ref(), &grids]);
+        assert!(ran.status.success(), "{case}");
+        let own = settings["curves"].get("focus").unwrap_or(&lent);
+        for decimals in [0, 1] {
+            let mut traces = Vec::new();
+            for (suffix, focus) in [("", None), ("-focus", Some(own))] {
+                let mut settings = settings.clone();
+                settings["curves"]["decimals"] = decimals.into();
+                let curved = settings["curves"].as_object_mut().unwrap();
+                match focus {
+                    Some(focus) => curved.insert("focus".into(), focus.clone()),
+                    None => curved.remove("focus"),
+                };
+                std::fs::write(&file, settings.to_string()).unwrap();
+                let out = dir.join("trace.json");
+                let ran = curves(&file, &grids, &out);
+                assert!(
+                    ran.status.success(),
+                    "{case}: {}",
+                    String::from_utf8_lossy(&ran.stderr)
+                );
+                let name = format!("trace-{decimals}{suffix}.json");
+                let expected = std::fs::read(cases.join(case).join(&name)).unwrap();
+                // not `assert_eq!`, which would print both traces whole
+                assert!(
+                    std::fs::read(&out).unwrap() == expected,
+                    "{case}/{name} differs from Python's"
+                );
+                traces.push(expected);
+            }
+            assert_ne!(traces[0], traces[1], "{case}: its focus changes nothing");
         }
     }
 }
