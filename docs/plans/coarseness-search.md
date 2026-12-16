@@ -81,10 +81,11 @@ Suggested per stage; judgements, not from a measured run.
 
 ## Stage 4 — Measure, document   [current]
 
-- [ ] Peak memory and time of a search on a 100-megapixel grid built to keep just under 2^24 points at the
+- [x] Peak memory and time of a search on a 100-megapixel grid built to keep just under 2^24 points at the
       finest coarseness (many small patches; one long loop), against a plain run, natively and under `wasmtime`
-- [ ] Time on `yomei-gate`'s `high` grids: nine plain runs against one search
-- [ ] `docs/architecture.md`, the usage, `CHANGELOG.md` (Unreleased), the backlog
+- [x] Time on `yomei-gate`'s `high` grids: nine plain runs against one search (on *The Great Wave* instead; see
+      Deviations)
+- [x] `docs/architecture.md`, the usage, `CHANGELOG.md` (Unreleased), the backlog
 - Acceptance: the Definition of Done; `/minnel:premerge` before merge.
 
 ## Deviations
@@ -117,6 +118,33 @@ Suggested per stage; judgements, not from a measured run.
 - 2026-12-16, Stage 3 — Checks on the tree committed with this entry: `cargo build --release` passed; `cargo test`
   passed (188 unit, 11 binary, 13 curve, 2 schema, 9 stage); `cargo clippy --all-targets -- -D warnings` clean
   natively and for `wasm32-wasip2`; `cargo fmt --check` clean; the curve and stage tests with `KENTO_WASM` on the
+  `kento.wasm` built from this tree passed (13 and 9).
+- 2026-12-16, Stage 4 — Memory and time, on macOS aarch64 with the release build and wasmtime 51.0.1, are in
+  `docs/architecture.md` under the work limits. The grids, 10,000 pixels a side at tolerance 1 and least area 1
+  unless said: 4,194,172 single pixels (16,776,688 points, the most loops a run allows, so the most kept per
+  point); 2,042,041 squares of 2 × 2 (16,336,328 points); and a Hilbert curve of order 11 at spacing 2 on a
+  4,095-pixel grid, one loop of exactly 2^24 corners, at tolerance 0 (two tries) and 0.3 (nine tries). Each
+  search wrote the bytes of a lone run at its `by`, natively and in Wasm. Many small loops cost the search about
+  100 bytes a loop beyond their points: the single pixels need 512–576 MiB of Wasm linear memory against a lone
+  run's 384–448 MiB. One long loop costs it nothing more: at tolerance 0.3 the search passes with 1.25 GiB of
+  linear memory where a lone run fails. Natively the nine-try search reached 3,582 MB resident against a lone
+  run's 887 MB, but a counting allocator wrapped round the binary measured its live heap at most 1,013 MB against
+  1,006 MB, and 29 MB at the end: macOS's allocator keeps the pages each try's cubics freed. Nothing here comes
+  near Wasm's 4 GiB.
+- 2026-12-16, Stage 4 — Timed on *The Great Wave* (the vendored 1,200-pixel JPEG) in place of `yomei-gate`,
+  whose original would have to be downloaded. comic-spec's `within` at `main` 8fa5ecc, with `$KENTO` set to the
+  release binary, against `kento curves --budget` on the same grids: all nine calls gave the same trace and
+  `by`. At each level's own budget, 0.20–0.22 s against 0.10–0.13 s; `high` from 0.25, 1.16 s against 0.38 s;
+  each level at a third of its budget, a full bisection, 0.88–0.94 s against 0.12–0.18 s. A large artwork's
+  saving will be measured once comic-spec calls the search.
+- 2026-12-16, Stage 4 — The usage and `CHANGELOG.md` were written in Stage 3. The backlog keeps the item under
+  Now until the plan closes. comic-spec's side (`curve_settings` sending sizes at coarseness 1 with `coarseness`
+  and `speck`, `run_kento` reading `by` from standard output, a new release pin) is comic-spec's work, so it is
+  not in kento's backlog.
+- 2026-12-16, Stage 4 — Checks on the tree committed with this entry (its code is e98dfe8's; only docs changed):
+  `cargo build --release` passed; `cargo test` passed (188 unit, 11 binary, 13 curve, 2 schema, 9 stage),
+  `stages.sha256` and the curve fixtures untouched; `cargo clippy --all-targets -- -D warnings` clean natively
+  and for `wasm32-wasip2`; `cargo fmt --check` clean; the curve and stage tests with `KENTO_WASM` on the
   `kento.wasm` built from this tree passed (13 and 9).
 
 ## Decisions
