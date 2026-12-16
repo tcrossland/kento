@@ -1,6 +1,6 @@
 # Plan: curve fitting   (approved 2026-12-16)
 
-**Status:** in progress — Stage 3 of 7
+**Status:** in progress — Stage 4 of 7
 
 ## Goal
 
@@ -131,7 +131,7 @@ Suggested model: Sonnet 5.5.
 - Acceptance: the loops of every fixture's `blocks.pgm`, `line.pgm` and `spray.pgm` match Python's, in order;
   the hashes are the same on every platform CI runs.
 
-## Stage 3 — Corners and the fit   [current]
+## Stage 3 — Corners and the fit   [done]
 Suggested model: Opus 5.5.
 - [x] Decide whether a focus box with its corners the wrong way round is refused (Python's `boxed` finds nothing
       in one), and measure the fit on a single loop of 133 million corners
@@ -151,7 +151,7 @@ Suggested model: Opus 5.5.
 - Acceptance: for every fixture, each cubic's eight floats equal Python's bit for bit, and the hashes are the
   same on every platform CI runs. A difference that can't be closed is handled by the rule above and recorded.
 
-## Stage 4 — Path data and layers   [not started]
+## Stage 4 — Path data and layers   [current]
 Suggested model: Sonnet 5.5.
 - [ ] `path_data`: the snap to whole units with halves to even, relative segments from the last rounded end,
       `h`, `v` and `l` for a cubic that is exactly a line once rounded, a segment that goes nowhere left out,
@@ -351,6 +351,9 @@ Suggested model: Sonnet 5.5.
   ran `cargo test --release`, clippy and fmt again (the same counts) and confirmed each earlier finding fixed. One
   Suggestion, left: the `pow` claim is untested in the repository, though the count behind it is recorded above. No
   further run is due; later work is checked against the Definition of Done. Linux awaits CI.
+- 2026-12-16, Stage 3 — CI on 9f1cb3b (run 49802438620): `test` passed on ubuntu-26.04 x86_64 and
+  ubuntu-26.04-arm aarch64, so the fixtures' corners and cubics and the stage hashes are the same on Linux as on
+  macOS. Merged as #9 (b04cf8c); the stage is done.
 
 ## Decisions
 - 2026-12-16 — A `curves.focus` box with no area (`x0 >= x1` or `y0 >= y1`) is refused — because comic-spec's
