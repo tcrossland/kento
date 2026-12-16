@@ -8,21 +8,30 @@
 //! to the canvas and walked a row, then a cell, at a time, adding the area it covers to the cells it crosses
 //! (FreeType's cells, in one buffer); a running sum along each row then gives each pixel's area, folded even-odd.
 //! A run is held to `MOST_DRAW_STEPS`, counted the same on every platform.
+//!
+//! The fold is of a pixel's mean winding, as FreeType's is, not of each point's. It is exact where a pixel holds at
+//! most two windings next to each other, such as 0 and 1, or 1 and a hole's 0 or 2. Where three meet in one pixel
+//! (loops that cross, or a ring thinner than a pixel), that pixel's coverage can be far off. kento's own traces
+//! are loops that don't cross, and on the test traces the drawing is within 26 levels of `rsvg-convert`'s, at
+//! edges.
 
 use serde::Deserialize;
 
 use crate::error::Error;
 use crate::fit::MOST_TRACE_BYTES;
 use crate::raster::{Grey, Rgb};
-use crate::settings::{Ink, within_size};
+use crate::settings::{Ink, within_sides, within_size};
 
 /// The longest trace file read: the path data a trace may hold, and a mebibyte for the rest (names and fills).
 pub const MOST_TRACE_FILE: u64 = MOST_TRACE_BYTES + (1 << 20);
 
-/// The most steps a drawing may take, each about a nanosecond in `kento.wasm`: a step for each pixel of each layer
-/// emptied and again laid, `CELL_STEPS` for each piece of a line within one cell, and `LINE_STEPS` for each line a
-/// path is flattened into.
+/// The most steps a drawing may take, each about a nanosecond in `kento.wasm`: a step for each byte of path data
+/// and for each pixel of each layer emptied and again laid, `POINT_STEPS` for each point read and scaled,
+/// `LINE_STEPS` for each line a path is flattened into, and `CELL_STEPS` for each piece of a line within one cell.
 pub const MOST_DRAW_STEPS: u64 = 1 << 32;
+
+/// The steps a point is charged for being read and scaled.
+const POINT_STEPS: u64 = 40;
 
 /// The steps a piece of a line within one cell is charged.
 const CELL_STEPS: u64 = 6;
@@ -64,7 +73,7 @@ struct Trace {
 #[serde(deny_unknown_fields)]
 struct Layer {
     name: String,
-    fill: Ink,
+    fill: String,
     d: String,
 }
 
@@ -109,6 +118,10 @@ fn drawn_within(
             )));
         }
     }
+    if trace.layers.is_empty() {
+        return Err(Error::Trace("it has no layers".into()));
+    }
+    let mut fills = Vec::with_capacity(trace.layers.len());
     for layer in &trace.layers {
         let plain = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
         if !(1..=64).contains(&layer.name.len()) || !layer.name.bytes().all(plain) {
@@ -117,14 +130,27 @@ fn drawn_within(
                 layer.name
             )));
         }
+        let capital = |b: u8| b.is_ascii_digit() || (b'A'..=b'F').contains(&b);
+        let fill = match layer.fill.strip_prefix('#') {
+            Some(hex) if hex.len() == 6 && hex.bytes().all(capital) => {
+                Ink::try_from(layer.fill.clone())
+            }
+            _ => Err(String::new()),
+        };
+        fills.push(fill.map_err(|_| {
+            Error::Trace(format!(
+                "layer {}: its fill is {:?}: a fill is #RRGGBB, in capitals",
+                layer.name, layer.fill
+            ))
+        })?);
     }
     let size = match size {
         Some(size) => size,
         None => {
-            let side = |units: u64| u32::try_from(units).unwrap_or(u32::MAX);
-            let own = [side(trace.width), side(trace.height)];
-            size_checked("the trace's own size", own)?;
-            own
+            within_sides("the trace's own size", trace.width, trace.height)
+                .map_err(Error::Asked)?;
+            // within MOST_SIDE, so each fits
+            [trace.width as u32, trace.height as u32]
         }
     };
     let mut canvas = Canvas::new(&trace, size, most);
@@ -138,15 +164,15 @@ fn drawn_within(
                 return Err(Error::Trace(format!("two layers are named {name}")));
             }
             canvas.cover(layer)?;
-            let coverage = canvas.coverage(|c| ((255 * c + FULL / 2) >> 17) as u8)?;
+            let coverage = canvas.coverage(|c| ((255 * c + FULL / 2) >> 17) as u8);
             Ok(Picture::Mask(Grey::new(size[0], size[1], coverage)))
         }
         None => {
             // before the first layer, nothing: black, which a trace's paper covers
             let mut picture = vec![0u8; size[0] as usize * size[1] as usize * 3];
-            for layer in &trace.layers {
+            for (layer, &fill) in trace.layers.iter().zip(&fills) {
                 canvas.cover(layer)?;
-                canvas.lay(&mut picture, layer.fill)?;
+                canvas.lay(&mut picture, fill)?;
             }
             Ok(Picture::Colour(Rgb::new(size[0], size[1], picture)))
         }
@@ -209,8 +235,10 @@ impl Canvas {
             at: 0,
         };
         let bad = |why: String| Error::Trace(format!("layer {}: {why}", layer.name));
+        self.charge(layer.d.len() as u64)?;
         while !path.done() {
             path.letter(b'M').map_err(bad)?;
+            self.charge(POINT_STEPS)?;
             let start_units = (
                 path.number(true).map_err(bad)?,
                 path.number(false).map_err(bad)?,
@@ -227,8 +255,10 @@ impl Canvas {
                     b'h' | b'v' => 1,
                     other => return Err(bad(format!("{:?} is no command here", other as char))),
                 };
+                let points = if letter == b'c' { 3 } else { 1 };
                 let mut first = true;
                 while first || path.more_numbers() {
+                    self.charge(points * POINT_STEPS)?;
                     let mut n = [0i128; 6];
                     for (k, slot) in n[..arity].iter_mut().enumerate() {
                         *slot = path.number(first && k == 0).map_err(bad)?;
@@ -280,7 +310,13 @@ impl Canvas {
     fn scaled(&self, (x, y): (i128, i128)) -> Result<Point, String> {
         let one = |v: i128, (by, over): (i128, i128)| {
             let far = || "a point lies too far from the canvas".to_string();
-            let product = v.checked_mul(by).ok_or_else(far)?;
+            // most points in 64 bits, where the product is several times quicker, and the same
+            let product = match (i64::try_from(v), i64::try_from(by)) {
+                (Ok(v), Ok(by)) => v.checked_mul(by).map(i128::from),
+                _ => None,
+            }
+            .or_else(|| v.checked_mul(by))
+            .ok_or_else(far)?;
             let scaled = rounded(product, over);
             if scaled.abs() > MOST_REACH {
                 return Err(far());
@@ -361,19 +397,21 @@ impl Canvas {
             }
         }
         // split where it crosses x = 0 and x = right, each cut shared by the pieces either side of it
-        let mut pieces = vec![a];
+        let mut pieces = [a; 4];
+        let mut count = 1;
         for edge in [0, right] {
             let (from, to) = (a.0.min(b.0), a.0.max(b.0));
             if from < edge && edge < to {
-                pieces.push((edge, along(a.0, a.1, b.0, b.1, edge)));
+                pieces[count] = (edge, along(a.0, a.1, b.0, b.1, edge));
+                count += 1;
             }
         }
-        pieces.push(b);
+        pieces[count] = b;
+        count += 1;
         if a.0 > b.0 {
-            let last = pieces.len() - 1;
-            pieces[1..last].reverse();
+            pieces[1..count - 1].reverse();
         }
-        for pair in pieces.windows(2) {
+        for pair in pieces[..count].windows(2) {
             let (p, q) = (pair[0], pair[1]);
             if p.0.max(q.0) > right || (p.0 == right && q.0 == right) {
                 continue;
@@ -463,7 +501,7 @@ impl Canvas {
     /// Each pixel's coverage, from 0 to `FULL`, made into a byte by `byte`: the running sum along its row, folded
     /// even-odd. The sum wraps at 2^32, a multiple of the two windings it is folded over, so no number of
     /// crossings changes it.
-    fn coverage(&self, byte: impl Fn(u32) -> u8) -> Result<Vec<u8>, Error> {
+    fn coverage(&self, byte: impl Fn(u32) -> u8) -> Vec<u8> {
         let (width, row) = (self.width as usize, self.width as usize + 2);
         let mut out = Vec::with_capacity(width * self.height as usize);
         for cells in self.cells.chunks_exact(row) {
@@ -473,7 +511,7 @@ impl Canvas {
                 out.push(byte(folded(sum)));
             }
         }
-        Ok(out)
+        out
     }
 
     /// The layer's fill laid over `picture` by its coverage, a channel at a time, in sRGB.
@@ -511,7 +549,11 @@ fn folded(sum: i32) -> u32 {
 /// `n / d` rounded to the nearest whole number, halves away from zero; `d` above zero.
 fn rounded(n: i128, d: i128) -> i128 {
     let (m, d) = (n.unsigned_abs(), d as u128);
-    let q = (m / d + u128::from(m % d >= d - m % d)) as i128;
+    let q = match (u64::try_from(m), u64::try_from(d)) {
+        // most points: in 64 bits the division is several times quicker, and the same
+        (Ok(m), Ok(d)) => i128::from(m / d + u64::from(m % d >= d - m % d)),
+        _ => (m / d + u128::from(m % d >= d - m % d)) as i128,
+    };
     if n < 0 { -q } else { q }
 }
 
@@ -610,16 +652,17 @@ impl Path<'_> {
             _ => return Err(self.unexpected("a space or a minus sign")),
         };
         let start = self.at;
-        let mut whole: i128 = 0;
+        // in 64 bits, past which a number lies far beyond any canvas kento writes a trace for
+        let mut whole: u64 = 0;
         while let Some(b @ b'0'..=b'9') = self.peek() {
-            if self.at - start >= 30 {
-                return Err(format!("the number at byte {start} is too long"));
-            }
-            whole = whole * 10 + i128::from(b - b'0');
+            whole = whole
+                .checked_mul(10)
+                .and_then(|w| w.checked_add(u64::from(b - b'0')))
+                .ok_or_else(|| format!("the number at byte {start} is too long"))?;
             self.at += 1;
         }
         let digits = self.at - start;
-        let mut part: i128 = 0;
+        let mut part: u64 = 0;
         let mut places = 0;
         if self.peek() == Some(b'.') {
             self.at += 1;
@@ -630,7 +673,7 @@ impl Path<'_> {
                         "the number at byte {start} has more than {DECIMALS} decimal places"
                     ));
                 }
-                part = part * 10 + i128::from(b - b'0');
+                part = part * 10 + u64::from(b - b'0');
                 self.at += 1;
             }
             if places == 0 || self.text[self.at - 1] == b'0' {
@@ -644,7 +687,11 @@ impl Path<'_> {
         if (digits == 0 && places == 0) || leading_zero || zero_with_part {
             return Err(self.unexpected("a number in its shortest form"));
         }
-        let value = whole * 10i128.pow(DECIMALS) + part * 10i128.pow(DECIMALS - places);
+        let part = part * 10u64.pow(DECIMALS - places);
+        let value = match whole.checked_mul(10u64.pow(DECIMALS)) {
+            Some(units) => i128::from(units + part),
+            None => i128::from(whole) * i128::from(10u64.pow(DECIMALS)) + i128::from(part),
+        };
         if negative && value == 0 {
             return Err(format!("the number at byte {start} is -0"));
         }
@@ -723,6 +770,37 @@ mod tests {
         // a right triangle under the diagonal of a 2 × 2 square
         let text = trace(2, 2, &[("#000000", "M0 0l2 2h-2z")]);
         assert_eq!(mask(&text, [2, 2], "ink0"), [128, 0, 255, 128]);
+    }
+
+    #[test]
+    fn a_band_is_clipped_at_every_edge_of_the_canvas() {
+        // a band with sides of slope 2, x = y/2 and 4 + y/2, from y = -2 to 6: its left side crosses the top and the
+        // bottom, its right side the top and the right edge
+        let text = trace(4, 4, &[("#000000", "M-1-2h4l4 8h-4z")]);
+        // a pixel cut by the left side keeps 1 less the side's mean x within it: 0.75 or 0.25
+        assert_eq!(
+            mask(&text, [4, 4], "ink0"),
+            [
+                191, 255, 255, 255, 64, 255, 255, 255, 0, 191, 255, 255, 0, 64, 255, 255
+            ]
+        );
+        // moved left by 2: its left side lies left of the canvas from top to bottom, and its right side, x = 2 + y/2,
+        // ends at the bottom right corner
+        let text = trace(4, 4, &[("#000000", "M-3-2h4l4 8h-4z")]);
+        assert_eq!(
+            mask(&text, [4, 4], "ink0"),
+            [
+                255, 255, 64, 0, 255, 255, 191, 0, 255, 255, 255, 64, 255, 255, 255, 191
+            ]
+        );
+        // a triangle under the edge y = (x + 2)/2, which crosses the left edge at y = 1 and the right at y = 3
+        let text = trace(4, 4, &[("#000000", "M-2 0l8 4h-8z")]);
+        assert_eq!(
+            mask(&text, [4, 4], "ink0"),
+            [
+                0, 0, 0, 0, 191, 64, 0, 0, 255, 255, 191, 64, 255, 255, 255, 255
+            ]
+        );
     }
 
     #[test]
@@ -828,6 +906,7 @@ mod tests {
             ("M0 0h0.5z", "shortest form"),
             ("M0 0h-0z", "is -0"),
             ("M0 0h1.23456z", "more than 4 decimal places"),
+            ("M0 0h99999999999999999999z", "is too long"),
             ("M0 0h1 z", "where a number in its shortest form belongs"),
             ("M0  0z", "shortest form"),
             ("M0 0c1 1 1 1 1z", "where a space or a minus sign belongs"),
@@ -858,8 +937,19 @@ mod tests {
             "{}",
             refused(name)
         );
-        let fill = r#"{"width":4,"height":4,"layers":[{"name":"a","fill":"red","d":""}]}"#;
-        assert!(refused(fill).contains("#RRGGBB"));
+        for fill in ["red", "#ffffff", "#FFFFF", "#FFFFFFF"] {
+            let text = format!(
+                r#"{{"width":4,"height":4,"layers":[{{"name":"a","fill":"{fill}","d":""}}]}}"#
+            );
+            assert_eq!(
+                refused(&text),
+                format!("trace: layer a: its fill is {fill:?}: a fill is #RRGGBB, in capitals")
+            );
+        }
+        assert_eq!(
+            refused(r#"{"width":4,"height":4,"layers":[]}"#),
+            "trace: it has no layers"
+        );
         // too far off the canvas
         let far = trace(4, 4, &[("#000000", "M0 0h99999999999z")]);
         assert!(
@@ -893,22 +983,30 @@ mod tests {
             "the size is 0 × 4: it has no area"
         );
         assert!(refused(&text).contains("the trace's own size is 20000 × 4"));
+        // a side past a u32 is named as it is
+        let text = trace(1 << 40, 4, &[]);
+        assert!(
+            refused(&text).starts_with("the trace's own size is 1099511627776 × 4: it must be"),
+            "{}",
+            refused(&text)
+        );
     }
 
     #[test]
     fn a_drawing_past_its_steps_is_refused() {
         let text = trace(4, 4, &[("#000000", "M0 0h1v1h-1z")]);
-        // the paper: 16 pixels emptied, 4 lines, the left edge's 4 cell pieces, 16 laid, 104 steps; the square:
-        // 16, 4 lines, its 2 vertical edges' 2 pieces, 16, 92 steps
-        let steps =
-            16 + 4 * LINE_STEPS + 4 * CELL_STEPS + 16 + 16 + 4 * LINE_STEPS + 2 * CELL_STEPS + 16;
-        assert_eq!(steps, 196);
+        // each layer: 16 pixels emptied, its 12 bytes of path data, 4 points (the start, then one a segment), 4
+        // lines (the last closing it) and 16 pixels laid; and its vertical edges' pieces of cells, the paper's left
+        // edge 4 and the square's 2
+        let each = 16 + 12 + 4 * POINT_STEPS + 4 * LINE_STEPS + 16;
+        let steps = each + 4 * CELL_STEPS + each + 2 * CELL_STEPS;
+        assert_eq!(steps, 540);
         let said = drawn_within(text.as_bytes(), None, None, steps - 1)
             .unwrap_err()
             .to_string();
         assert_eq!(
             said,
-            "work: drawing would take more than 195 steps, the most a run may"
+            "work: drawing would take more than 539 steps, the most a run may"
         );
         assert!(drawn_within(text.as_bytes(), None, None, steps).is_ok());
     }

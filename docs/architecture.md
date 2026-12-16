@@ -181,8 +181,9 @@ written once at the end.
 `src/draw.rs` draws a trace in five steps, each in integers:
 
 1. **Reading.** The file is refused over `MOST_TRACE_FILE` (the path data a trace may hold, 256 MiB, and a
-   mebibyte more), and read no further. The JSON must be the schema's, its names plain and its numbers in their
-   shortest form with at most four decimals, each read as a whole number of 10^-4 units.
+   mebibyte more), and read no further. The JSON must be the schema's: at least one layer, its names plain, its
+   fills in capitals, and its numbers in their shortest form with at most four decimals, each read as a whole
+   number of 10^-4 units. A number past 64 bits is refused as too long.
 2. **Scaling.** Each point is scaled to 1/256 of a pixel, `x × W × 256 / (width × 10^4)`, rounded once. A point,
    control points included, more than 2^32 pixels from the canvas is refused.
 3. **Flattening.** A cubic becomes n lines at even steps of its parameter, n the least power of two that keeps
@@ -193,23 +194,31 @@ written once at the end.
    time, as FreeType's rasteriser does. Each piece adds the area it covers to its cell, and the rest of its rise
    to the next, in one buffer of `i32` a pixel. A running sum along each row gives each pixel's area in units of
    2^-17 of a pixel, folded even-odd: modulo two whole pixels, mirrored above one. The buffer wraps, which the fold
-   allows, as 2^32 is a multiple of 2^18.
+   allows, as 2^32 is a multiple of 2^18. The fold is of a pixel's mean winding, as FreeType's is, so it is exact
+   where a pixel holds at most two windings next to each other, such as a loop's 1 and its hole's 0 or 2. Where
+   three meet in one pixel, as where loops cross or a ring is thinner than a pixel, that pixel can be far off.
+   kento's own loops don't cross.
 5. **Laying.** Each layer's fill is laid over what is below it a channel at a time in sRGB, as cairo lays it,
    `(below × (2^17 − c) + fill × c + 2^16) >> 17`, over black before the paper.
 
-A run is held to `MOST_DRAW_STEPS`, 2^32 steps, counted the same on every platform: a step for each pixel of
-each layer emptied and again laid, 6 for each piece of a line within a cell, and 12 for each line, each about a
-nanosecond in `kento.wasm`. Measured on macOS aarch64 with the release binary and `kento.wasm` under Wasmtime:
+A run is held to `MOST_DRAW_STEPS`, 2^32 steps, counted the same on every platform: a step for each byte of path
+data and for each pixel of each layer emptied and again laid, 40 for each point read and scaled, 12 for each line
+and 6 for each piece of a line within a cell. Each step is about a nanosecond in `kento.wasm`, whatever the work,
+so the limit bounds a drawing's time. Reading the file and its JSON is left out of the count; at the longest it
+takes about 0.2 s. Measured on macOS aarch64 with the release binary and `kento.wasm` under Wasmtime:
 
-| Run | Native | `kento.wasm` |
-|---|---|---|
-| 21 layers each covering 100 megapixels, 98% of the limit | 3.3 s, 702 MB | 3.9 s, 778 MB |
-| One layer of long diagonals across 100 megapixels, 99% | 2.5 s, 703 MB | 4.8 s, 722 MB |
-| Cubics of 1,024 lines each, off a small canvas, 99.9% | 1.5 s, 18 MB | 4.4 s, 37 MB |
-| Refused at the limit: a trace of 250 MiB on 100 megapixels | 1.6 s, 926 MB | 4.3 s, 1,245 MB |
+| Run | Steps | Native | `kento.wasm` |
+|---|---|---|---|
+| 21 layers each covering 100 megapixels | 98% | 3.1 s, 702 MB | 3.8 s, 777 MB |
+| One layer of long diagonals across 100 megapixels | 99% | 2.4 s, 703 MB | 4.8 s, 722 MB |
+| 256 MiB of path data, unit squares on a small canvas | 92% | 1.8 s, 539 MB | 4.8 s, 558 MB |
+| 256 MiB of path data, segments that go nowhere | 88% | 1.7 s, 539 MB | 3.6 s, 558 MB |
+| Cubics of 1,024 lines each, off a small canvas | refused | 1.5 s, 18 MB | 4.0 s, 37 MB |
+| 250 MiB of path data on 100 megapixels | refused | 1.6 s, 926 MB | 3.9 s, 1,245 MB |
+| 7.2 million empty layers on 100 megapixels | refused | 2.3 s, 1,188 MB | 2.7 s, 1,423 MB |
 
-The last row is the most memory a drawing holds: the trace's text and its parsed path data, the cells and the
-picture.
+The last row is the most memory a drawing holds: every layer is parsed and held before the first is drawn, and
+the shortest layer is 37 bytes. That is about a third of `kento.wasm`'s 4 GiB.
 
 ## Modules
 

@@ -557,10 +557,16 @@ fn sized(what: &str, width: u32, height: u32) -> Result<(), Error> {
 /// Why a size has no area, or is over `MOST_SIDE` a side or `MOST_SIZE_PIXELS` in all, if it is: the bounds on
 /// every size kento resizes to, whether the settings give it or the caller asks for it.
 pub fn within_size(what: &str, width: u32, height: u32) -> Result<(), String> {
+    within_sides(what, u64::from(width), u64::from(height))
+}
+
+/// `within_size` for sides that may be past what a `u32` holds, such as a trace's width in its units.
+pub fn within_sides(what: &str, width: u64, height: u64) -> Result<(), String> {
     if width == 0 || height == 0 {
         return Err(format!("{what} is {width} × {height}: it has no area"));
     }
-    if width.max(height) > MOST_SIDE || u64::from(width) * u64::from(height) > MOST_SIZE_PIXELS {
+    // the product only once both sides are within MOST_SIDE, so it can't overflow
+    if width.max(height) > u64::from(MOST_SIDE) || width * height > MOST_SIZE_PIXELS {
         return Err(format!(
             "{what} is {width} × {height}: it must be at most {MOST_SIDE} a side and {MOST_SIZE_PIXELS} pixels in all"
         ));

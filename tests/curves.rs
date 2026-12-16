@@ -481,4 +481,6 @@ fn draw_refuses_a_size_before_it_reads_the_trace_and_a_trace_too_long_unread() {
         )
     );
     assert!(!out.exists());
+    // the file is sparse where the file system allows, but 257 MiB long all the same
+    std::fs::remove_file(&long).unwrap();
 }
