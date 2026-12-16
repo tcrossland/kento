@@ -185,12 +185,15 @@ Suggested model: Sonnet 5.5.
 
 ## Stage 6 — Hook-up in comic-spec, and every artwork   [current]
 Suggested model: Opus 5.5.
-- [ ] Before the hook-up, decide in an ADR how comic-spec runs kento: a native binary as a subprocess, `kento.wasm`
+- [x] Before the hook-up, decide in an ADR how comic-spec runs kento: a native binary as a subprocess, `kento.wasm`
       under the `wasmtime` Python package (backlog item), or PyO3. Measure first: `kento.wasm` against native on
       the largest artwork, in time and in peak memory against wasm32's 4 GiB; and read the `wasmtime` package's
       licence from its own metadata
+- [ ] kento's first release, cut by the user, with `kento.wasm` attached and its SHA-256 given, for comic-spec to
+      pin ([ADR 0002](../design/0002-comic-spec-runs-kento-wasm.md))
 - [ ] In comic-spec, in its own session and worktree: `--curves kento` beside `--pixels`, with Python's fitter
-      still the default. `trace_art.py` writes the `curves` settings from an entry (`sizes`, the focus, the
+      still the default. Both stages run `kento.wasm` in process through the `wasmtime` package (ADR 0002), with
+      `$KENTO` naming a native build as the override; `--pixels kento` moves to it too. `trace_art.py` writes the `curves` settings from an entry (`sizes`, the focus, the
       layers' inks), hands kento the grids, and reads the trace back. An entry that sets `key_stroke` or `grade`
       is refused with it
 - [ ] `within` and `found_levels` call kento once per try; measure a `--levels` run against Python's
@@ -454,8 +457,20 @@ Suggested model: Sonnet 5.5.
   ubuntu-26.04-arm aarch64, and `wasm` passed every step on ubuntu-26.04 (164 and 6 unit tests in Wasm, then 8 and
   9 tests running `kento.wasm`). Merged as #11 (0f3d6b4); on main (run 49815285310) macOS arm64 passed too, and the
   Wasm job's tests. Every platform made the bytes in the one hash file; the stage is done.
+- 2026-12-16, Stage 6 — For ADR 0002, on macOS aarch64, *Sailing Boats — Night* (its original checked against the
+  entry's SHA-256) at its `high` level, with settings built from comic-spec's local `main` (15e0d66) as its tracer
+  would: pixels 2.75 s and 893 MiB natively, 4.98 s and 1,008 MiB under the `wasmtime` CLI 51.0.1, 4.91 s and
+  1,070 MiB through the `wasmtime` package 51.0.0 on Python 3.15.3; curves 0.20 s, 0.29 s and 0.28 s. The three
+  made the same grids and the same 52,489-byte trace. Near kento's limits (a 12,000 × 12,500 gradient PNG, blocks
+  and key 10,000 × 10,000, 16 inks, a line and a spray) the pixel stage took 2.70 GiB in 27.8 s natively and 2.90
+  GiB in 31.4 s in Wasm, the same grids. Under the package a refusal comes back as `err`, its reason on stderr.
+  comic-spec's local `main` is four commits ahead of its remote, the `--pixels kento` hook-up among them.
 
 ## Decisions
+- 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
+  a kento release pinned by SHA-256; a native binary named by `$KENTO` stays as the override — because one file
+  then serves every machine and is the build CI hashes, and no machine that traces needs Rust, for 1.8 times the
+  pixel stage's time. [ADR 0002](../design/0002-comic-spec-runs-kento-wasm.md) has the measurements.
 - 2026-12-16 — A `curves.focus` box with no area (`x0 >= x1` or `y0 >= y1`) is refused — because comic-spec's
   `entered` refuses one already, asking for `x0 < x1` and `y0 < y1`, so no artwork has one. (A reversed box holds
   no point, but one with `x0 == x1` holds the points on its edge.) A box past the frame is
