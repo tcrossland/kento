@@ -1,6 +1,6 @@
 # Plan: curve fitting   (approved 2026-12-16)
 
-**Status:** in progress — Stage 4 of 7
+**Status:** in progress — Stage 5 of 7
 
 ## Goal
 
@@ -151,7 +151,7 @@ Suggested model: Opus 5.5.
 - Acceptance: for every fixture, each cubic's eight floats equal Python's bit for bit, and the hashes are the
   same on every platform CI runs. A difference that can't be closed is handled by the rule above and recorded.
 
-## Stage 4 — Path data and layers   [current]
+## Stage 4 — Path data and layers   [done]
 Suggested model: Sonnet 5.5.
 - [x] `path_data`: the snap to whole units with halves to even, relative segments from the last rounded end,
       `h`, `v` and `l` for a cubic that is exactly a line once rounded, a segment that goes nowhere left out,
@@ -166,19 +166,19 @@ Suggested model: Sonnet 5.5.
 - Acceptance: `kento curves` on every fixture writes the trace Python's `document` writes from the same grids
   and sizes, byte for byte, at `decimals` 0 and 1 and with and without a focus.
 
-## Stage 5 — Stage hashes and CI   [not started]
+## Stage 5 — Stage hashes and CI   [current]
 Suggested model: Sonnet 5.5.
-- [ ] Curve cases in `tests/stages.rs`: each runs `kento pixels` then `kento curves --stages`, and every file
+- [x] Curve cases in `tests/stages.rs`: each runs `kento pixels` then `kento curves --stages`, and every file
       is hashed into `tests/fixtures/stages.sha256` — cases with a hole, patches meeting at a corner, a loop
       under ten points, a focus, a line and a spray, and both values of `decimals`
-- [ ] A test that each case's trace is the file Python made, kept beside the fixtures, so the hashes can't be
+- [x] A test that each case's trace is the file Python made, kept beside the fixtures, so the hashes can't be
       blessed away from Python unnoticed
-- [ ] Refusals tested through the binary: a missing grid, a grid of the wrong size, a value that is no ink
-- [ ] A CI job for `wasm32-wasip2`: the unit tests under Wasmtime as cargo's runner, then `kento.wasm` run under
+- [x] Refusals tested through the binary: a missing grid, a grid of the wrong size, a value that is no ink
+- [x] A CI job for `wasm32-wasip2`: the unit tests under Wasmtime as cargo's runner, then `kento.wasm` run under
       `wasmtime` on every stage case and curve fixture, against the same `stages.sha256` and expected files. The
       tests that start `kento` with `Command` can't run inside Wasm, so a native step runs the binary. A NaN's bits
       are Wasm's one nondeterminism, so none may reach the output (backlog item)
-- [ ] `docs/architecture.md` gains the curve stage: its steps, its modules and how each stays the same
+- [x] `docs/architecture.md` gains the curve stage: its steps, its modules and how each stays the same
       everywhere; `README.md` and `CHANGELOG.md` (Unreleased) gain the command
 - Acceptance: CI is green on Linux aarch64 and x86_64 and on `wasm32-wasip2` for the pull request, and on macOS
   aarch64 after the merge, all against one hash file.
@@ -395,6 +395,61 @@ Suggested model: Sonnet 5.5.
   Critical, no Warning, two Suggestions. It derived the `i128` bound from the limits and cited the checks above. One
   Suggestion, the README still saying kento will write a trace, is fixed in its own words; the other, the same in
   `CLAUDE.md`, is left for Stage 7, which rewrites that opening. No further run is due. Linux awaits CI.
+- 2026-12-16, Stage 4 — CI on 1c5052f (run 49808632334): `test` passed on ubuntu-26.04 x86_64 and
+  ubuntu-26.04-arm aarch64, so the traces and the stage hashes are the same on Linux as on macOS. Merged as #10
+  (e301a08); the stage is done.
+
+- 2026-12-16, Stage 5 — The curve cases among the stage hashes are the cases in `tests/fixtures/curves`, each at 0
+  and 1 decimals, `--stages` on the first: 88 hashes added, none moved. Between them they hold every kind the stage
+  names; counted on their Python loops: holes in seven of the eight (png-line-spray has none), loops touching at a
+  corner in seven (png-discs has none), loops of ten points or fewer in seven, a focus in two, and a line and a
+  spray in two. Their stage files and traces are compared with Python's in the stage test, blessing or not: with a
+  space added to one Python trace, `KENTO_BLESS=1` fails on it. The loops-and-cubics comparison in
+  `tests/curves.rs` moved into the stage test, which makes the same one.
+- 2026-12-16, Stage 5 — The refusals through the binary (a missing grid, a grid of the wrong size, a value that is
+  no ink) have been in `tests/curves.rs` since Stage 1 (6790a9c); nothing was added. `README.md` and `CHANGELOG.md`
+  have had the command since Stages 1 and 4; the Wasm job is CI, not a change a user sees, so the changelog gains
+  nothing.
+- 2026-12-16, Stage 5 — The Wasm job pins Wasmtime 51.0.1, the newest stable release: GitHub's `releases/latest`
+  named 48.0.11, a backported patch published minutes after it. Tried on macOS aarch64 with Rust 1.100.0 and
+  Wasmtime 51.0.1 from Homebrew on f4d28f4's tree, as the job runs it: the unit tests in Wasm, 164 and 6 of the
+  binary's (its two `cfg(unix)` tests aren't built for WASI), 29 s with the build; then the stage and curve tests
+  starting `kento.wasm`, 9 and 8, so every stage hash and every Python file matched. With `KENTO_WASM` naming a
+  missing file, 8 of the 9 stage tests fail, so the run does use the module. WASI 0.2 imposes two limits, which the
+  tests allow for and `docs/architecture.md` states: every failure exits 1 (WASI 0.2 carries only success or
+  failure, and `-S cli-exit-with-code` changes nothing), and a path that isn't UTF-8 is refused by Wasmtime before
+  kento starts.
+- 2026-12-16, Stage 5 — Definition of Done commands run on macOS aarch64 on f4d28f4's tree: `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo build --release`, `cargo test` and `cargo test --release`
+  passed (164 unit tests, 8 of the binary, 8 of `kento curves`, 9 stage tests). No earlier stage hash moved.
+  Linux and the Wasm job await CI, and macOS the merge.
+- 2026-12-16, Stage 5 — Pre-merge review of `e301a08..9ad477a`, thorough: `/code-review high` (three findings,
+  no figures of its own), then `minnel:code-reviewer` on Sonnet at high effort (5 min 42 s, 103,925 tokens): no
+  Critical, two Warnings, five Suggestions. It reran fmt, clippy and the stage and curve tests on 9ad477a, ran the
+  Wasm job's steps locally (a logging `wasmtime` shim saw 51 calls), checked that the 76 blessed hashes of Python
+  files equal those files' hashes, and confirmed the no-NaN reasoning. Warnings: the stage test no longer checks
+  that kento writes the same set of stage files as Python, so a bless can drop one unnoticed (reproduced); and the
+  Wasm job hasn't run in Actions yet. Suggestions: under Wasm, test that a non-UTF-8 path is refused rather than
+  skip; clippy for `wasm32-wasip2`; Wasmtime's download has no checksum pin; a `debug_assert!` that the cubics
+  written are finite; the shared `scratch` helper.
+- 2026-12-16, Stage 5 — After the review (83d8675, 4799dcb): the curve cases' stage file names must equal the `.txt`
+  files in the case's Python folder, blessing or not (with a stray `3-cubics-3-line.txt` added to `png-discs`,
+  `KENTO_BLESS=1` fails on it); under Wasm the non-UTF-8 path test checks that Wasmtime refuses the path, exit 1 and
+  nothing written; the Wasm job lints for `wasm32-wasip2`; and Wasmtime is fetched from its release and checked
+  against the SHA-256 GitHub records for the asset, in place of the setup action (the step run here with `shasum`
+  standing in for `sha256sum` unpacks the Linux binary, and a wrong hash fails it; Wasmtime's own LICENSE in the
+  tarball is Apache 2.0). Left: the `debug_assert!` on finite cubics and the shared `scratch`. The Warning that the
+  Wasm job hasn't run in Actions closes with the pull request's CI.
+- 2026-12-16, Stage 5 — Definition of Done commands run on macOS aarch64 on 4799dcb's tree: `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings` (and for `wasm32-wasip2`), `cargo build --release`, `cargo test` and
+  `cargo test --release` passed (164, 8, 8, 9); the Wasm job's tests passed too (164 and 6 in Wasm, then 8 and 9
+  starting `kento.wasm`). No stage hash moved.
+- 2026-12-16, Stage 5 — Re-run on `2c903da..01acbdc`, standard: `/code-review medium` (one nit, no figures of its
+  own), then `minnel:code-reviewer` on Sonnet at medium effort (30 s, 23,404 tokens): no Critical, no Warning. It
+  confirmed each fix, the Wasmtime hash against GitHub's digest, and the stage tests (9 passed). The nit, rated a
+  Suggestion, is left: under Wasm the non-UTF-8 test matches Wasmtime's wording, which can change only when the
+  pin moves, and its exit-code and nothing-written checks stand without it. No further run is due. Linux and the
+  Wasm job await the pull request's CI, and macOS the merge.
 
 ## Decisions
 - 2026-12-16 — A `curves.focus` box with no area (`x0 >= x1` or `y0 >= y1`) is refused — because comic-spec's

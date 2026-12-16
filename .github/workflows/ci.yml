@@ -54,3 +54,48 @@ jobs:
         run: cargo test --locked
       - name: Test, release build
         run: cargo test --locked --release   # the binary users run, so the hashes are of its output
+
+  wasm:
+    # wasm32-wasip2 fixes integer and IEEE 754 float semantics and compiles libm in, so it tests the same-bytes
+    # claim on a machine unlike the others: a 32-bit usize, no SIMD in zune-jpeg, and no maths from the platform.
+    # A NaN's bits are Wasm's one nondeterminism, so none may reach the output (docs/architecture.md says why none
+    # does). The integration tests start kento with Command, which Wasm can't, so they run natively and start
+    # kento.wasm under Wasmtime (KENTO_WASM), against the same stages.sha256 and expected files.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain rust-toolchain.toml names, with the wasm32-wasip2 target
+        run: rustup toolchain install --no-self-update && rustup target add wasm32-wasip2
+      - name: Install Wasmtime 51.0.1, checked against the SHA-256 GitHub records for its release asset
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/wasmtime.tar.xz" \
+            https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.1/wasmtime-v51.0.1-x86_64-linux.tar.xz
+          echo "8c811009ab8a6eb455848db88de26b4f907fda6369327eb8f836e2c1c05f48f8  $RUNNER_TEMP/wasmtime.tar.xz" | sha256sum --check
+          tar -xJf "$RUNNER_TEMP/wasmtime.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/wasmtime-v51.0.1-x86_64-linux" >> "$GITHUB_PATH"
+      - name: Cache Cargo's downloads and the dependencies' builds
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: cargo-wasm32-wasip2-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: cargo-wasm32-wasip2-
+      - name: Lint, for wasm32-wasip2
+        run: cargo clippy --locked --target wasm32-wasip2 --all-targets -- -D warnings
+      - name: Unit tests, in Wasm under Wasmtime
+        # The tests that read the fixtures find them at the same path inside the module as outside.
+        env:
+          CARGO_TARGET_WASM32_WASIP2_RUNNER: wasmtime run --dir ${{ github.workspace }}::${{ github.workspace }}
+        run: cargo test --locked --target wasm32-wasip2 --lib --bins
+      - name: Build kento.wasm
+        run: cargo build --locked --release --target wasm32-wasip2
+      - name: Stage and curve tests, running kento.wasm
+        run: KENTO_WASM="$PWD/target/wasm32-wasip2/release/kento.wasm" cargo test --locked --release --test stages --test curves
