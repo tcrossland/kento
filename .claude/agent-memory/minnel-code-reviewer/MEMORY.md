@@ -6,3 +6,4 @@
 - [kento memory notes](kento-memory-notes.md) — peak memory at 150 MP, the work limits, worst passing loop (Hilbert recipe), how to measure
 - [kento trace notes](kento-trace-notes.md) — Stage 4 path data and layers vs Python, i128 bound checked, dated 2026-12-16
 - [kento wasm notes](kento-wasm-notes.md) — Stage 5 stage hashes for curves, Wasm CI job, KENTO_WASM harness, bless mutation, dated 2026-12-16
+- [kento rectify notes](kento-rectify-notes.md) — Stage 1 rectify/optional inks: pre-read checks, memory, doc-staleness spots, dated 2026-12-16
