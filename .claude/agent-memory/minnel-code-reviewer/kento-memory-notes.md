@@ -1,6 +1,6 @@
 ---
 name: kento-memory-notes
-description: Peak memory of kento on 150 MP originals before and after the 2026-12-16 memory cut, how to measure it, and what still costs memory
+description: Peak memory of kento on 150 MP originals, the 2026-12-16 memory cut, the work limits and loop cap, the worst passing loop (Hilbert recipe), how to measure
 metadata:
   type: project
 ---
@@ -40,3 +40,11 @@ See [[kento-review-notes]].
   2^27 = 134,217,728 corners takes a 2 GiB capacity (3 GiB while it reallocates). The measured 133.3M-corner tree is
   0.7% under that step; the derived ceiling is 2WH+W+H = 200M edges at 100 MP, so the doc's "under 3 GiB" is not
   derived. `hold` is a cumulative count over the run, not a simultaneous one. Tests pass in debug (177/10/12/2/9).
+- Loop cap, 6e0d93d (2026-12-16): `loops::next_within(most)` stops a walk at MOST_POINTS corners, so the pre-charge Vec
+  is at most 128 MiB. The worst passing run is ONE loop of exactly 2^24 corners (`hold` is cumulative, so only one fits):
+  a Hilbert curve of order 11 drawn 1 px wide on a 4,095 square, one ink, grid 1, decimals 0, min_area 0, tolerance 0,
+  `kento curves`, passes at 1.53 GB native (3.5 s) and 2.47 GB in kento.wasm (5.9 s); with `--stages` it is refused
+  at 2.63 GB. Tolerance 1.3: 0.60 GB. Derived: about 128 B a point (middles 8, cubics 64 x 1.5 while growing, u 8,
+  corners 16). Combs and spirals hit MOST_VISITS near 2M corners (skeleton visits grow faster than N), so use a
+  Hilbert curve (about 19 skeleton visits a point) for a big loop that passes. The doc's "second row is the most a
+  run that passes can hold" (1,115 MB) was false by 2.2x; still under 4 GiB.
