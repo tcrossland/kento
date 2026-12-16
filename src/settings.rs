@@ -445,6 +445,10 @@ fn curves(c: &Curves, s: &Settings) -> Result<(), Error> {
                 "curves.focus.boxes reach more than {MOST_REACH} from the origin"
             ));
         }
+        // as comic-spec's `entered` refuses it, which asks for `x0 < x1` and `y0 < y1`
+        if let Some(b) = focus.boxes.iter().find(|b| b[0] >= b[2] || b[1] >= b[3]) {
+            return fail(format!("curves.focus.boxes has {b:?}, which has no area"));
+        }
     }
     for (what, over, found) in [
         ("line", &c.line, s.line.is_some()),
@@ -708,7 +712,7 @@ mod tests {
     }
 
     #[test]
-    fn a_focus_is_1_to_16_times_finer_and_within_reach() {
+    fn a_focus_is_1_to_16_times_finer_in_boxes_within_reach() {
         let focus = |boxes: serde_json::Value, detail: f64| {
             let mut curves = least_curves();
             curves["focus"] = serde_json::json!({"boxes": boxes, "detail": detail});
@@ -721,6 +725,11 @@ mod tests {
         assert!(refused(&focus(boxes, 16.5)).contains("detail is 16.5"));
         let far = serde_json::json!([[0, 0, 2e6, 10]]);
         assert!(refused(&focus(far, 2.0)).contains("reach more than"));
+        // left above right, or top below bottom, or a line
+        for b in [[10, 0, 0, 10], [0, 10, 10, 0], [5, 0, 5, 10]] {
+            let boxes = serde_json::json!([[0, 0, 10, 10], b]);
+            assert!(refused(&focus(boxes, 2.0)).contains("which has no area"));
+        }
     }
 
     #[test]

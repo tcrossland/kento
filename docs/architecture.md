@@ -16,7 +16,8 @@ Tracing runs in two stages, and each can be run on its own:
    **inks**), and masks for the key line and the spray. This is `kento pixels`.
 2. **Curve fitting** follows the edges of each ink and mask and fits them with Bézier curves, giving SVG path
    data. This is `kento curves`, which so far reads and checks the grids and writes the paper's layer, and for
-   `--stages` finds the loops round each layer's pixels; the [curve-fitting plan](plans/curve-fitting.md) has the rest.
+   `--stages` finds the loops round each layer's pixels and fits cubics to them; the
+   [curve-fitting plan](plans/curve-fitting.md) has the rest.
 
 Most of what follows describes the pixel stage.
 
@@ -104,8 +105,17 @@ level of `blocks.pgm` (each ink after the paper, covering every later ink too) a
 takes each layer as far as its **loops**: the closed boundaries of its pixels, as pixel corners, with the pixels
 on the right, so a patch runs clockwise and a hole anticlockwise. Where two patches meet at a corner the walk
 turns right, which keeps them separate loops. The loops and their corners come in the order comic-spec's Python
-fitter gives them, because it is the order of the trace's subpaths. `--stages <dir>` writes them as text, a file a
-layer and a loop a line. Without it they aren't found yet, since nothing else uses them.
+fitter gives them, because it is the order of the trace's subpaths.
+
+Each loop is then fitted with cubic Béziers, by a port of the same fitter. The loop's **corners** are the points of
+its Douglas-Peucker skeleton where it turns by more than 55°; each run between two corners is fitted by
+Schneider's least squares and split where it strays furthest, until every piece is within the tolerance. A loop
+of ten points or fewer is drawn straight from point to point, and a run with a point in a focus box is fitted
+`detail` times closer.
+
+`--stages <dir>` writes each layer's loops, the indices of their corners and their cubics as text, a file each
+and a loop a line, with each cubic's floats as their 16 hexadecimal digits so two fitters can be compared bit for
+bit. Without it nothing is fitted yet, since the path data that would use the cubics is still to come.
 
 ## Modules
 
@@ -113,7 +123,7 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 
 | Module | What it holds |
 |---|---|
-| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; and `curves`, which asks for each grid by name, checks it against the settings and returns the trace's text, and the loops as stages if asked |
+| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; and `curves`, which asks for each grid by name, checks it against the settings and returns the trace's text, and the loops, corners and cubics as stages if asked |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
 | `settings.rs` | The settings schema for both stages and `parse`, which refuses an unknown key and checks every value before any pixel work |
 | `decode.rs` | JPEG and PNG to 8-bit RGB, with the size limits |
@@ -123,6 +133,7 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 | `blocks.rs` | Sorting into inks: calls the median and the mode, finds the nearest ink in sRGB or Oklab, and keeps inks to boxes |
 | `key.rs` | The line and the spray: the key's grey, its neighbourhood, the thresholds, and the spray kept over its inks |
 | `loops.rs` | The loops round a layer's pixels, one at a time, their areas and the middles of their edges, all in integers |
+| `fit.rs` | A loop's corners and the cubics fitted to it, Python's arithmetic step for step |
 | `raster.rs` | The two picture types: `Rgb`, three bytes a pixel, and `Grey`, one byte a pixel |
 | `netpbm.rs` | Writing pictures as binary PPM and PGM, and reading a PGM back as a grid |
 | `trace.rs` | The trace: its layers written as compact JSON |
@@ -172,6 +183,11 @@ platform does alike.
   operations and `libm`'s `pow` and `cbrt`, and its distances are only compared, never written.
 - **The loops** are integer throughout, and their order comes from the order the pixels are read in, never from
   a hash table's.
+- **The fit** is floats throughout, so it repeats Python's arithmetic: the same order of operations, no fused
+  multiply-add, and the same tie rules. Every length is between points on the half-pixel lattice, so its sum of
+  squares is exact and `sqrt` gives the double Python's `hypot` gives; a test holds that over every pair up to
+  2,000 pixels apart. A square is `x*x`, never a call to `pow`, whose result on macOS is not always correctly
+  rounded. The one function outside IEEE 754 is `libm`'s `acos`, whose result is only compared with 55°.
 - **The line and the spray** are integer throughout. The grey's weights are whole ten-thousandths, and each
   threshold is read to a hundredth of a percent and compared without division.
 - **Writing** uses the shortest netpbm header the format allows, so a picture is always the same bytes.
@@ -199,5 +215,5 @@ source and how it was made.
 
 ## Still to come
 
-The curve stage's outlines, fit and path data, and `kento trace` for both stages in one run: see the
+The curve stage's path data and layers, and `kento trace` for both stages in one run: see the
 [curve-fitting plan](plans/curve-fitting.md).

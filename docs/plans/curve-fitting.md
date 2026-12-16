@@ -133,20 +133,20 @@ Suggested model: Sonnet 5.5.
 
 ## Stage 3 — Corners and the fit   [current]
 Suggested model: Opus 5.5.
-- [ ] Decide whether a focus box with its corners the wrong way round is refused (Python's `boxed` finds nothing
+- [x] Decide whether a focus box with its corners the wrong way round is refused (Python's `boxed` finds nothing
       in one), and measure the fit on a single loop of 133 million corners
-- [ ] `corners`: Douglas-Peucker from the first point and the point furthest from it, then the turns over 55°
+- [x] `corners`: Douglas-Peucker from the first point and the point furthest from it, then the turns over 55°
       — files: `src/fit.rs`
-- [ ] `fit`: Schneider's least squares, four Newton steps when the error is within sixteen times the bound, the
+- [x] `fit`: Schneider's least squares, four Newton steps when the error is within sixteen times the bound, the
       split at the worst point with one tangent shared there, and the fallback to control points a third of the
       chord along, on an explicit stack in Python's order
-- [ ] `outline`: loops of ten points or fewer as straight segments, a loop with no corner fitted as one run,
+- [x] `outline`: loops of ten points or fewer as straight segments, a loop with no corner fitted as one run,
       and a run with a point in a focus box fitted `detail` times closer
-- [ ] `round_ties_even` added to the functions `CLAUDE.md`'s float invariant names; no `mul_add` in this module
-- [ ] A test over every pair of half-pixel differences up to 2,000 each way that Python's `math.hypot` and kento's
+- [x] `round_ties_even` added to the functions `CLAUDE.md`'s float invariant names; no `mul_add` in this module
+- [x] A test over every pair of half-pixel differences up to 2,000 each way that Python's `math.hypot` and kento's
       `sqrt` of the sum give the same double; the Python half is run once and its result recorded under
       Deviations
-- [ ] `--stages` writes the corner indices and the cubics, floats as hexadecimal digits, and the fixtures'
+- [x] `--stages` writes the corner indices and the cubics, floats as hexadecimal digits, and the fixtures'
       expected files come from Python as in Stage 2
 - Acceptance: for every fixture, each cubic's eight floats equal Python's bit for bit, and the hashes are the
   same on every platform CI runs. A difference that can't be closed is handled by the rule above and recorded.
@@ -174,23 +174,36 @@ Suggested model: Sonnet 5.5.
 - [ ] A test that each case's trace is the file Python made, kept beside the fixtures, so the hashes can't be
       blessed away from Python unnoticed
 - [ ] Refusals tested through the binary: a missing grid, a grid of the wrong size, a value that is no ink
+- [ ] A CI job for `wasm32-wasip2`: the unit tests under Wasmtime as cargo's runner, then `kento.wasm` run under
+      `wasmtime` on every stage case and curve fixture, against the same `stages.sha256` and expected files. The
+      tests that start `kento` with `Command` can't run inside Wasm, so a native step runs the binary. A NaN's bits
+      are Wasm's one nondeterminism, so none may reach the output (backlog item)
 - [ ] `docs/architecture.md` gains the curve stage: its steps, its modules and how each stays the same
       everywhere; `README.md` and `CHANGELOG.md` (Unreleased) gain the command
-- Acceptance: CI is green on Linux aarch64 and x86_64 for the pull request and on macOS aarch64 after the merge,
-  all against one hash file.
+- Acceptance: CI is green on Linux aarch64 and x86_64 and on `wasm32-wasip2` for the pull request, and on macOS
+  aarch64 after the merge, all against one hash file.
 
 ## Stage 6 — Hook-up in comic-spec, and every artwork   [not started]
 Suggested model: Opus 5.5.
+- [ ] Before the hook-up, decide in an ADR how comic-spec runs kento: a native binary as a subprocess, `kento.wasm`
+      under the `wasmtime` Python package (backlog item), or PyO3. Measure first: `kento.wasm` against native on
+      the largest artwork, in time and in peak memory against wasm32's 4 GiB; and read the `wasmtime` package's
+      licence from its own metadata
 - [ ] In comic-spec, in its own session and worktree: `--curves kento` beside `--pixels`, with Python's fitter
       still the default. `trace_art.py` writes the `curves` settings from an entry (`sizes`, the focus, the
       layers' inks), hands kento the grids, and reads the trace back. An entry that sets `key_stroke` or `grade`
       is refused with it
 - [ ] `within` and `found_levels` call kento once per try; measure a `--levels` run against Python's
+- [ ] For each artwork, the longest loop and the time kento spends in `corners` and in `fit`: the work budget in
+      the backlog is set from the largest count they need, and the faster Douglas-Peucker moves to Next if any
+      artwork comes near the budget or spends most of its time in `corners` (see Decisions)
 - [ ] On the machine that made the committed traces, run `--check` over all 27 artworks with ImageMagick's
       pixels and kento's curves: each of the 108 traces must be the committed text. Then the same comparison with
       kento's pixels, Python's curves against kento's
 - [ ] Each artwork that differs is followed to the step where the two part, with `--stages`, and fixed in kento
       or settled by the rule above
+- [ ] Before the comparison: `_worst` and `_reparameterise` in `trace_art.py` square by multiplying (`x*x` for
+      `x**2`), as kento does (Stage 3's Deviations), and the committed traces that moves are made again
 - Acceptance: comic-spec's tests pass with either fitter; all 108 traces are identical between the two fitters,
   with both sources of pixels; the timings are recorded under Deviations.
 
@@ -282,8 +295,82 @@ Suggested model: Sonnet 5.5.
   above), three Suggestions. The Warning and the wording were fixed afterwards and checked against the findings,
   with no third run. Left: the plan's "Out of scope" names comic-spec's `main` at 15e0d66, a commit that was not yet
   on GitHub.
+- 2026-12-16, Stage 3 — Python's `x**2` is not kento's `x*x` on macOS: CPython's `**` calls the platform's `pow`,
+  and macOS's `pow(x, 2)` is not correctly rounded, where `x*x` is. On Python 3.15.3, macOS 27.2.1 aarch64, 2,578
+  of 2,000,000 random doubles in ±50 squared differently, and one cubic of the fixtures differed by a unit in the
+  last place (jpeg-line-spray's line, the 212th loop, its first control point's y). So Python's own fit can differ
+  between macOS and Linux. By the rule above, kento keeps `x*x`; `make.py` writes Python's two squares as
+  products before it runs the fitter, and Stage 6 makes the same change in comic-spec. With that change every
+  corner and cubic of the seven cases is Python's, bit for bit; `hypot` needed nothing. Stage 4 should watch
+  `min_area/detail**2` in `trace` the same way, when `detail` is not a whole number.
+- 2026-12-16, Stage 3 — Python's half of the `hypot` test, run once on Python 3.15.3, macOS aarch64: the SHA-256
+  of `math.hypot(a/2, b/2)` for `a` and `b` from 0 to 4,000, each as 8 bytes big end first, `a` the outer loop, is
+  `4857f01b5fe9a73ee29d57bcc6c099333e8e4d0a1b84891e29762de449c211ae` (2.1 s). Signs are left out: CPython's
+  `hypot` takes the sizes first. kento's test computes the same hash from its square roots in 2.9 s unoptimised.
+- 2026-12-16, Stage 3 — The fixtures moved from `tests/fixtures/loops/` to `tests/fixtures/curves/`, since they
+  now hold corners and cubics, which bring them to 1.8 MB. `jpeg-only` and `png-line-spray` gained a focus with
+  `detail` 3, the second's boxes at sides that 140/600 doesn't scale exactly; a first choice of boxes reached no
+  loop, so it was moved, and now changes three of the four layers' cubics.
+- 2026-12-16, Stage 3 — The fit on one long loop, through the release binary on macOS aarch64, in a build not
+  committed that fits without `--stages` and counts what it made. The grid is a comb built to the review's
+  description, not its own grid, at 16,384 × 6,103: the top row, a tooth at every column `x` with `x mod 3 = 0`, and
+  a leaf of one pixel to its right on even rows and to its left on odd rows, so the holes between leaves touch at
+  corners and join the outside. One loop of 133,326,140 points, 16,387 corners and
+  111,268 cubics took 931 s, 2.34 GB peak. Nearly all of it is the Douglas-Peucker in `corners` (a sample of the
+  running process showed nothing else), which is quadratic here, since each split peels off about one tooth: the
+  same comb 1,024, 2,048 and 4,096 wide took 4.1 s, 15.4 s and 59.2 s (150 MB, 297 MB and 590 MB peak). The fit's
+  own splits have the same worst case. Python's `_simplify` is the same algorithm. A work budget that refuses such
+  a grid is in the backlog, ahead of the first release.
+- 2026-12-16, Stage 3 — Definition of Done commands run on macOS aarch64 on 7313c1f's tree: `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo build --release`, `cargo test` and `cargo test --release`
+  passed (144 unit tests, 8 of the command line, 8 of `kento curves` through the binary, 9 stage cases). No stage
+  hash moved. 62e998c changes only the backlog. Linux is left to CI.
+- 2026-12-16, Stage 3 — Pre-merge review of `1fe505c..be97aa2`, thorough: `/code-review high`, run in the session
+  with no figures of its own (six nits), then `minnel:code-reviewer` on Sonnet at high effort (10 min 14 s, 113,748
+  tokens): no Critical, four Warnings, seven Suggestions. It reran the checks above on be97aa2's tree
+  (the same counts), regenerated the fixtures unchanged, and fuzzed 1,560 random grids (about 450,000 loops, 88
+  with no corner, focus `detail` 1 to 16) against Python with its squares as products: every corner and cubic the
+  same. Warnings: `boxed`'s edges and `outline`'s no-corner branch are unguarded by any test that fails on a change;
+  `--stages` at the limit takes about 4.5 GB, not 2.34 (34 bytes a corner measured on a 4,096-wide comb,
+  extrapolated); and the reason given for refusing a box with no area is wrong for `x0 == x1`, whose edges hold
+  points. Linux awaits CI.
+- 2026-12-16, Stage 3 — After the review: `boxed`'s edges are tested with boxes that hold one loop point on an edge
+  or a corner and boxes that stop short of it, and the test fails if the edges are made strict; a new case,
+  `png-discs`, holds three loops with no corner, compared with Python, and fails if the smooth run's tangent is off
+  by one; the refusal's reason is corrected (the commit that added it gives the wrong one); `Box` is `FocusBox`;
+  the doc on `hypot`, `x**2` and `acos` says what was tested. `--stages` memory, through the release binary on the
+  4,096-wide comb (33,334,588 corners): 1.22 GB peak as reviewed, 913 MB once each loop's text is written in place
+  and its corners dropped before its fit, about 27 bytes a corner, so about 3.7 GB at 133 million (extrapolated, not
+  run). The work budget in the backlog is to bound memory as well as time.
+- 2026-12-16, Stage 3 — Definition of Done commands run on macOS aarch64 on 5045904's tree: `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo build --release`, `cargo test` and `cargo test --release`
+  passed (145 unit tests, 8 of the command line, 8 of `kento curves` through the binary, 9 stage cases). No stage
+  hash moved.
+- 2026-12-16, Stage 3 — Re-run on `f43e57b..5e063aa`, standard: `/code-review medium` (one nit, the record above,
+  fixed in 5e063aa), then the reviewer on Sonnet at medium effort (20 s, 36,062 tokens): no Critical, no Warning. It
+  ran `cargo test --release`, clippy and fmt again (the same counts) and confirmed each earlier finding fixed. One
+  Suggestion, left: the `pow` claim is untested in the repository, though the count behind it is recorded above. No
+  further run is due; later work is checked against the Definition of Done. Linux awaits CI.
 
 ## Decisions
+- 2026-12-16 — A `curves.focus` box with no area (`x0 >= x1` or `y0 >= y1`) is refused — because comic-spec's
+  `entered` refuses one already, asking for `x0 < x1` and `y0 < y1`, so no artwork has one. (A reversed box holds
+  no point, but one with `x0 == x1` holds the points on its edge.) A box past the frame is
+  still allowed, as far as `MOST_REACH`.
+- 2026-12-16 — The fit's stage files are `2-corners-<place>-<name>.txt` and `3-cubics-<place>-<name>.txt`, a line
+  for each loop in `1-loops-`, so line n of each is the same loop, every loop fitted before any `min_area`. A
+  corners line is the indices, a space between, or `-` for a loop of ten points or fewer, where none are looked
+  for; a cubics line is the cubics, a space between, each its eight floats as 16 hexadecimal digits with a comma
+  between.
+- 2026-12-16 — The quadratic Douglas-Peucker stays as Python wrote it, bounded by a work budget (backlog, Next),
+  and an exact faster version waits under Later — because a faster Douglas-Peucker would not remove the worst
+  case, since the fit's splits are quadratic too and their float sums can't be regrouped without changing the
+  bits, so the budget is needed anyway; because no real artwork has been shown slow, only a grid built to be; and
+  because a segment tree of hulls, an integer distance and Python's tie rule are a few hundred lines that could
+  part from Python before Stage 6 has proved the port. It moves up if Stage 6's measure shows an artwork near the
+  budget or spending most of its time in `corners`.
+- 2026-12-16 — Midpoints stay in half pixels until a point is read, and a run is a place in its loop, not a copy —
+  because Python's copies of runs would double the memory of a long loop, and the halving is exact either way.
 - 2026-12-16 — The loops' stage files are `1-loops-<place>-<name>.txt`, a loop a line and its corners as `x,y`
   with a space between; `<place>` is the layer's place in the trace, the paper being 0 — because two ink names that
   differ only in case would be one file on macOS without it. Every loop is written, before any `min_area`.

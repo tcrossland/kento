@@ -29,8 +29,10 @@ curve fitting follows once that stage is byte-identical across platforms. Its fi
   image-processing crate with platform-specific vector paths (`imageproc`, `fast_image_resize` and the like).
 - **Integers per pixel, floats only where every platform agrees.** Per-pixel work is integer. Floats (resize
   weights, Oklab, the corners' map) use only what IEEE 754 defines exactly or correctly rounded (`+ − × ÷`, and
-  `sqrt`, `abs`, `floor`, `round` and `mul_add`, as `clippy.toml` lists) and `libm`, and each result is rounded
-  to an integer, or only compared, before it touches a pixel.
+  `sqrt`, `abs`, `floor`, `round`, `round_ties_even` and `mul_add`, as `clippy.toml` lists) and `libm`, and each
+  result is rounded to an integer, or only compared, before it touches a pixel. The curve fitter (`src/fit.rs`) is
+  Python's arithmetic step for step, so it uses no `mul_add`, which Python never fuses, and squares with `x*x`;
+  Python's `x**2` is the platform's `pow`, so comic-spec squares by multiplying too.
   Transcendental functions come from the `libm` crate, never `f64::sin` and kin; `clippy.toml` refuses them.
 - **The original is untrusted.** A file over 512 MiB is refused, and `kento` reads no further. One over 16,384
   pixels a side or 150 megapixels is refused from its header, before its pixels are decoded, and a truncated file

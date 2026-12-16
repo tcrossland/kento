@@ -1,8 +1,9 @@
 # The standard library's float maths below calls the platform's maths library (or LLVM's own lowering),
 # whose results differ in the last bit between macOS and Linux. kento's output must be byte-identical on every
-# platform, so it uses the pure-Rust `libm` crate for these instead. `sqrt`, `floor`, `round`, `abs` and
-# `mul_add` stay allowed: IEEE 754 defines them exactly or correctly rounded, so every platform agrees, even
-# where one goes through the platform's maths library (as `mul_add` does without hardware FMA).
+# platform, so it uses the pure-Rust `libm` crate for these instead. `sqrt`, `floor`, `round`,
+# `round_ties_even`, `abs` and `mul_add` stay allowed: IEEE 754 defines them exactly or correctly rounded, so every
+# platform agrees, even where one goes through the platform's maths library (as `mul_add` does without hardware
+# FMA). The curve fitter, `src/fit.rs`, uses no `mul_add`: it is Python's arithmetic, which never fuses.
 disallowed-methods = [
     { path = "f64::sin", reason = "calls the platform's libm: use the `libm` crate" },
     { path = "f64::cos", reason = "calls the platform's libm: use the `libm` crate" },
