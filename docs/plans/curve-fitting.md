@@ -548,6 +548,16 @@ Suggested model: Sonnet 5.5.
   loses its template's comments and placeholders. The commands were run with the released `kento.wasm` (its
   trace is `tests/fixtures/curves/jpeg-line-spray/trace-0.json`, and the native build's is the same); the
   download URL answers 404 until the repository is public. Stage 7's README step then makes the two commands one.
+- 2026-12-16, Stage 6 — Pre-merge review of `5e7b09a..4e7f154`, light: `minnel:code-reviewer` on Sonnet at low
+  effort (21 s, 25,932 tokens): no Critical, one Warning, three Suggestions. The Warning: the README's settings
+  list put `line` and `spray` under `key`, where they are keys of their own beside it, and kento refuses unknown
+  keys. Suggestions: say the download goes in the clone for the first trace; update the README when Stage 7 makes
+  the two commands one (already a Stage 7 step); and check the reviewer's notes for personal data before going
+  public (a search of every tracked file for email addresses and absolute paths had found none). The branch
+  merged before the findings were fixed; the next entry fixes them.
+- 2026-12-16, Stage 6 — After that review, on its own branch: the README's settings list gives `key`, `line` and
+  `spray` a line of their own, in the wording the Warning suggested, and the first trace says `kento.wasm` is
+  downloaded or copied to the clone's root. Prose only, with the suggested wording, so no re-run is due.
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
