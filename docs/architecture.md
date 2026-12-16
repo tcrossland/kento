@@ -224,14 +224,15 @@ which is pure Rust.
   `main` and on a run started by hand. Every job compares against the same hash file, so the platforms that ran
   made the same bytes. The hashes are recorded on macOS, so a pull request's run doesn't check macOS itself;
   the run on `main` does.
-- **The Wasm job** builds kento for `wasm32-wasip2`, a machine unlike the others: a 32-bit `usize`, no vector
-  code in zune-jpeg, and no maths from a platform. `.cargo/config.toml` builds it with Wasm's fixed-width SIMD
+- **The Wasm job** builds kento for `wasm32-wasip2`, a machine unlike the others: a 32-bit `usize`, no vector code
+  in zune-jpeg, and no maths from a platform. `.cargo/config.toml` builds it with Wasm's fixed-width SIMD
   (`simd128`), whose results are as exact as scalar code's: the compiler's vectorised loops, `memchr` and
-  `simd-adler32` use it. Never relaxed SIMD, whose results may differ between hosts. It runs the unit tests under Wasmtime as Cargo's runner, then
-  the stage and curve tests natively with `KENTO_WASM` naming `kento.wasm`, so they start it under `wasmtime`
-  in place of the native binary and hold it to the same hashes and expected files. WASI 0.2 imposes two limits,
-  which those tests allow for: a program's exit is only success or failure, so under Wasmtime a command-line
-  mistake exits 1, not 2; and arguments are strings, so a path that isn't UTF-8 is refused before kento starts.
+  `simd-adler32` use it. Never relaxed SIMD, whose results may differ between hosts. It runs the unit tests under
+  Wasmtime as Cargo's runner, then the stage and curve tests natively with `KENTO_WASM` naming `kento.wasm`, so
+  they start it under `wasmtime` in place of the native binary and hold it to the same hashes and expected files.
+  WASI 0.2 imposes two limits, which those tests allow for: a program's exit is only success or failure, so under
+  Wasmtime a command-line mistake exits 1, not 2; and arguments are strings, so a path that isn't UTF-8 is refused
+  before kento starts.
 - **A release**, once published, builds `kento.wasm` from its tag with no cache (`.github/workflows/release.yml`),
   checks that the tag names the version it reports, and runs the stage and curve tests on that file, with a
   read-only token. A second job, which runs none of kento's code, attaches the file with `kento.wasm.sha256`;

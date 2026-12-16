@@ -6,7 +6,7 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ### Changed
 
-- `kento.wasm` is built with WebAssembly's fixed-width SIMD (`simd128`): the pixel stage takes about 9% less time, and its output is unchanged.
+- `kento.wasm` is built with WebAssembly's fixed-width SIMD (`simd128`): the pixel stage takes about 9% less CPU time on the largest artwork, and its output is unchanged.
 
 ## [0.1.0] - 2026-12-16
 

@@ -1,4 +1,6 @@
 # kento.wasm uses Wasm's fixed-width SIMD: its results are as exact as scalar code's, and every runtime kento
 # targets has it on by default. Never relaxed SIMD (`+relaxed-simd`), whose results may differ from host to host.
+# Cargo ignores these flags when RUSTFLAGS or CARGO_ENCODED_RUSTFLAGS is set, and builds a module without SIMD:
+# the same output, only slower. Add `-C target-feature=+simd128` to the variable if a build must set one.
 [target.wasm32-wasip2]
 rustflags = ["-C", "target-feature=+simd128"]
