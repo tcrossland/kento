@@ -117,6 +117,25 @@ fn work_is_reported_a_line_a_fitted_layer_and_changes_nothing() {
 }
 
 #[test]
+fn a_run_whose_trace_cant_be_written_reports_no_work() {
+    let dir = scratch("work-unwritten");
+    let (settings, grids) = sorted(&dir, SETTINGS);
+    let out = dir.join("missing").join("trace.json");
+    let ran = kento(&[
+        "curves".as_ref(),
+        &settings,
+        &grids,
+        "-o".as_ref(),
+        &out,
+        "--work".as_ref(),
+    ]);
+    assert_eq!(ran.status.code(), Some(1));
+    let said = String::from_utf8(ran.stderr).unwrap();
+    assert!(said.contains("trace.json"), "{said}");
+    assert!(!said.contains("\"layer\""), "{said}");
+}
+
+#[test]
 fn settings_without_curves_are_refused() {
     let dir = scratch("no-curves");
     let plain = &SETTINGS[..SETTINGS.find(r#""curves""#).unwrap()];

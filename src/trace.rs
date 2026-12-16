@@ -30,10 +30,12 @@ pub struct Tracing {
     pub scale: [f64; 2],
     /// The decimal places a coordinate is written to.
     pub decimals: u32,
+    /// Whether to time the fit, which reads the clock twice a loop.
+    pub timed: bool,
 }
 
 /// What one grid at one level came to.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Traced {
     /// The path data, to be filled even-odd.
     pub d: String,
@@ -44,12 +46,14 @@ pub struct Traced {
     pub effort: Effort,
 }
 
-/// What fitting one grid's loops took: how many were fitted, the longest of them in points, and their work summed.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// What fitting one grid's loops took: how many were fitted, the longest of them in points, and their work and
+/// times summed. With the stages kept, every loop is fitted, those the trace leaves out too, and counted.
+#[derive(Debug, Clone, Copy, Default)]
 pub struct Effort {
     pub loops: u64,
     pub longest: usize,
     pub work: fit::Work,
+    pub times: fit::Times,
 }
 
 /// The pixels of `grid` valued `level` or more, traced: a subpath per patch and per hole, those under the least
@@ -79,11 +83,12 @@ pub fn traced(grid: &Grey, level: u8, how: &Tracing, keep_stages: bool) -> Trace
         if !kept && stages.is_none() {
             continue;
         }
-        let outline = fit::outline(&middles, how.tolerance, boxes, how.detail);
+        let outline = fit::outlined(&middles, how.tolerance, boxes, how.detail, how.timed);
         effort = Effort {
             loops: effort.loops + 1,
             longest: effort.longest.max(middles.len()),
             work: effort.work + outline.work,
+            times: effort.times + outline.times,
         };
         if let Some([_, sharp, fitted]) = &mut stages {
             fit::corners_line(sharp, outline.corners.as_deref());
@@ -198,6 +203,7 @@ mod tests {
             least: None,
             scale: [1.0, 1.0],
             decimals: 1,
+            timed: false,
         }
     }
 

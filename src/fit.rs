@@ -26,21 +26,16 @@ pub type Cubic = [Point; 4];
 /// A box `[x0, y0, x1, y1]` in a grid's pixels, edges included.
 pub type FocusBox = [f64; 4];
 
-/// What fitting took: the points visited, the measure a work budget would count, and the time spent. The skeleton
-/// visits each point between the ends of every segment it searches, and the first point's furthest; the fit visits
-/// each point of a run on every pass it makes over it (the chord lengths, each least-squares fit, each search for
-/// the worst point and each Newton step). The counts are the same on every machine; the times are not, and never
-/// reach a trace.
+/// What fitting took: the points visited, the measure a work budget would count. The skeleton visits each point
+/// between the ends of every segment it searches, and the first point's furthest; the fit visits each point of a
+/// run on every pass it makes over it (the chord lengths, each least-squares fit, each search for the worst point
+/// and each Newton step). The counts are the same on every machine.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Work {
     /// The points the skeleton visited, in `corners`.
     pub skeleton: u64,
     /// The points the fit visited.
     pub fit: u64,
-    /// The time spent in `corners`.
-    pub in_corners: Duration,
-    /// The time spent fitting the runs.
-    pub in_fit: Duration,
 }
 
 impl std::ops::Add for Work {
@@ -50,8 +45,27 @@ impl std::ops::Add for Work {
         Work {
             skeleton: self.skeleton + other.skeleton,
             fit: self.fit + other.fit,
-            in_corners: self.in_corners + other.in_corners,
-            in_fit: self.in_fit + other.in_fit,
+        }
+    }
+}
+
+/// The time fitting took, when it was asked for, and zero when it wasn't. It differs from run to run, so it isn't
+/// compared, and never reaches a trace.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Times {
+    /// The time spent in `corners`.
+    pub corners: Duration,
+    /// The time spent fitting the runs.
+    pub fit: Duration,
+}
+
+impl std::ops::Add for Times {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Times {
+            corners: self.corners + other.corners,
+            fit: self.fit + other.fit,
         }
     }
 }
@@ -395,7 +409,7 @@ pub fn in_focus(pts: &[HalfPixels], boxes: &[FocusBox]) -> bool {
 }
 
 /// A loop fitted: its sharp corners, and its cubics end to end.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Outline {
     /// The indices of its points at which it turns sharply; none looked for in a loop of ten points or fewer,
     /// which is drawn straight from point to point.
@@ -403,12 +417,26 @@ pub struct Outline {
     pub cubics: Vec<Cubic>,
     /// What finding the corners and fitting the runs took.
     pub work: Work,
+    /// The time they took, if it was asked for.
+    pub times: Times,
 }
 
 /// A closed loop, given by the middles of its edges (`loops::midpoints`), as cubics end to end: sharp where the
 /// loop turns a corner, smooth between: Python's `outline`. A run between two corners with a point in one of
 /// `boxes`, in the loop's pixels, is fitted to `tolerance / detail` along its whole length.
 pub fn outline(pts: &[HalfPixels], tolerance: f64, boxes: &[FocusBox], detail: f64) -> Outline {
+    outlined(pts, tolerance, boxes, detail, false)
+}
+
+/// `outline`, which also times finding the corners and fitting the runs if `timed`; the clock isn't read if not.
+pub fn outlined(
+    pts: &[HalfPixels],
+    tolerance: f64,
+    boxes: &[FocusBox],
+    detail: f64,
+    timed: bool,
+) -> Outline {
+    let now = || timed.then(Instant::now);
     let n = pts.len();
     let whole = Run {
         loop_: pts,
@@ -426,6 +454,7 @@ pub fn outline(pts: &[HalfPixels], tolerance: f64, boxes: &[FocusBox], detail: f
             corners: None,
             cubics,
             work: Work::default(),
+            times: Times::default(),
         };
     }
     let close = |run: Run| {
@@ -435,9 +464,9 @@ pub fn outline(pts: &[HalfPixels], tolerance: f64, boxes: &[FocusBox], detail: f
             tolerance
         }
     };
-    let started = Instant::now();
+    let started = now();
     let (at, skeleton) = corners(pts);
-    let cornered = Instant::now();
+    let cornered = now();
     let (cubics, fitted) = if at.is_empty() {
         // smooth all the way round: one run from the first point back to it, with one tangent there
         let (p, q) = (whole.at(TANGENT), whole.at(n - TANGENT));
@@ -463,16 +492,21 @@ pub fn outline(pts: &[HalfPixels], tolerance: f64, boxes: &[FocusBox], detail: f
         }
         (cubics, visited)
     };
-    let work = Work {
-        skeleton,
-        fit: fitted,
-        in_corners: cornered - started,
-        in_fit: cornered.elapsed(),
+    let times = match (started, cornered) {
+        (Some(started), Some(cornered)) => Times {
+            corners: cornered - started,
+            fit: cornered.elapsed(),
+        },
+        _ => Times::default(),
     };
     Outline {
         corners: Some(at),
         cubics,
-        work,
+        work: Work {
+            skeleton,
+            fit: fitted,
+        },
+        times,
     }
 }
 
@@ -750,7 +784,17 @@ mod tests {
         assert!(work.skeleton >= 2 * visits(pts.len() - 1) - 2, "{work:?}");
         // the whole loop is one run, at least one pass over it
         assert!(work.fit >= 3 * visits(pts.len() + 1), "{work:?}");
-        assert_eq!(outline(&pts, 1.0, &[], 1.0).work.fit, work.fit);
+        assert_eq!(outline(&pts, 1.0, &[], 1.0).work, work);
+    }
+
+    #[test]
+    fn a_fit_is_timed_only_when_asked() {
+        let pts = only_loop(&disc(120, 50.0, 0.0));
+        let plain = outline(&pts, 1.0, &[], 1.0);
+        assert_eq!(plain.times.corners + plain.times.fit, Duration::ZERO);
+        let timed = outlined(&pts, 1.0, &[], 1.0, true);
+        assert!(timed.times.corners + timed.times.fit > Duration::ZERO);
+        assert_eq!((timed.work, &timed.cubics), (plain.work, &plain.cubics));
     }
 
     #[test]

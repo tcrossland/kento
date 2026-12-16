@@ -30,7 +30,8 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             corners (2-corners-) and their cubics, each float as 16 hexadecimal digits (3-cubics-).
             With --work it writes what fitting took to standard error, a JSON line a layer: the loops
             fitted, the longest in points, the points the skeleton and the fit visited, the same on
-            every machine, and the seconds spent finding corners and fitting, which are not";
+            every machine, and the seconds spent finding corners and fitting, which are not. With
+            --stages too, every loop is fitted, those the trace leaves out as well, and counted";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq, Eq)]
@@ -225,16 +226,18 @@ fn curves(
     } else {
         Stages::Skipped
     };
-    let made = kento::curves(&settings, grid, keep).map_err(|e| e.to_string())?;
+    let made = kento::curves(&settings, grid, keep, work).map_err(|e| e.to_string())?;
     if let Some(stages) = stages {
         written(stages, made.stages.iter())?;
     }
+    std::fs::write(out, made.trace).map_err(|e| format!("{}: {e}", out.display()))?;
+    // once the trace is written, so a run that fails reports no work
     if work {
         for (name, effort) in &made.effort {
             eprintln!("{}", effort_line(name, effort));
         }
     }
-    std::fs::write(out, made.trace).map_err(|e| format!("{}: {e}", out.display()))
+    Ok(())
 }
 
 /// What fitting a layer took, as a line of JSON. A layer's name is plain letters, digits, `-` and `_`, as the
@@ -247,8 +250,8 @@ fn effort_line(name: &str, effort: &kento::trace::Effort) -> String {
         effort.longest,
         w.skeleton,
         w.fit,
-        w.in_corners.as_secs_f64(),
-        w.in_fit.as_secs_f64(),
+        effort.times.corners.as_secs_f64(),
+        effort.times.fit.as_secs_f64(),
     )
 }
 
@@ -400,8 +403,10 @@ mod tests {
             work: kento::fit::Work {
                 skeleton: 400,
                 fit: 9000,
-                in_corners: std::time::Duration::from_micros(1500),
-                in_fit: std::time::Duration::from_millis(25),
+            },
+            times: kento::fit::Times {
+                corners: std::time::Duration::from_micros(1500),
+                fit: std::time::Duration::from_millis(25),
             },
         };
         assert_eq!(
