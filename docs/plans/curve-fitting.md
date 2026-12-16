@@ -183,7 +183,7 @@ Suggested model: Sonnet 5.5.
 - Acceptance: CI is green on Linux aarch64 and x86_64 and on `wasm32-wasip2` for the pull request, and on macOS
   aarch64 after the merge, all against one hash file.
 
-## Stage 6 — Hook-up in comic-spec, and every artwork   [current]
+## Stage 6 — Hook-up in comic-spec, and every artwork   [done]
 Suggested model: Opus 5.5.
 - [x] Before the hook-up, decide in an ADR how comic-spec runs kento: a native binary as a subprocess, `kento.wasm`
       under the `wasmtime` Python package (backlog item), or PyO3. Measure first: `kento.wasm` against native on
@@ -207,10 +207,10 @@ Suggested model: Opus 5.5.
 - [x] For each artwork, the longest loop and the time kento spends in `corners` and in `fit`: the work budget in
       the backlog is set from the largest count they need, and the faster Douglas-Peucker moves to Next if any
       artwork comes near the budget or spends most of its time in `corners` (see Decisions)
-- [ ] On the machine that made the committed traces, run `--check` over all 27 artworks with ImageMagick's
+- [x] On the machine that made the committed traces, run `--check` over all 27 artworks with ImageMagick's
       pixels and kento's curves: each of the 108 traces must be the committed text. Then the same comparison with
       kento's pixels, Python's curves against kento's
-- [ ] Each artwork that differs is followed to the step where the two part, with `--stages`, and fixed in kento
+- [x] Each artwork that differs is followed to the step where the two part, with `--stages`, and fixed in kento
       or settled by the rule above
 - [x] Before the comparison: `_worst`, `_reparameterise`, `trace` and `layers` in `trace_art.py` square by
       multiplying (`x*x` for `x**2`), as kento does (Stage 3's Deviations), and `_number` works in integers
@@ -221,7 +221,7 @@ Suggested model: Opus 5.5.
 - Acceptance: comic-spec's tests pass with either fitter; all 108 traces are identical between the two fitters,
   with both sources of pixels; the timings are recorded under Deviations.
 
-## Stage 7 — One command, and Python's fitter retired   [not started]
+## Stage 7 — One command, and Python's fitter retired   [current]
 Suggested model: Sonnet 5.5.
 - [ ] `kento trace <settings.json> <original> -o <trace.json>`: both stages in one process, the grids never
       written — files: `src/main.rs`, `src/lib.rs`
@@ -606,6 +606,23 @@ Suggested model: Sonnet 5.5.
   passed; `cargo test` passed (168 unit, 9 binary, 10 curve, 9 stage); `cargo clippy --all-targets -- -D
   warnings`, natively and for `wasm32-wasip2`, clean; `cargo fmt --check` clean; the curve and stage tests with
   `KENTO_WASM` passed (10 and 9).
+- 2026-12-16, Stage 6 — Python's `loops` was quadratic: `next(iter(after))` stepped past every corner already
+  deleted from the front of the dict, so `--check` on `yomei-gate` with Python's fitter took 173 s, 132 s of it in
+  that call (`cProfile`); `_simplify` took 3.5 s. comic-spec's 6e35cc6, on its own branch, walks the keys with a
+  cursor that skips deleted ones, which gives the same loops in the same order (its test keeps the old `loops` as
+  the reference): 151.2 s to 26.7 s on that check, by that session's report.
+- 2026-12-16, Stage 6 — The comparison, on this Mac, which reproduces every committed trace with ImageMagick
+  7.1.2-38, against comic-spec's `trace_art.py` at 6e35cc6 (checked before each artwork), with the originals read
+  from disk: `--check --pixels magick --curves kento` on all 27 artworks, kento's curves from the released
+  `kento.wasm` in process, gave each of the 108 traces as the committed text (`up to date`); and from kento's
+  pixels, Python's fitter and kento's gave the same text for each of the 108. No artwork differs, so none is
+  followed to where the two part. Python's fitting took 520 s in all and kento's 39 s; the slowest Python trace was
+  `yomei-gate` at `high`, 11.1 s. The two halves ran side by side, three artworks at a time each, in 287 s. That
+  the committed traces, made by the old `loops`, come out again also checks the `loops` fix.
+- 2026-12-16, Stage 6 — Accepted: comic-spec's suite on 6d9ff59 (its `loops` fix and reviewer notes over
+  `main`) passed, 9,413 tests in 102 s with no trace test skipped, so its kento fitter's tests ran; all 108 traces
+  are identical between the two fitters with both sources of pixels; the timings are above. kento's code is
+  unchanged since the checks recorded on 29bfb53, and CI passed on 8b12921. Stage 7 is current.
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
