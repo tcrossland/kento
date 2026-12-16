@@ -24,9 +24,17 @@ settings comic-spec's tracer gives. Times are the second of two runs; memory is 
 | `kento curves` | 0.20 s, 23 MiB | 0.29 s, 39 MiB | 0.28 s, 100 MiB (the Python process) |
 | compiling the module | | 0.10 s, cached by the CLI | 0.09 s in each process, unless kept with `Component.serialize` |
 
-All three made the same grids and the same 52,489-byte trace. Near kento's limits (a 12,000 × 12,500 original,
-blocks and key both 10,000 × 10,000, 16 inks, a line and a spray), `kento pixels` took 27.8 s and 2.70 GiB
-natively and 31.4 s and 2.90 GiB in Wasm, with the same grids: about 1.1 GiB under wasm32's 4 GiB of memory.
+All three made the same grids and the same 52,489-byte trace.
+
+Near kento's limits, wasm32's 4 GiB of memory is the bound that matters, and the largest resident set
+understates what Wasm uses of it: memory kento allocates and never touches counts against the 4 GiB but not
+towards the resident set. So the memory each case needs in Wasm was found by lowering Wasmtime's
+`max-memory-size` until the run failed. Both cases made the same grids natively and in Wasm.
+
+| original, 12,000 × 12,500 | settings | time, native and Wasm | Wasm memory needed |
+|---|---|---|---|
+| 8-bit RGB | blocks and key 10,000 × 10,000, 16 inks, a line and a spray | 27.8 s, 31.4 s | 3.38 to 3.44 GiB |
+| 16-bit RGBA | blocks 9,798 × 10,206 with 254 of 256 inks kept to boxes, key 10,000 × 10,000, a line and a spray | 26.3 s, 42.8 s | 2.91 to 2.94 GiB |
 
 The `wasmtime` package (Bytecode Alliance; `Apache-2.0 WITH LLVM-exception` in its own PyPI metadata) installed
 and ran on Python 3.15.3, though its classifiers stop at 3.14. Its wheels are about 9 MB for each of macOS
@@ -36,19 +44,22 @@ component linker, the folder granted with `WasiConfig.preopen_dir`, and the CLI'
 ## Decision
 
 comic-spec runs `kento.wasm` in process, through the `wasmtime` package, for both stages. It takes `kento.wasm`
-from a kento release, pinned by SHA-256 as an original is, and grants kento only the folder it works in.
+from a kento release, pinned by SHA-256 as an original is. It grants kento only two folders: the one it works in,
+and the original's, read-only (`preopen_dir` with `fs_mutable=False`).
 `$KENTO` naming a native binary stays, for working on kento itself.
 
 ## Consequences
 
-- One file serves every machine, and it is the build CI's Wasm job checks against the same hashes as the native
-  ones. No machine that traces needs Rust, and no native binary is shipped, signed or kept for each platform.
+- One file serves every machine. The release builds it from its tag and holds it to the same hashes as the
+  native builds before attaching it. No machine that traces needs Rust, and no native binary is shipped, signed
+  or kept for each platform.
 - The pixel stage takes about 1.8 times as long and the curve stage about 1.45 times: 5 s rather than 2.75 s for
   the largest artwork's pixels. A `--levels` run, which fits each try, pays the curve stage's share on each.
 - comic-spec gains a dependency of about 9 MB, `wasmtime`, whose releases follow Wasmtime's own. It must be
   pinned, and a new version checked against the hashes before it is taken.
-- Memory is capped at 4 GiB. Inputs near kento's own limits fit with about 1.1 GiB to spare; a later change that
-  raises the limits, or the memory a stage needs, must be measured in Wasm as well.
+- Memory is capped at 4 GiB. The two cases measured near kento's limits fit, the larger with about 0.6 GiB to
+  spare, but neither is shown to be the worst case. A later change that raises the limits, or the memory a
+  stage needs, must be measured in Wasm too, with `max-memory-size`, not the resident set.
 - WASI 0.2 carries only success or failure out of kento, so comic-spec reads why from kento's stderr, not from
   an exit code. An I/O error's message names WASI's error number (`os error 44`, not 2).
 - kento must publish releases with `kento.wasm` attached: the backlog's first release becomes the first thing
