@@ -660,6 +660,18 @@ Suggested model: Sonnet 5.5.
   test of a failure. It agreed the missing work budget is pre-existing, now reached from an original, and that the
   backlog's item should name `trace`. Every licence the dev-dependency brings is permissive or offers a permissive
   choice.
+- 2026-12-16, Stage 7 — After the review, all six Suggestions fixed: `kento::traceable` is public, and the CLI's
+  `trace` calls it before it reads the original; the refusal reads "curves and names are needed to trace"; `trace`'s
+  doc says the masks are held while the ink grid is traced; the refusal test has settings of its own; `tests/curves.rs`
+  runs `kento trace` with pixel-only settings and no original (the settings are refused) and with no original (the
+  path is named); and the schema's `d` pattern is the number grammar kento writes, shortest form, no `-0`, a space
+  before a number unless it starts with a minus sign, and its description says so. All 32 fixture traces and
+  comic-spec's 108 still pass it (Python `jsonschema`), and the schema test refuses fourteen bad traces. The
+  backlog's work budget names `kento trace`. No re-run is due. Checks on the fix's tree: `cargo build --locked
+  --release` passed; `cargo test --locked` passed (170 unit, 10 binary, 12 curve, 2 schema, 9 stage); `cargo
+  clippy --locked --all-targets -- -D warnings`, natively and for `wasm32-wasip2`, clean; `cargo fmt --check`
+  clean; the unit tests in Wasm under Wasmtime passed (170 and 8); the curve and stage tests with `KENTO_WASM`
+  passed (12 and 9).
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
