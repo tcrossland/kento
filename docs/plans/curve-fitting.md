@@ -495,6 +495,14 @@ Suggested model: Sonnet 5.5.
   its header says how to recover a failed upload. The Wasmtime action refuses a runner that isn't x86_64 (run
   here, it refuses arm64). The ADR grants kento the original's folder read-only and says the release builds its
   own module. Left: the minor points. A Warning fix to the workflow, so one re-run is due.
+- 2026-12-16, Stage 6 — Re-run on `0d933dc..ce7dde0`, standard: `/code-review medium` (two nits, no figures of
+  its own), then `minnel:code-reviewer` on Sonnet at medium effort (37 s, 28,342 tokens): no Critical, no Warning,
+  three Suggestions. It cited the record on 67f7d20, resolved the two new action pins to their tags, and checked
+  the job split, the artifact paths, the recovery comment and the ADR's figures against this record. Suggestions:
+  the attach job's hash check guards only the artifact's transit, as the build job writes both files, so
+  architecture.md and this record overstate it (comic-spec's pin is what rejects a bad module); a
+  `retention-days` of 7 to 14 for the artifact, long enough to re-run a failed attach; and optionally
+  `--clobber`, which it judges defensible to leave out. No further run is due.
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
