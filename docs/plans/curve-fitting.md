@@ -189,7 +189,7 @@ Suggested model: Opus 5.5.
       under the `wasmtime` Python package (backlog item), or PyO3. Measure first: `kento.wasm` against native on
       the largest artwork, in time and in peak memory against wasm32's 4 GiB; and read the `wasmtime` package's
       licence from its own metadata
-- [x] kento's first release, cut by the user, with `kento.wasm` attached and its SHA-256 given, for comic-spec to
+- [x] kento's first release, cut by the maintainer, with `kento.wasm` attached and its SHA-256 given, for comic-spec to
       pin ([ADR 0002](../design/0002-comic-spec-runs-kento-wasm.md)). `.github/workflows/release.yml` builds,
       tests and attaches it when a release is published
 - [ ] In comic-spec, in its own session and worktree: `--curves kento` beside `--pixels`, with Python's fitter
@@ -231,7 +231,7 @@ Suggested model: Sonnet 5.5.
 - [ ] `README.md` says how to trace a picture end to end; `docs/architecture.md` and `CLAUDE.md`'s opening
       describe both stages as built
 - [ ] In comic-spec, in its own session: kento's fitter becomes the default and Python's fitter and its tests
-      go, once the user says so there
+      go, once the maintainer decides there
 - Acceptance: one command takes an original and settings to a trace, with the same bytes on every platform; the
   Definition of Done holds; the backlog's first-release item is unblocked.
 
@@ -542,6 +542,12 @@ Suggested model: Sonnet 5.5.
   and how to keep SIMD when a build sets it; the changelog says "about 9% less CPU time on the largest artwork";
   the architecture bullet is rewrapped. The config still applies (the module built is byte-identical to the one
   timed). All three were Suggestions, so no re-run is due.
+- 2026-12-16, Stage 6 — Before the repository goes public: `README.md` gains "Try it" (downloading and checking
+  `kento.wasm`, running it under Wasmtime or building from source, a first trace of *The Great Wave* in two
+  commands, and the settings in brief) and no longer lists blur or tone masks, which aren't built; `CLAUDE.md`
+  loses its template's comments and placeholders. The commands were run with the released `kento.wasm` (its
+  trace is `tests/fixtures/curves/jpeg-line-spray/trace-0.json`, and the native build's is the same); the
+  download URL answers 404 until the repository is public. Stage 7's README step then makes the two commands one.
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from

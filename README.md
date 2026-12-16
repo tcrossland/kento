@@ -10,7 +10,7 @@ The name is from Japanese woodblock printing: *kentō* are the registration mark
 
 Tracing an artwork means redrawing it as flat vector shapes in a few colours. kento does it in two stages:
 
-1. **Pixel work.** Straighten and resize the scan, map each pixel to one of a few **inks** (the flat colours the trace is drawn in), and find the key lines and tones. The result is an **ink grid**, one ink per cell, plus masks for lines, spray and tone.
+1. **Pixel work.** Straighten and resize the scan, map each pixel to one of a few **inks** (the flat colours the trace is drawn in), and find the key lines and tones. The result is an **ink grid**, one ink per cell, plus masks for the line and the spray.
 2. **Curve fitting.** Follow the edges of each ink and mask, and fit them with Bézier curves to give SVG path data.
 
 It reads the tracing settings as JSON and the original image, in two commands for now, and writes the trace. Either stage can also be run on its own: the pixel stage writes the ink grid and masks as raw bytes, for inspection, for comparing two machines' output, or for a curve fitter of your own.
@@ -22,7 +22,7 @@ Pixel work usually leans on a general image library such as ImageMagick, and two
 kento owns its operations instead:
 
 - integer arithmetic up to the ink grid, with resize kernels in fixed point and medians and modes on integers;
-- where floats remain (Oklab colour, blur, curve fitting), the same operations in the same order, and pure-Rust maths in place of the platform's;
+- where floats remain (resize weights, Oklab colour, perspective correction, curve fitting), the same operations in the same order, and pure-Rust maths in place of the platform's;
 - CI that compares the bytes of every stage on Linux aarch64 and x86_64 and in WebAssembly (`wasm32-wasip2`) for each change, and on macOS aarch64 for each merge.
 
 ## What it covers
@@ -31,16 +31,53 @@ The operations that decide a trace's bytes:
 
 | Stage | Operations |
 |---|---|
-| Pixel work | crop, perspective correction, levels, resize, median and mode filters, mapping to the nearest ink, greyscale, thresholding, blur |
+| Pixel work | crop, perspective correction, levels, saturation, resize, median and mode filters, mapping to the nearest ink, greyscale, thresholding |
 | Curve fitting | tracing outlines, finding corners, fitting cubic Bézier curves, writing path data |
 
 Scoring a trace against its original, or surveying a scan's palette, informs a person's choice rather than the output, so it stays out.
 
 It is not a general image library, and it does not use the GPU: floating-point results on a GPU vary by driver and hardware, which is the drift this program exists to remove.
 
+## Try it
+
+kento comes as `kento.wasm`, one WebAssembly file that runs the same on every machine, or can be built from source.
+
+**With Wasmtime.** Install [Wasmtime](https://wasmtime.dev), then download `kento.wasm` and its SHA-256 from the [latest release](https://github.com/tcrossland/kento/releases/latest) and check it:
+
+```bash
+curl -fLO https://github.com/tcrossland/kento/releases/latest/download/kento.wasm && curl -fLO https://github.com/tcrossland/kento/releases/latest/download/kento.wasm.sha256 && shasum -a 256 --check kento.wasm.sha256
+```
+
+On Linux, `sha256sum --check kento.wasm.sha256` does the same. Wasmtime lets kento see only the folders you grant it with `--dir`, so run it from a folder that holds the settings, the original and the output:
+
+```bash
+wasmtime run --dir . kento.wasm --help
+```
+
+**From source.** With Rust 1.100 or later, `cargo build --release` builds `target/release/kento`, which gives the same bytes.
+
+**A first trace.** In a clone of this repository, with `kento.wasm` copied to its root, trace *The Great Wave* with one of the test settings:
+
+```bash
+wasmtime run --dir . kento.wasm pixels tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg -o out && wasmtime run --dir . kento.wasm curves tests/fixtures/curves/jpeg-line-spray/settings.json out -o great-wave.json
+```
+
+`pixels` writes the ink grid and the masks to `out/` as netpbm files (add `--stages` to keep every picture on the way), and `curves` writes the trace: JSON layers of SVG path data, the same text as comic-spec's Python wrote in `tests/fixtures/curves/jpeg-line-spray/trace-0.json`.
+
+**Settings.** A JSON object, with every size in pixels:
+
+- `version`: 1;
+- `frame`: the width and height the trace is drawn at;
+- `inks`: the flat colours as `#RRGGBB`, the paper first;
+- `blocks`: the size the picture is sorted into inks at, and its `median` and `mode` windows;
+- optionally `space`, the colour space the nearest ink is found in (`sRGB` or `Oklab`), `rectify` (crop, perspective, levels, saturation), and `key` with `line` and `spray` for the masks;
+- `names` (each ink's layer name) and `curves` (how finely each layer is traced), which only `curves` reads.
+
+Unknown keys are refused. Each field is described in [`src/settings.rs`](src/settings.rs), and `tests/fixtures/curves/*/settings.json` hold examples.
+
 ## First user
 
-[comic-spec](https://github.com/tcrossland/comic-spec) draws comic strips from text and can hang a traced artwork in a panel. Its tracer, `scripts/trace_art.py`, is to call kento for its pixel work, and later for the whole trace.
+[comic-spec](https://github.com/tcrossland/comic-spec) draws comic strips from text and can hang a traced artwork in a panel. Its tracer, `scripts/trace_art.py`, is being hooked up to run both stages through `kento.wasm` in process, with the `wasmtime` Python package ([ADR 0002](docs/design/0002-comic-spec-runs-kento-wasm.md)).
 
 ## Licence
 
