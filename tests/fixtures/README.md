@@ -1,6 +1,6 @@
 # Test pictures
 
-Pictures the tests run the pixel stage on. `stages.sha256` holds the SHA-256 of every file each case writes. The
+Pictures the tests run the pixel stage on, and what comic-spec's Python makes of them. `stages.sha256` holds the SHA-256 of every file each case writes. The
 same hashes must come out on every platform CI runs on; that is the test that kento is deterministic.
 
 ## great-wave.jpg
@@ -43,3 +43,22 @@ same hashes must come out on every platform CI runs on; that is the test that ke
 - **File:** made from `great-wave.jpg` with ImageMagick 7.1.2-38,
   `magick great-wave.jpg -crop 160x120+520+300 +repage -strip great-wave-crop.png`: 160 × 120, 26,604 bytes,
   SHA-256 `f85ea773e04254dcac47bddfad2767792425dac533dcddc0ecbf21f959c78728`.
+
+## loops/
+
+The loops comic-spec's Python finds in the grids `kento pixels` makes from the pictures above; `kento curves`
+must find the same ones, in the same order. `loops/cases.txt` names each case and its original,
+`loops/<case>/settings.json` holds its settings, and the files beside it are its layers' loops, a loop a line.
+The originals' works, sources and licences are as above.
+
+- **Made with:** `loops` of `scripts/trace_art.py` in
+  [comic-spec](https://github.com/tcrossland/comic-spec) at 3b6d1150ae3eeaac70c870f336a117526c906fd3, imported by
+  `loops/make.py`, on Python 3.15.3.
+- **Command,** from this repository, with comic-spec checked out beside it:
+
+  ```sh
+  cargo build --release
+  mkdir -p target/comic-spec
+  git -C ../comic-spec show 3b6d115:scripts/trace_art.py > target/comic-spec/trace_art.py
+  python3 -I -B tests/fixtures/loops/make.py target/comic-spec/trace_art.py target/release/kento
+  ```

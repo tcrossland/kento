@@ -1,0 +1,1 @@
+{"version": 1, "frame": [600, 400], "inks": ["#F7E8D0", "#1B2A4A", "#6F9FB5"], "names": ["paper", "night", "sea"], "blocks": {"width": 200, "height": 134, "median": 3, "mode": 3}, "curves": {"grid": 2, "tolerance": 1.3, "min_area": 12}}

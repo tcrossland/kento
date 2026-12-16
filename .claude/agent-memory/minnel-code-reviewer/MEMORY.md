@@ -2,5 +2,5 @@
 - [kento resize notes](kento-resize-notes.md) — Stage 3 resize, libm, memory at limits, IM comparison, dated 2026-12-15
 - [kento blocks notes](kento-blocks-notes.md) — Stage 4 median/mode/nearest/only, cbrt fma check, timing, test gaps, dated 2026-12-15
 - [kento key notes](kento-key-notes.md) — Stage 5 line/spray/kept_over, brute-force and ImageMagick checks, memory at limit, dated 2026-12-15
-- [kento curves notes](kento-curves-notes.md) — curve-stage boundary: read_pgm fuzz, 500 MB at three 100 MP grids, float_roundtrip, comic-spec facts, dated 2026-12-16
+- [kento curves notes](kento-curves-notes.md) — read_pgm fuzz, loops port vs Python, comic-spec pinned SHA may be unpushed, dated 2026-12-16
 - [kento memory notes](kento-memory-notes.md) — peak memory at 150 MP before and after the 2026-12-16 cut, how to measure it

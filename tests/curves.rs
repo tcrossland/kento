@@ -160,3 +160,64 @@ fn the_pixel_stage_ignores_curves() {
         );
     }
 }
+
+/// The names of the files in `dir`, in order.
+fn files_in(dir: &Path, ending: &str) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(ending))
+        .collect();
+    names.sort();
+    names
+}
+
+/// Each case in `tests/fixtures/loops`: the pixel stage's grids, and their loops against the ones comic-spec's
+/// Python found in the same grids.
+#[test]
+fn the_loops_are_the_ones_python_finds() {
+    let cases = Path::new(FIXTURES).join("loops");
+    for line in std::fs::read_to_string(cases.join("cases.txt"))
+        .unwrap()
+        .lines()
+    {
+        let (case, original) = line.split_once(' ').unwrap();
+        let dir = scratch(&format!("loops-{case}"));
+        let settings = cases.join(case).join("settings.json");
+        let (grids, stages) = (dir.join("pixels"), dir.join("stages"));
+        let original = Path::new(FIXTURES).join(original);
+        let ran = kento(&[
+            "pixels".as_ref(),
+            &settings,
+            &original,
+            "-o".as_ref(),
+            &grids,
+        ]);
+        assert!(ran.status.success(), "{case}");
+        let ran = kento(&[
+            "curves".as_ref(),
+            &settings,
+            &grids,
+            "-o".as_ref(),
+            &dir.join("trace.json"),
+            "--stages".as_ref(),
+            &stages,
+        ]);
+        assert!(
+            ran.status.success(),
+            "{case}: {}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        let expected = files_in(&cases.join(case), ".txt");
+        assert!(!expected.is_empty(), "{case}");
+        assert_eq!(files_in(&stages, ""), expected, "{case}");
+        for name in expected {
+            // not `assert_eq!`, which would print both files whole
+            assert!(
+                std::fs::read(stages.join(&name)).unwrap()
+                    == std::fs::read(cases.join(case).join(&name)).unwrap(),
+                "{case}/{name} differs from Python's"
+            );
+        }
+    }
+}

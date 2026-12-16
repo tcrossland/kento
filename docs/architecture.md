@@ -15,8 +15,8 @@ Tracing runs in two stages, and each can be run on its own:
 1. **Pixel work** turns the original into an **ink grid**, each pixel one of a few flat colours (the
    **inks**), and masks for the key line and the spray. This is `kento pixels`.
 2. **Curve fitting** follows the edges of each ink and mask and fits them with Bézier curves, giving SVG path
-   data. This is `kento curves`, which so far reads and checks the grids and writes the paper's layer; the
-   [curve-fitting plan](plans/curve-fitting.md) has the rest.
+   data. This is `kento curves`, which so far reads and checks the grids and writes the paper's layer, and for
+   `--stages` finds the loops round each layer's pixels; the [curve-fitting plan](plans/curve-fitting.md) has the rest.
 
 Most of what follows describes the pixel stage.
 
@@ -97,13 +97,23 @@ pixels lighter than it by more than `spray.threshold`, kept only where the ink g
 `blocks.pgm` holds one byte a pixel, each the ink's index in the settings' `inks`, the first being the paper.
 `line.pgm` and `spray.pgm`, when asked for, are masks at the key's size, each pixel 0 or 1.
 
+## The curve stage
+
+`kento curves <settings.json> <dir> -o <trace.json>` reads the grids one at a time and traces a layer from each
+level of `blocks.pgm` (each ink after the paper, covering every later ink too) and from each mask. So far it
+takes each layer as far as its **loops**: the closed boundaries of its pixels, as pixel corners, with the pixels
+on the right, so a patch runs clockwise and a hole anticlockwise. Where two patches meet at a corner the walk
+turns right, which keeps them separate loops. The loops and their corners come in the order comic-spec's Python
+fitter gives them, because it is the order of the trace's subpaths. `--stages <dir>` writes them as text, a file a
+layer and a loop a line. Without it they aren't found yet, since nothing else uses them.
+
 ## Modules
 
 The crate is a library, `src/lib.rs`, with a thin command line in front, `src/main.rs`.
 
 | Module | What it holds |
 |---|---|
-| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; and `curves`, which asks for each grid by name, checks it against the settings and returns the trace's text |
+| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; and `curves`, which asks for each grid by name, checks it against the settings and returns the trace's text, and the loops as stages if asked |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
 | `settings.rs` | The settings schema for both stages and `parse`, which refuses an unknown key and checks every value before any pixel work |
 | `decode.rs` | JPEG and PNG to 8-bit RGB, with the size limits |
@@ -112,13 +122,15 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 | `window.rs` | The median and the mode over a square window |
 | `blocks.rs` | Sorting into inks: calls the median and the mode, finds the nearest ink in sRGB or Oklab, and keeps inks to boxes |
 | `key.rs` | The line and the spray: the key's grey, its neighbourhood, the thresholds, and the spray kept over its inks |
+| `loops.rs` | The loops round a layer's pixels, one at a time, their areas and the middles of their edges, all in integers |
 | `raster.rs` | The two picture types: `Rgb`, three bytes a pixel, and `Grey`, one byte a pixel |
 | `netpbm.rs` | Writing pictures as binary PPM and PGM, and reading a PGM back as a grid |
 | `trace.rs` | The trace: its layers written as compact JSON |
 | `error.rs` | `Error`: bad settings, an original that can't be read, or a grid that can't be |
 
 The library does no input or output of its own: `pixels` takes the original's bytes and the parsed settings, and
-returns named files, and `curves` is handed a function that gives a grid's bytes by its name. The command line writes them. That keeps the library testable without a file system, and
+returns named files, and `curves` is handed a function that gives a grid's bytes by its name, and returns the
+trace and the stages. The command line writes them. That keeps the library testable without a file system, and
 lets the hashes cover exactly what a caller gets.
 
 ## Errors and exit codes
@@ -131,7 +143,7 @@ command line adds failures to read or write a file, and prints every one as a me
 
 The curve stage trusts its grids no more than an original. A PGM that is over 100,001,024 bytes, cut short, of
 another size than the settings give, or holding a pixel that is no ink (in a mask, anything but 0 or 1) is refused
-before anything is traced.
+before it is traced, and then no file is written.
 
 | Exit code | Meaning |
 |---|---|
@@ -158,6 +170,8 @@ platform does alike.
   code.
 - **The nearest ink** is found by integer distance in sRGB, or by distance in Oklab. Oklab uses IEEE 754's basic
   operations and `libm`'s `pow` and `cbrt`, and its distances are only compared, never written.
+- **The loops** are integer throughout, and their order comes from the order the pixels are read in, never from
+  a hash table's.
 - **The line and the spray** are integer throughout. The grey's weights are whole ten-thousandths, and each
   threshold is read to a hundredth of a percent and compared without division.
 - **Writing** uses the shortest netpbm header the format allows, so a picture is always the same bytes.

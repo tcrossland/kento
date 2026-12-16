@@ -1,6 +1,6 @@
 # Plan: curve fitting   (approved 2026-12-16)
 
-**Status:** in progress — Stage 2 of 7
+**Status:** in progress — Stage 3 of 7
 
 ## Goal
 
@@ -114,25 +114,27 @@ Suggested model: Fable 5.2.
 - Acceptance: the decisions are recorded; bad settings and bad grids are refused with messages, each with a test;
   no pixel-stage hash moves.
 
-## Stage 2 — Loops   [current]
+## Stage 2 — Loops   [done]
 Suggested model: Sonnet 5.5.
-- [ ] `--stages <dir>` on `kento curves`, writing each layer's loops as text (left from Stage 1, see Deviations)
-- [ ] `loops`: the closed boundaries of the pixels at or above a level, as pixel corners, patches clockwise and
+- [x] `--stages <dir>` on `kento curves`, writing each layer's loops as text (left from Stage 1, see Deviations)
+- [x] `loops`: the closed boundaries of the pixels at or above a level, as pixel corners, patches clockwise and
       holes anticlockwise, turning right where two patches meet at a corner, in Python's order — files:
       `src/loops.rs`
-- [ ] `area` in integers (twice the signed area, so nothing is halved) and the `min_area` test against it
-- [ ] `midpoints`, held as whole half-pixels until the fit needs floats
-- [ ] Unit tests carrying over the cases in comic-spec's `tests/test_trace.py` for `loops` and `area`, and one
+- [x] `area` in integers (twice the signed area, so nothing is halved) and the `min_area` test against it
+- [x] `midpoints`, held as whole half-pixels until the fit needs floats
+- [x] Unit tests carrying over the cases in comic-spec's `tests/test_trace.py` for `loops` and `area`, and one
       against a slow reference that walks each boundary separately
-- [ ] Expected loops for the fixtures' grids, made with comic-spec's Python at a commit named in
+- [x] Expected loops for the fixtures' grids, made with comic-spec's Python at a commit named in
       `tests/fixtures/README.md` together with the command that made them
-- [ ] Measure the time and peak memory on the largest grid the settings allow (100 megapixels), and hold the
+- [x] Measure the time and peak memory on the largest grid the settings allow (100 megapixels), and hold the
       edges in arrays indexed by corner, not a hash map, if the measure asks for it
 - Acceptance: the loops of every fixture's `blocks.pgm`, `line.pgm` and `spray.pgm` match Python's, in order;
   the hashes are the same on every platform CI runs.
 
-## Stage 3 — Corners and the fit   [not started]
+## Stage 3 — Corners and the fit   [current]
 Suggested model: Opus 5.5.
+- [ ] Decide whether a focus box with its corners the wrong way round is refused (Python's `boxed` finds nothing
+      in one), and measure the fit on a single loop of 133 million corners
 - [ ] `corners`: Douglas-Peucker from the first point and the point furthest from it, then the turns over 55°
       — files: `src/fit.rs`
 - [ ] `fit`: Schneider's least squares, four Newton steps when the error is within sixteen times the bound, the
@@ -231,8 +233,60 @@ Suggested model: Sonnet 5.5.
   Definition of Done commands passed again on that tree (the same counts). Left for later stages: a `bool` for
   `--stages` in the argument parser (Stage 2 changes it), a test of the read cap through the binary, whether a
   reversed focus box is refused (before Stage 3), and the half-pixel headroom under 2^53 (Stage 2).
+- 2026-12-16, Stage 2 — No array of corners in the order first met: the walk reads the pixels a second time, in the
+  same order, and starts a loop wherever an edge's corner still holds one. It is the same order, since every corner
+  met before has been emptied, and the edges then take one byte a corner.
+- 2026-12-16, Stage 2 — The slow reference walks along the cracks between pixels, looking at the two ahead, and
+  holds the loops as a set, each turned to one starting point, over 2,000 random pictures. It says nothing of the
+  order, which the expected files hold.
+- 2026-12-16, Stage 2 — The expected files cover seven cases, at least one for each fixture picture, and not every
+  stage case's grids: those hold 900 × 604 masks whose loops are over 800 KB of text. Once, by hand, kento's loops
+  were also compared with Python's on the grids of all the stage cases (43 layers) and on 1,500 random grids of 2 to
+  5 inks up to 24 × 24: no difference.
+- 2026-12-16, Stage 2 — Without `--stages`, `kento curves` doesn't find the loops yet: nothing would use them
+  before the fit. `min_area`'s test (`loops::at_least`) is likewise unused until `trace` in Stage 4.
+- 2026-12-16, Stage 2 — Half-pixels and `MOST_UNITS`: nothing doubles. A half-pixel is in the grid's pixels, at
+  most 32,768, and halved it is no further than the grid's side, so a midpoint scaled to the trace's units stays
+  within the frame times the grid times ten to the `decimals`, so within 2^53, as long as the fit halves (exact in
+  `f64`) before it scales. A cubic's control points may fall outside the picture, past that bound at a frame near
+  2^53 units; Stage 4 decides whether that needs more than the bound gives.
+- 2026-12-16, Stage 2 — Time and peak memory through the release binary on macOS aarch64, one ink over a 16,384 ×
+  6,103 grid (99,991,552 pixels). The loops alone, measured with the stage's text swapped for a count in a build
+  that was not committed: 200 MB peak (the grid and a byte a corner) on these grids. A single long loop costs more,
+  being held whole: the pre-merge reviewer's comb (the top row and every other column, one loop of 100,007,938
+  corners) peaked at 1.10 GB, and at 2.0 GB with `--stages`, so Stage 3 measures a longer one. The longest found, by
+  the review's re-run: one loop of 133,313,936 corners (the top row, a tooth every third column, a leaf of one pixel
+  every other row on each side), 2.62 GB with `--stages`; its peak without was not measured. Times: a checkerboard
+  4.3 s (49,995,776 loops, 199,983,104 corners), noise of one half 3.6 s, noise of 150 in 256 3.2 s, a full grid 1.1
+  s. Arrays by corner are what is built, so no change was asked for. With `--stages` as committed the text
+  dominates: checkerboard 11.5 s, 2.2 GB peak, a 2.0 GB file; noise 7.3 s, 1.2 GB, a 1.0 GB file. The text is held
+  whole, as the pixel stage holds its pictures.
+- 2026-12-16, Stage 2 — Definition of Done commands run on macOS aarch64 on b7d91eb's tree: `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo build --release`, `cargo test` and `cargo test --release`
+  passed (133 unit tests, 8 of the command line, 8 of `kento curves` through the binary, 9 stage cases). No stage
+  hash moved. Linux is left to CI.
+- 2026-12-16, Stage 2 — Pre-merge review of `689dd65..cefdf03`, thorough: `/code-review high`, run in the session
+  with no figures of its own (four nits), then `minnel:code-reviewer` on Sonnet at high effort (4 min 52 s,
+  102,442 tokens): no Critical, three Warnings, four Suggestions. Fixed: the fixtures' recipe named a comic-spec
+  commit that was not yet on GitHub, so it now names 3b6d115, whose `loops` is the same, and `make.py` reads the
+  grids itself, since that commit has no `read_pgm`; stale docs; a test's name; wording; and the memory figure
+  above. Not fixed, a limit: `--stages` holds every layer's text until all are traced, so it grows with the number
+  of inks (the reviewer's measure: 1.34 GB for 1,000 × 1,000 noise of 256 inks, 14 MB for 2; at 100 megapixels
+  that would be on the order of 130 GB, not measured, and the process would abort rather than give an `Error`).
+  Writing each file as it is made would cure the memory, not the disk.
+- 2026-12-16, Stage 2 — After the review's fixes, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
+  `cargo build --release`, `cargo test` and `cargo test --release` passed on f4c5bb8's tree (the same counts), and
+  `make.py` at 3b6d115 wrote the expected files unchanged.
+- 2026-12-16, Stage 2 — Re-run on `cefdf03..027e25c`, thorough: `/code-review high` (one nit, the wrapping), then
+  the reviewer on Sonnet at high effort (2 min 10 s, 63,341 tokens): no Critical, one Warning (the longest loop,
+  above), three Suggestions. The Warning and the wording were fixed afterwards and checked against the findings,
+  with no third run. Left: the plan's "Out of scope" names comic-spec's `main` at 15e0d66, a commit that was not yet
+  on GitHub.
 
 ## Decisions
+- 2026-12-16 — The loops' stage files are `1-loops-<place>-<name>.txt`, a loop a line and its corners as `x,y`
+  with a space between; `<place>` is the layer's place in the trace, the paper being 0 — because two ink names that
+  differ only in case would be one file on macOS without it. Every loop is written, before any `min_area`.
 - 2026-12-16 — kento owns the trace format and its JSON Schema: [ADR 0001](../design/0001-kento-owns-the-trace-format.md).
 - 2026-12-16 — One settings file, still version 1, for both commands: `names` and `curves` are optional members
   that `kento pixels` checks and ignores, and `kento curves` needs — because the curve stage must know the frame,
