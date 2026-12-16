@@ -316,6 +316,15 @@ Suggested model: Sonnet 5.5.
   `cargo clippy --all-targets -- -D warnings`, `cargo build --release`, `cargo test` and `cargo test --release`
   passed (144 unit tests, 8 of the command line, 8 of `kento curves` through the binary, 9 stage cases). No stage
   hash moved. 62e998c changes only the backlog. Linux is left to CI.
+- 2026-12-16, Stage 3 — Pre-merge review of `1fe505c..be97aa2`, thorough: `/code-review high`, run in the session
+  with no figures of its own (six nits), then `minnel:code-reviewer` on Sonnet at high effort (10 min 14 s, 113,748
+  tokens): no Critical, four Warnings, seven Suggestions. It reran the checks above on be97aa2's tree
+  (the same counts), regenerated the fixtures unchanged, and fuzzed 1,560 random grids (about 450,000 loops, 88
+  with no corner, focus `detail` 1 to 16) against Python with its squares as products: every corner and cubic the
+  same. Warnings: `boxed`'s edges and `outline`'s no-corner branch are unguarded by any test that fails on a change;
+  `--stages` at the limit takes about 4.5 GB, not 2.34 (34 bytes a corner measured on a 4,096-wide comb,
+  extrapolated); and the reason given for refusing a box with no area is wrong for `x0 == x1`, whose edges hold
+  points. Linux awaits CI.
 
 ## Decisions
 - 2026-12-16 — A `curves.focus` box with no area (`x0 >= x1` or `y0 >= y1`) is refused — because no point is ever

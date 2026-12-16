@@ -25,3 +25,19 @@ Stage 1 (boundary) verified on 6790a9c, Stage 2 (loops) on cefdf03, both 2026-12
 - Settings: `inks` is 2 to 256; `focus.boxes` are not checked for x0 < x1 (the plan said decide before Stage 3);
   `expect("a line or a spray has a key")` in `curves` is backed by `checked`.
 - No test drives the `read_at_most` cap through the binary (open since Stage 1).
+
+Stage 3 (fit.rs, `outline`/`corners`/`fit`) verified 2026-12-16 on be97aa2; recheck if src/fit.rs has moved:
+- Port equals comic-spec 3b6d115 (on origin/main) bit for bit: make.py regenerates the fixtures byte-equal, and a
+  fuzz of 1,560 random grids (193k + 257k loops, focus boxes, tolerances, 88 smooth loops) through `kento curves
+  --stages` against the Python with its two `**2` as products gave no difference. Method: exec the Python source
+  into a `types.ModuleType` with `__file__` set, write blocks.pgm with a settings file whose blocks.width/height
+  match, compare 2-corners and 3-cubics text.
+- Mutation checks that survived every test: `boxed` with strict `<` (edge inclusion untested; the focus test's
+  degenerate box touches no loop point, `on` is false); the smooth branch's tangent (`TANGENT + 1`), since no
+  fixture loop has zero corners. Fixtures otherwise strong (1.4 MB of cubics).
+- libm::acos differs from macOS Python's acos by 1 ulp for about 14% of lattice cosines; only the compare with 55
+  degrees uses it, so it matters only for a turn at 55 to within an ulp. Python `hypot` equals sqrt(x*x+y*y) on
+  8.2M sampled half-pixel pairs up to 16,384 px (nothing differs), though the committed test covers 2,000 px.
+- Python's `x**2` is `pow` and differs from `x*x` on macOS; kento keeps `x*x`, make.py patches Python, and
+  comic-spec's change is Stage 6. A focus box with x0 == x1 does hold points (edges are in), so "no point is ever
+  in one" in settings.rs and the plan is true only for x0 > x1.

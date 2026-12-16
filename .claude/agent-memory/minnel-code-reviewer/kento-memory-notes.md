@@ -31,3 +31,6 @@ See [[kento-review-notes]].
 - The comb is not the longest loop. An induced tree (top row; teeth every 3 columns; leaves on the left in odd rows
   from 3, on the right in even rows from 2) is one loop of 133,313,936 corners, 2.6 GB with `--stages` against the
   comb's 2.0 (027e25c, 2026-12-16). Use it as the worst single loop, and don't call it the maximum either.
+- Fit stage, be97aa2 (2026-12-16): `--stages` now costs about 34 bytes a corner (a 4,096-wide comb of 9M corners
+  peaked at 307 MB), so the 133M-corner tree is about 4.5 GB, extrapolated and not run, against the plan's 2.34 GB
+  for an uncommitted build without `--stages`. Time there is the quadratic Douglas-Peucker (931 s, per the plan).
