@@ -1,6 +1,6 @@
 # Plan: curve fitting   (approved 2026-12-16)
 
-**Status:** in progress — Stage 5 of 7
+**Status:** in progress — Stage 6 of 7
 
 ## Goal
 
@@ -166,7 +166,7 @@ Suggested model: Sonnet 5.5.
 - Acceptance: `kento curves` on every fixture writes the trace Python's `document` writes from the same grids
   and sizes, byte for byte, at `decimals` 0 and 1 and with and without a focus.
 
-## Stage 5 — Stage hashes and CI   [current]
+## Stage 5 — Stage hashes and CI   [done]
 Suggested model: Sonnet 5.5.
 - [x] Curve cases in `tests/stages.rs`: each runs `kento pixels` then `kento curves --stages`, and every file
       is hashed into `tests/fixtures/stages.sha256` — cases with a hole, patches meeting at a corner, a loop
@@ -183,17 +183,27 @@ Suggested model: Sonnet 5.5.
 - Acceptance: CI is green on Linux aarch64 and x86_64 and on `wasm32-wasip2` for the pull request, and on macOS
   aarch64 after the merge, all against one hash file.
 
-## Stage 6 — Hook-up in comic-spec, and every artwork   [not started]
+## Stage 6 — Hook-up in comic-spec, and every artwork   [current]
 Suggested model: Opus 5.5.
-- [ ] Before the hook-up, decide in an ADR how comic-spec runs kento: a native binary as a subprocess, `kento.wasm`
+- [x] Before the hook-up, decide in an ADR how comic-spec runs kento: a native binary as a subprocess, `kento.wasm`
       under the `wasmtime` Python package (backlog item), or PyO3. Measure first: `kento.wasm` against native on
       the largest artwork, in time and in peak memory against wasm32's 4 GiB; and read the `wasmtime` package's
       licence from its own metadata
+- [ ] kento's first release, cut by the user, with `kento.wasm` attached and its SHA-256 given, for comic-spec to
+      pin ([ADR 0002](../design/0002-comic-spec-runs-kento-wasm.md)). `.github/workflows/release.yml` builds,
+      tests and attaches it when a release is published
 - [ ] In comic-spec, in its own session and worktree: `--curves kento` beside `--pixels`, with Python's fitter
-      still the default. `trace_art.py` writes the `curves` settings from an entry (`sizes`, the focus, the
-      layers' inks), hands kento the grids, and reads the trace back. An entry that sets `key_stroke` or `grade`
-      is refused with it
-- [ ] `within` and `found_levels` call kento once per try; measure a `--levels` run against Python's
+      still the default. Both stages run `kento.wasm` in process through the `wasmtime` package (ADR 0002), with
+      `$KENTO` naming a native build as the override; `--pixels kento` moves to it too. `trace_art.py` writes
+      the `curves` settings from an entry (`sizes`, the focus, the layers' inks), points `kento curves` at the
+      folder `kento pixels` wrote, and reads the trace back; it reads the grids into Python only for a step it
+      still does itself (`--stages` pictures). An entry that sets `key_stroke` or `grade` is refused with it.
+      `--levels`, `--bench` and `--tune` run `kento pixels` once and `kento curves` once per try, so Stage 7's
+      `kento trace` serves single traces and doesn't replace the two calls
+- [ ] In comic-spec: with kento's pixels, `--check` passes a level only when the fresh trace is the committed
+      text. `apart`'s `CLOSE` allows for another build of ImageMagick, which kento's pixels don't need
+- [ ] `within` and `found_levels` call kento once per try; measure a `--levels` run against Python's. If the
+      tries' rereading of the grids dominates, the coarseness search in the backlog moves to Next
 - [ ] For each artwork, the longest loop and the time kento spends in `corners` and in `fit`: the work budget in
       the backlog is set from the largest count they need, and the faster Douglas-Peucker moves to Next if any
       artwork comes near the budget or spends most of its time in `corners` (see Decisions)
@@ -204,7 +214,10 @@ Suggested model: Opus 5.5.
       or settled by the rule above
 - [ ] Before the comparison: `_worst`, `_reparameterise`, `trace` and `layers` in `trace_art.py` square by
       multiplying (`x*x` for `x**2`), as kento does (Stage 3's Deviations), and `_number` works in integers
-      (Stage 4's); the committed traces that moves are made again
+      (Stage 4's); the committed traces that moves are made again. `within` bisects with `math.sqrt(lo*hi)` for
+      `(lo*hi)**.5`, the platform's `pow`, so `--levels` searches the same coarsenesses on every machine (its
+      `structure` score, from ImageMagick and rsvg-convert, still varies; the coarseness an entry holds settles
+      the committed traces)
 - Acceptance: comic-spec's tests pass with either fitter; all 108 traces are identical between the two fitters,
   with both sources of pixels; the timings are recorded under Deviations.
 
@@ -450,8 +463,66 @@ Suggested model: Sonnet 5.5.
   Suggestion, is left: under Wasm the non-UTF-8 test matches Wasmtime's wording, which can change only when the
   pin moves, and its exit-code and nothing-written checks stand without it. No further run is due. Linux and the
   Wasm job await the pull request's CI, and macOS the merge.
+- 2026-12-16, Stage 5 — CI on 22b6a51 (run 49814361480): `test` passed on ubuntu-26.04 x86_64 and
+  ubuntu-26.04-arm aarch64, and `wasm` passed every step on ubuntu-26.04 (164 and 6 unit tests in Wasm, then 8 and
+  9 tests running `kento.wasm`). Merged as #11 (0f3d6b4); on main (run 49815285310) macOS arm64 passed too, and the
+  Wasm job's tests. Every platform made the bytes in the one hash file; the stage is done.
+- 2026-12-16, Stage 6 — For ADR 0002, on macOS aarch64, *Sailing Boats — Night* (its original checked against the
+  entry's SHA-256) at its `high` level, with settings built from comic-spec's local `main` (15e0d66) as its tracer
+  would: pixels 2.75 s and 893 MiB natively, 4.98 s and 1,008 MiB under the `wasmtime` CLI 51.0.1, 4.91 s and
+  1,070 MiB through the `wasmtime` package 51.0.0 on Python 3.15.3; curves 0.20 s, 0.29 s and 0.28 s. The three
+  made the same grids and the same 52,489-byte trace. Near kento's limits (a 12,000 × 12,500 gradient PNG, blocks
+  and key 10,000 × 10,000, 16 inks, a line and a spray) the pixel stage peaked at 2.70 GiB resident in 27.8 s
+  natively and 2.90 GiB in 31.4 s in Wasm, the same grids (the resident set understates Wasm's use; see the
+  review below). Under the package a refusal comes back as `err`, its reason on stderr. comic-spec's local `main`
+  is four commits ahead of its remote, the `--pixels kento` hook-up among them.
+- 2026-12-16, Stage 6 — Definition of Done commands run on macOS aarch64 on 67f7d20's tree, which changes no Rust:
+  `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo build --locked --release`,
+  `cargo test --locked` and `cargo test --locked --release` passed (164, 8, 8, 9). The release workflow's version
+  check was run here: it passes `v0.1.0` and refuses `v0.2.0` against `kento 0.1.0`. Neither workflow has run in
+  Actions on this branch.
+- 2026-12-16, Stage 6 — Pre-merge review of `0f3d6b4..b1ab971`, thorough: `/code-review high` (five findings,
+  no figures of its own), then `minnel:code-reviewer` on Sonnet at high effort (5 min 6 s, 67,931 tokens): no
+  Critical, two Warnings, four Suggestions. It cited the record on 67f7d20, ran the release's version check against
+  a built `kento.wasm`, and checked the Wasmtime hash against GitHub's digest and the `wasmtime` package's licence
+  and wheel sizes. Warnings: ADR 0002's memory headroom near the limits is measured as peak RSS, which leaves out
+  pages allocated and never touched, so the case needs about 3.4 GiB of linear memory, not 2.90 (`wasmtime run -W
+  max-memory-size` fails at 3.375 GiB and passes at 3.5 GiB; macOS's peak footprint was 3.40 GiB), and a 16-bit
+  RGBA original at the largest settings may not fit in 4 GiB (derived, not run); and the release job builds and
+  tests with `contents: write`. Suggestions: say how to recover a failed upload; check the runner is x86_64 in the
+  Wasmtime action; the ADR should grant kento the original's folder too, read-only, and say the release builds and
+  tests its own module; the curve stage's memory figures, the long line in the Stage 6 steps, prereleases and
+  immutable releases.
+- 2026-12-16, Stage 6 — After the review: Wasm memory near the limits measured with `wasmtime run -W
+  max-memory-size`, lowered until the run fails (an allocation failure traps). The 8-bit case above fails at
+  3,623,878,656 bytes and passes at 3,690,987,520 (3.38 to 3.44 GiB). A 16-bit RGBA 12,000 × 12,500 PNG with blocks
+  9,798 × 10,206, 256 inks of which 254 are kept to boxes, key 10,000 × 10,000, a line and a spray, fails at
+  3,120,496,640 and passes at 3,154,051,072 (2.91 to 2.94 GiB). Its time was 26.3 s natively, at 4.22 GiB
+  resident, and 42.8 s in Wasm, the same grids. ADR 0002 now gives these figures and about 0.6 GiB to spare. The
+  release builds and tests with a read-only token, and a second job, running none of kento's code, checks the
+  hash and attaches the files (actions pinned by commit: `upload-artifact` v7.0.2, `download-artifact` v8.0.2);
+  its header says how to recover a failed upload. The Wasmtime action refuses a runner that isn't x86_64 (run
+  here, it refuses arm64). The ADR grants kento the original's folder read-only and says the release builds its
+  own module. Left: the minor points. A Warning fix to the workflow, so one re-run is due.
+- 2026-12-16, Stage 6 — Re-run on `0d933dc..ce7dde0`, standard: `/code-review medium` (two nits, no figures of
+  its own), then `minnel:code-reviewer` on Sonnet at medium effort (37 s, 28,342 tokens): no Critical, no Warning,
+  three Suggestions. It cited the record on 67f7d20, resolved the two new action pins to their tags, and checked
+  the job split, the artifact paths, the recovery comment and the ADR's figures against this record. Suggestions:
+  the attach job's hash check guards only the artifact's transit, as the build job writes both files, so
+  architecture.md and this record overstate it (comic-spec's pin is what rejects a bad module); a
+  `retention-days` of 7 to 14 for the artifact, long enough to re-run a failed attach; and optionally
+  `--clobber`, which it judges defensible to leave out. No further run is due.
+- 2026-12-16, Stage 6 — After the re-run: the release workflow's header and architecture.md say the attach
+  job's hash check guards only the handover between the jobs, and that comic-spec's pin is what rejects a bad
+  module (the record of the fixes above says the second job "checks the hash", which is true of that check only).
+  The build's artifact is kept 14 days, and the header says a re-run of a failed attach needs it. `--clobber` is
+  left out, so an attached asset is never replaced. Both are Suggestions, so no re-run is due.
 
 ## Decisions
+- 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
+  a kento release pinned by SHA-256; a native binary named by `$KENTO` stays as the override — because one file
+  then serves every machine and is the build CI hashes, and no machine that traces needs Rust, for 1.8 times the
+  pixel stage's time. [ADR 0002](../design/0002-comic-spec-runs-kento-wasm.md) has the measurements.
 - 2026-12-16 — A `curves.focus` box with no area (`x0 >= x1` or `y0 >= y1`) is refused — because comic-spec's
   `entered` refuses one already, asking for `x0 < x1` and `y0 < y1`, so no artwork has one. (A reversed box holds
   no point, but one with `x0 == x1` holds the points on its edge.) A box past the frame is

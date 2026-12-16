@@ -1,0 +1,79 @@
+name: Release
+
+# When a release is published, build kento.wasm from its tag, hold it to the same stage hashes and expected files
+# as CI does, and attach it with its SHA-256. comic-spec pins kento.wasm by that hash (docs/design/0002).
+#
+# The build runs kento's code and its dependencies' build scripts with a read-only token; only the attach job,
+# which runs none of it, can write to the release. The attach job's hash check guards only the handover between
+# the jobs, since the build writes both files: what rejects a bad module is the hash comic-spec pins.
+#
+# Until this workflow passes, the release has no kento.wasm. If the attach job fails after uploading one file,
+# delete it (`gh release delete-asset <tag> kento.wasm --yes`, and the same for kento.wasm.sha256), then re-run
+# the failed job: an asset already attached is not replaced. The re-run needs the build's artifact, kept for 14
+# days; after that, re-run the whole workflow.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: 0
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+      - name: Install the toolchain rust-toolchain.toml names, with the wasm32-wasip2 target
+        run: rustup toolchain install --no-self-update && rustup target add wasm32-wasip2
+      - name: Install Wasmtime 51.0.1, checked against the SHA-256 GitHub records for its release asset
+        uses: ./.github/actions/wasmtime
+      # No cache: a release is built from nothing but the tag and the locked dependencies.
+      - name: Build kento.wasm
+        run: cargo build --locked --release --target wasm32-wasip2
+      - name: Check the tag names the version kento.wasm reports
+        run: |
+          reported="$(wasmtime run target/wasm32-wasip2/release/kento.wasm --version)"
+          if [ "$reported" != "kento ${TAG#v}" ]; then
+            echo "the release is $TAG, and kento.wasm says it is $reported" >&2
+            exit 1
+          fi
+      - name: Stage and curve tests, running the kento.wasm to be attached
+        run: KENTO_WASM="$PWD/target/wasm32-wasip2/release/kento.wasm" cargo test --locked --release --test stages --test curves
+      - name: Hash kento.wasm
+        run: |
+          mkdir dist
+          cp target/wasm32-wasip2/release/kento.wasm dist/
+          (cd dist && sha256sum kento.wasm > kento.wasm.sha256 && cat kento.wasm.sha256)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: kento-wasm
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  attach:
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # to attach the files to the release
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: kento-wasm
+          path: dist
+      - name: Attach kento.wasm and its SHA-256 to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum --check kento.wasm.sha256)
+          gh release upload "$TAG" dist/kento.wasm dist/kento.wasm.sha256 --repo "$GITHUB_REPOSITORY"

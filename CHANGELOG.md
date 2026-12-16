@@ -16,3 +16,4 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - `kento curves --stages <dir>` writes each layer's loops, corners and fitted cubics as text (`1-loops-`, `2-corners-`, `3-cubics-`), the same as comic-spec's `trace_art.py`.
 - Floats in the settings are read as the exact double their text names (`serde_json`'s `float_roundtrip`).
 - A `curves.focus` box with no area, its left not left of its right or its top not above its bottom, is refused.
+- Each release carries `kento.wasm`, kento built for WebAssembly (`wasm32-wasip2`), and its SHA-256 in `kento.wasm.sha256`.

@@ -230,6 +230,12 @@ which is pure Rust.
   in place of the native binary and hold it to the same hashes and expected files. WASI 0.2 imposes two limits,
   which those tests allow for: a program's exit is only success or failure, so under Wasmtime a command-line
   mistake exits 1, not 2; and arguments are strings, so a path that isn't UTF-8 is refused before kento starts.
+- **A release**, once published, builds `kento.wasm` from its tag with no cache (`.github/workflows/release.yml`),
+  checks that the tag names the version it reports, and runs the stage and curve tests on that file, with a
+  read-only token. A second job, which runs none of kento's code, attaches the file with `kento.wasm.sha256`;
+  its hash check guards only the handover between the jobs. comic-spec pins the file by that hash, and the pin is
+  what rejects a bad module ([ADR 0002](design/0002-comic-spec-runs-kento-wasm.md)).
+  CI and the release install Wasmtime through one local action, checked against its SHA-256.
 
 The fixtures are public-domain scans, or files made for the tests; `tests/fixtures/README.md` gives each one's
 source and how it was made.
