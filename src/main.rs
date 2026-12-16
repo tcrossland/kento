@@ -42,10 +42,9 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             finds it: from --finest times the settings' coarseness (0.001 to 8, 1 if not given) to 8
             times it, it tries the coarsest, refused if that is over the budget, then the finest, kept
             if it fits, then halves the range 7 times by the geometric mean, keeping the finest that
-            fits. It reads
-            the grids and finds each layer's loops once; each try is limited as a run is. It writes how
-            many times coarser than the settings the trace is to standard output, as a line of JSON,
-            {\"by\":<by>}. It takes neither --stages nor --work
+            fits. It reads the grids and finds each layer's loops once; each try is limited as a run
+            is. It writes how many times coarser than the settings the trace is to standard output, as
+            a line of JSON, {\"by\":<by>}. It takes neither --stages nor --work
   trace     pixels then curves on an original, in one go, the grids kept in memory: the same trace
             as the two write";
 
