@@ -72,12 +72,7 @@ jobs:
       - name: Install the toolchain rust-toolchain.toml names, with the wasm32-wasip2 target
         run: rustup toolchain install --no-self-update && rustup target add wasm32-wasip2
       - name: Install Wasmtime 51.0.1, checked against the SHA-256 GitHub records for its release asset
-        run: |
-          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/wasmtime.tar.xz" \
-            https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.1/wasmtime-v51.0.1-x86_64-linux.tar.xz
-          echo "8c811009ab8a6eb455848db88de26b4f907fda6369327eb8f836e2c1c05f48f8  $RUNNER_TEMP/wasmtime.tar.xz" | sha256sum --check
-          tar -xJf "$RUNNER_TEMP/wasmtime.tar.xz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/wasmtime-v51.0.1-x86_64-linux" >> "$GITHUB_PATH"
+        uses: ./.github/actions/wasmtime
       - name: Cache Cargo's downloads and the dependencies' builds
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
