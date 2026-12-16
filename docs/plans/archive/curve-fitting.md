@@ -682,6 +682,10 @@ Suggested model: Sonnet 5.5.
 - 2026-12-16, Stage 7 — Accepted: `kento trace` takes an original and settings to a trace, held in the stage test
   to the bytes `pixels` then `curves` write, the same on every platform CI runs; the Definition of Done holds on
   7fefd31; and the backlog had no first-release item left to unblock. The plan is done.
+- 2026-12-16, Stage 7 — Pre-merge review of the plan's close, `7fefd31..6bdbbee`, light: `minnel:code-reviewer` on
+  Sonnet at low effort (13 s, 23,408 tokens), no `/code-review` (docs only). No Critical, no Warning; it cited the checks above and CI on
+  7fefd31, found no link left to the plan's old path, and noted that `src/fit.rs` names "the curve-fitting plan's
+  Deviations" without a path, which still finds it, so nothing changes.
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
