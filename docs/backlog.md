@@ -11,7 +11,7 @@ outcome to CHANGELOG.md (Unreleased), then delete the line here. Now names the
 active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- [Curve fitting](plans/curve-fitting.md): `kento curves` writes a trace from the ink grid and masks, the same text as comic-spec's Python fitter
+(none — no active plan)
 
 ## Next
 

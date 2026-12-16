@@ -1,6 +1,6 @@
 # Plan: curve fitting   (approved 2026-12-16)
 
-**Status:** in progress — Stage 7 of 7
+**Status:** done (2026-12-16)
 
 ## Goal
 
@@ -190,7 +190,7 @@ Suggested model: Opus 5.5.
       the largest artwork, in time and in peak memory against wasm32's 4 GiB; and read the `wasmtime` package's
       licence from its own metadata
 - [x] kento's first release, cut by the maintainer, with `kento.wasm` attached and its SHA-256 given, for comic-spec to
-      pin ([ADR 0002](../design/0002-comic-spec-runs-kento-wasm.md)). `.github/workflows/release.yml` builds,
+      pin ([ADR 0002](../../design/0002-comic-spec-runs-kento-wasm.md)). `.github/workflows/release.yml` builds,
       tests and attaches it when a release is published
 - [x] In comic-spec, in its own session and worktree: `--curves kento` beside `--pixels`, with Python's fitter
       still the default. Both stages run `kento.wasm` in process through the `wasmtime` package (ADR 0002), with
@@ -221,7 +221,7 @@ Suggested model: Opus 5.5.
 - Acceptance: comic-spec's tests pass with either fitter; all 108 traces are identical between the two fitters,
   with both sources of pixels; the timings are recorded under Deviations.
 
-## Stage 7 — One command, and Python's fitter retired   [current]
+## Stage 7 — One command, and Python's fitter retired   [done]
 Suggested model: Sonnet 5.5.
 - [x] `kento trace <settings.json> <original> -o <trace.json>`: both stages in one process, the grids never
       written — files: `src/main.rs`, `src/lib.rs`
@@ -230,7 +230,7 @@ Suggested model: Sonnet 5.5.
       against it
 - [x] `README.md` says how to trace a picture end to end; `docs/architecture.md` and `CLAUDE.md`'s opening
       describe both stages as built
-- [ ] In comic-spec, in its own session: kento's fitter becomes the default and Python's fitter and its tests
+- [x] In comic-spec, in its own session: kento's fitter becomes the default and Python's fitter and its tests
       go, once the maintainer decides there
 - Acceptance: one command takes an original and settings to a trace, with the same bytes on every platform; the
   Definition of Done holds; the backlog's first-release item is unblocked.
@@ -672,12 +672,22 @@ Suggested model: Sonnet 5.5.
   clippy --locked --all-targets -- -D warnings`, natively and for `wasm32-wasip2`, clean; `cargo fmt --check`
   clean; the unit tests in Wasm under Wasmtime passed (170 and 8); the curve and stage tests with `KENTO_WASM`
   passed (12 and 9).
+- 2026-12-16, Stage 7 — Merged in PR 19 as 7fefd31, whose tree is the reviewed branch's; CI passed on the branch
+  (Linux aarch64 and x86_64, Wasm) and on `main` (adding macOS aarch64).
+- 2026-12-16, Stage 7 — comic-spec retired Python's fitter in its own session: tcrossland/comic-spec#3, merged as
+  ba925f6. Checked on comic-spec's remote: `scripts/trace_art.py` defines no `corners`, `fit`, `_least_squares` or
+  `outline`, and has no `key_stroke` or `grade`; the PR's checks passed; no committed trace changed between f1b28ba
+  and ba925f6. comic-spec still pins kento 0.1.0's `kento.wasm`, which gives the same bytes as `main`, since no
+  stage hash has moved since.
+- 2026-12-16, Stage 7 — Accepted: `kento trace` takes an original and settings to a trace, held in the stage test
+  to the bytes `pixels` then `curves` write, the same on every platform CI runs; the Definition of Done holds on
+  7fefd31; and the backlog had no first-release item left to unblock. The plan is done.
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
   a kento release pinned by SHA-256; a native binary named by `$KENTO` stays as the override — because one file
   then serves every machine and is the build CI hashes, and no machine that traces needs Rust, for 1.8 times the
-  pixel stage's time. [ADR 0002](../design/0002-comic-spec-runs-kento-wasm.md) has the measurements.
+  pixel stage's time. [ADR 0002](../../design/0002-comic-spec-runs-kento-wasm.md) has the measurements.
 - 2026-12-16 — A `curves.focus` box with no area (`x0 >= x1` or `y0 >= y1`) is refused — because comic-spec's
   `entered` refuses one already, asking for `x0 < x1` and `y0 < y1`, so no artwork has one. (A reversed box holds
   no point, but one with `x0 == x1` holds the points on its edge.) A box past the frame is
@@ -699,7 +709,7 @@ Suggested model: Sonnet 5.5.
 - 2026-12-16 — The loops' stage files are `1-loops-<place>-<name>.txt`, a loop a line and its corners as `x,y`
   with a space between; `<place>` is the layer's place in the trace, the paper being 0 — because two ink names that
   differ only in case would be one file on macOS without it. Every loop is written, before any `min_area`.
-- 2026-12-16 — kento owns the trace format and its JSON Schema: [ADR 0001](../design/0001-kento-owns-the-trace-format.md).
+- 2026-12-16 — kento owns the trace format and its JSON Schema: [ADR 0001](../../design/0001-kento-owns-the-trace-format.md).
 - 2026-12-16 — One settings file, still version 1, for both commands: `names` and `curves` are optional members
   that `kento pixels` checks and ignores, and `kento curves` needs — because the curve stage must know the frame,
   the inks and the grids' sizes anyway, and a caller searching for a coarseness rewrites one small file a try.
