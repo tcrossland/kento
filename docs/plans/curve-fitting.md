@@ -334,6 +334,10 @@ Suggested model: Sonnet 5.5.
   4,096-wide comb (33,334,588 corners): 1.22 GB peak as reviewed, 913 MB once each loop's text is written in place
   and its corners dropped before its fit, about 27 bytes a corner, so about 3.7 GB at 133 million (extrapolated, not
   run). The work budget in the backlog is to bound memory as well as time.
+- 2026-12-16, Stage 3 — Definition of Done commands run on macOS aarch64 on 5045904's tree: `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo build --release`, `cargo test` and `cargo test --release`
+  passed (145 unit tests, 8 of the command line, 8 of `kento curves` through the binary, 9 stage cases). No stage
+  hash moved.
 
 ## Decisions
 - 2026-12-16 — A `curves.focus` box with no area (`x0 >= x1` or `y0 >= y1`) is refused — because comic-spec's
