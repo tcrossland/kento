@@ -390,6 +390,11 @@ Suggested model: Sonnet 5.5.
   `cargo clippy --all-targets -- -D warnings`, `cargo build --release`, `cargo test` and `cargo test --release`
   passed (164 unit tests, 8 of the command line, 9 of `kento curves` through the binary, 9 stage cases). No stage
   hash moved.
+- 2026-12-16, Stage 4 — Re-run on `5fc726e..5301e85`, standard: `/code-review medium`, run in the session with no
+  figures of its own (no findings), then `minnel:code-reviewer` on Sonnet at medium effort (43 s, 53,404 tokens): no
+  Critical, no Warning, two Suggestions. It derived the `i128` bound from the limits and cited the checks above. One
+  Suggestion, the README still saying kento will write a trace, is fixed in its own words; the other, the same in
+  `CLAUDE.md`, is left for Stage 7, which rewrites that opening. No further run is due. Linux awaits CI.
 
 ## Decisions
 - 2026-12-16 — A `curves.focus` box with no area (`x0 >= x1` or `y0 >= y1`) is refused — because comic-spec's
