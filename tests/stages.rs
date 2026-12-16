@@ -1,11 +1,14 @@
-//! The pixel stage run as a user runs it, through the `kento` binary, on the test pictures. Every file each case
+//! Both stages run as a user runs them, through the `kento` binary, on the test pictures. Every file each case
 //! writes is hashed, and the hashes must match `tests/fixtures/stages.sha256` on every platform.
 //!
 //! After a change meant to alter the output, rewrite the hashes with `KENTO_BLESS=1 cargo test --test stages`,
-//! and look at the pictures that changed before committing them.
+//! and look at the pictures that changed before committing them. The curve cases' traces and stage files must
+//! still be the ones comic-spec's Python made, kept in `tests/fixtures/curves`, blessing or not.
+
+mod common;
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 use sha2::{Digest, Sha256};
 
@@ -185,10 +188,7 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 fn kento(args: &[&Path]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_kento"))
-        .args(args)
-        .output()
-        .unwrap()
+    common::kento(args)
 }
 
 /// Runs `kento pixels --stages` on one case, and gives each file it wrote with its hash, in name order.
@@ -210,7 +210,12 @@ fn hashed(name: &str, original: &str, settings: &str) -> Vec<(String, String)> {
         "{name}: {}",
         String::from_utf8_lossy(&ran.stderr)
     );
-    let mut files: Vec<_> = std::fs::read_dir(&out)
+    hashes_in(&out)
+}
+
+/// Each file in `dir` with its hash, in name order.
+fn hashes_in(dir: &Path) -> Vec<(String, String)> {
+    let mut files: Vec<_> = std::fs::read_dir(dir)
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .collect();
@@ -218,22 +223,114 @@ fn hashed(name: &str, original: &str, settings: &str) -> Vec<(String, String)> {
     files
         .iter()
         .map(|path| {
-            let hash = Sha256::digest(std::fs::read(path).unwrap());
-            let hex = hash.iter().map(|b| format!("{b:02x}")).collect();
             (
                 path.file_name().unwrap().to_string_lossy().into_owned(),
-                hex,
+                sha256(&std::fs::read(path).unwrap()),
             )
         })
         .collect()
 }
 
+fn sha256(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// Each case in `tests/fixtures/curves`: its name and its original. Between them they hold holes, loops touching
+/// at a corner, loops of ten points or fewer, a focus, a line and a spray.
+fn curve_cases() -> Vec<(String, String)> {
+    std::fs::read_to_string(Path::new(FIXTURES).join("curves/cases.txt"))
+        .unwrap()
+        .lines()
+        .map(|line| {
+            let (case, original) = line.split_once(' ').unwrap();
+            (case.to_owned(), original.to_owned())
+        })
+        .collect()
+}
+
+/// Runs `kento pixels` on a curve case, then `kento curves` at 0 and 1 decimals, the first with `--stages`, and
+/// gives each file the two wrote with its hash: the grids, the stage files, `trace-0.json` and `trace-1.json`.
+/// Each stage file and trace must be the one Python made from the same grids.
+fn curve_hashed(case: &str, original: &str) -> Vec<(String, String)> {
+    let python = Path::new(FIXTURES).join("curves").join(case);
+    let dir = scratch(&format!("curves-{case}"));
+    let mut settings: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(python.join("settings.json")).unwrap())
+            .unwrap();
+    let focus = if settings["curves"].get("focus").is_some() {
+        "-focus"
+    } else {
+        ""
+    };
+    let (file, grids, stages) = (
+        dir.join("settings.json"),
+        dir.join("pixels"),
+        dir.join("stages"),
+    );
+    std::fs::write(&file, settings.to_string()).unwrap();
+    let ran = kento(&[
+        Path::new("pixels"),
+        &file,
+        &Path::new(FIXTURES).join(original),
+        Path::new("-o"),
+        &grids,
+    ]);
+    let ok = |ran: &Output| {
+        assert!(
+            ran.status.success(),
+            "{case}: {}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+    };
+    ok(&ran);
+    let mut found = hashes_in(&grids);
+    for decimals in [0, 1] {
+        settings["curves"]["decimals"] = decimals.into();
+        std::fs::write(&file, settings.to_string()).unwrap();
+        let trace = dir.join(format!("trace-{decimals}.json"));
+        let mut args = vec![Path::new("curves"), &file, &grids, Path::new("-o"), &trace];
+        if decimals == 0 {
+            args.extend([Path::new("--stages"), &stages]);
+        }
+        ok(&kento(&args));
+        let bytes = std::fs::read(&trace).unwrap();
+        let theirs = format!("trace-{decimals}{focus}.json");
+        // not `assert_eq!`, which would print both traces whole
+        assert!(
+            bytes == std::fs::read(python.join(&theirs)).unwrap(),
+            "curves-{case}/trace-{decimals}.json differs from Python's {theirs}"
+        );
+        found.push((format!("trace-{decimals}.json"), sha256(&bytes)));
+    }
+    let staged = hashes_in(&stages);
+    assert!(!staged.is_empty(), "{case}");
+    for (name, _) in &staged {
+        assert!(
+            std::fs::read(stages.join(name)).unwrap() == std::fs::read(python.join(name)).unwrap(),
+            "curves-{case}/{name} differs from Python's"
+        );
+    }
+    found.extend(staged);
+    found.sort();
+    found
+}
+
 #[test]
 fn every_stage_hashes_as_recorded() {
-    let found: String = cases()
-        .iter()
-        .flat_map(|(name, original, settings)| {
-            hashed(name, original, settings)
+    let pixels = cases()
+        .into_iter()
+        .map(|(name, original, settings)| (name.to_owned(), hashed(name, original, &settings)));
+    let curves = curve_cases().into_iter().map(|(case, original)| {
+        let found = curve_hashed(&case, &original);
+        (format!("curves-{case}"), found)
+    });
+    let found: String = pixels
+        .chain(curves)
+        .flat_map(|(name, files)| {
+            files
                 .into_iter()
                 .map(move |(file, hash)| format!("{hash}  {name}/{file}\n"))
         })
