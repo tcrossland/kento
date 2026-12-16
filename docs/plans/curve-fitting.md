@@ -189,7 +189,7 @@ Suggested model: Opus 5.5.
       under the `wasmtime` Python package (backlog item), or PyO3. Measure first: `kento.wasm` against native on
       the largest artwork, in time and in peak memory against wasm32's 4 GiB; and read the `wasmtime` package's
       licence from its own metadata
-- [ ] kento's first release, cut by the user, with `kento.wasm` attached and its SHA-256 given, for comic-spec to
+- [x] kento's first release, cut by the user, with `kento.wasm` attached and its SHA-256 given, for comic-spec to
       pin ([ADR 0002](../design/0002-comic-spec-runs-kento-wasm.md)). `.github/workflows/release.yml` builds,
       tests and attaches it when a release is published
 - [ ] In comic-spec, in its own session and worktree: `--curves kento` beside `--pixels`, with Python's fitter
@@ -517,6 +517,13 @@ Suggested model: Sonnet 5.5.
   module (the record of the fixes above says the second job "checks the hash", which is true of that check only).
   The build's artifact is kept 14 days, and the header says a re-run of a failed attach needs it. `--clobber` is
   left out, so an attached asset is never replaced. Both are Suggestions, so no re-run is due.
+- 2026-12-16, Stage 6 — kento 0.1.0 released: tag `v0.1.0` on 87ccce1 (#13, the changelog dated; light review
+  on Sonnet, 10 s, 19,008 tokens, no Critical or Warning, recorded in the pull request). The release workflow's
+  first run (49831652387) passed both jobs, `build` in 1 min 36 s and `attach` in 6 s. It attached `kento.wasm`
+  (974,954 bytes) with SHA-256 `0a70312341d6f5586a247813f08042c592cdda3ca16829a37d077126c938297e`: the hash the
+  build job printed after testing the file, and the one in `kento.wasm.sha256`. Downloaded here, the file
+  matches that hash, reports `kento 0.1.0` under Wasmtime 51.0.1, and passes the curve and stage tests on macOS
+  aarch64 (8 and 9). This is the hash comic-spec pins.
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
