@@ -471,6 +471,18 @@ Suggested model: Sonnet 5.5.
   `cargo test --locked` and `cargo test --locked --release` passed (164, 8, 8, 9). The release workflow's version
   check was run here: it passes `v0.1.0` and refuses `v0.2.0` against `kento 0.1.0`. Neither workflow has run in
   Actions on this branch.
+- 2026-12-16, Stage 6 — Pre-merge review of `0f3d6b4..b1ab971`, thorough: `/code-review high` (five findings,
+  no figures of its own), then `minnel:code-reviewer` on Sonnet at high effort (5 min 6 s, 67,931 tokens): no
+  Critical, two Warnings, four Suggestions. It cited the record on 67f7d20, ran the release's version check against
+  a built `kento.wasm`, and checked the Wasmtime hash against GitHub's digest and the `wasmtime` package's licence
+  and wheel sizes. Warnings: ADR 0002's memory headroom near the limits is measured as peak RSS, which leaves out
+  pages allocated and never touched, so the case needs about 3.4 GiB of linear memory, not 2.90 (`wasmtime run -W
+  max-memory-size` fails at 3.375 GiB and passes at 3.5 GiB; macOS's peak footprint was 3.40 GiB), and a 16-bit
+  RGBA original at the largest settings may not fit in 4 GiB (derived, not run); and the release job builds and
+  tests with `contents: write`. Suggestions: say how to recover a failed upload; check the runner is x86_64 in the
+  Wasmtime action; the ADR should grant kento the original's folder too, read-only, and say the release builds and
+  tests its own module; the curve stage's memory figures, the long line in the Stage 6 steps, prereleases and
+  immutable releases.
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
