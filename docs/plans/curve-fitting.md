@@ -194,10 +194,16 @@ Suggested model: Opus 5.5.
       tests and attaches it when a release is published
 - [ ] In comic-spec, in its own session and worktree: `--curves kento` beside `--pixels`, with Python's fitter
       still the default. Both stages run `kento.wasm` in process through the `wasmtime` package (ADR 0002), with
-      `$KENTO` naming a native build as the override; `--pixels kento` moves to it too. `trace_art.py` writes the `curves` settings from an entry (`sizes`, the focus, the
-      layers' inks), hands kento the grids, and reads the trace back. An entry that sets `key_stroke` or `grade`
-      is refused with it
-- [ ] `within` and `found_levels` call kento once per try; measure a `--levels` run against Python's
+      `$KENTO` naming a native build as the override; `--pixels kento` moves to it too. `trace_art.py` writes
+      the `curves` settings from an entry (`sizes`, the focus, the layers' inks), points `kento curves` at the
+      folder `kento pixels` wrote, and reads the trace back; it reads the grids into Python only for a step it
+      still does itself (`--stages` pictures). An entry that sets `key_stroke` or `grade` is refused with it.
+      `--levels`, `--bench` and `--tune` run `kento pixels` once and `kento curves` once per try, so Stage 7's
+      `kento trace` serves single traces and doesn't replace the two calls
+- [ ] In comic-spec: with kento's pixels, `--check` passes a level only when the fresh trace is the committed
+      text. `apart`'s `CLOSE` allows for another build of ImageMagick, which kento's pixels don't need
+- [ ] `within` and `found_levels` call kento once per try; measure a `--levels` run against Python's. If the
+      tries' rereading of the grids dominates, the coarseness search in the backlog moves to Next
 - [ ] For each artwork, the longest loop and the time kento spends in `corners` and in `fit`: the work budget in
       the backlog is set from the largest count they need, and the faster Douglas-Peucker moves to Next if any
       artwork comes near the budget or spends most of its time in `corners` (see Decisions)
@@ -208,7 +214,10 @@ Suggested model: Opus 5.5.
       or settled by the rule above
 - [ ] Before the comparison: `_worst`, `_reparameterise`, `trace` and `layers` in `trace_art.py` square by
       multiplying (`x*x` for `x**2`), as kento does (Stage 3's Deviations), and `_number` works in integers
-      (Stage 4's); the committed traces that moves are made again
+      (Stage 4's); the committed traces that moves are made again. `within` bisects with `math.sqrt(lo*hi)` for
+      `(lo*hi)**.5`, the platform's `pow`, so `--levels` searches the same coarsenesses on every machine (its
+      `structure` score, from ImageMagick and rsvg-convert, still varies; the coarseness an entry holds settles
+      the committed traces)
 - Acceptance: comic-spec's tests pass with either fitter; all 108 traces are identical between the two fitters,
   with both sources of pixels; the timings are recorded under Deviations.
 
