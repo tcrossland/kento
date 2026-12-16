@@ -306,7 +306,18 @@ fn curve_hashed(case: &str, original: &str) -> Vec<(String, String)> {
         found.push((format!("trace-{decimals}.json"), sha256(&bytes)));
     }
     let staged = hashes_in(&stages);
-    assert!(!staged.is_empty(), "{case}");
+    let mut theirs: Vec<String> = std::fs::read_dir(&python)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".txt"))
+        .collect();
+    theirs.sort();
+    assert!(!theirs.is_empty(), "{case}");
+    let ours: Vec<&String> = staged.iter().map(|(name, _)| name).collect();
+    assert!(
+        ours == theirs.iter().collect::<Vec<_>>(),
+        "curves-{case}: kento's stage files {ours:?} are not Python's {theirs:?}"
+    );
     for (name, _) in &staged {
         assert!(
             std::fs::read(stages.join(name)).unwrap() == std::fs::read(python.join(name)).unwrap(),
@@ -441,9 +452,6 @@ fn without_stages_only_the_outputs_are_written() {
 fn a_path_that_is_not_utf8_is_read_as_a_path() {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
-    if common::in_wasm() {
-        return; // WASI 0.2's arguments are strings, so Wasmtime refuses the path before kento starts
-    }
     let dir = scratch("not-utf8");
     let settings_file = dir.join("settings.json");
     std::fs::write(&settings_file, settings("{}")).unwrap();
@@ -455,6 +463,13 @@ fn a_path_that_is_not_utf8_is_read_as_a_path() {
         Path::new("-o"),
         &dir.join("out"),
     ]);
+    if common::in_wasm() {
+        // WASI 0.2's arguments are strings, so Wasmtime refuses the path before kento starts
+        assert_eq!(ran.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&ran.stderr).contains("to utf-8"));
+        assert!(!dir.join("out").exists());
+        return;
+    }
     assert_eq!(
         ran.status.code(),
         Some(1),
