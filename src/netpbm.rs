@@ -29,8 +29,9 @@ pub fn pgm(picture: &Grey, most: u8) -> Vec<u8> {
 
 /// A binary PGM (`P5`) of one byte a pixel as its picture and its largest value. `name` is the file's, for the
 /// message. Refused if it is too long, isn't such a PGM, has no area, is cut short, has bytes after its pixels,
-/// or holds a pixel over the largest value it gives.
-pub fn read_pgm(name: &str, bytes: &[u8]) -> Result<(Grey, u8), Error> {
+/// or holds a pixel over the largest value it gives. The bytes are taken and become the picture's, less their
+/// header, so a grid is held once.
+pub fn read_pgm(name: &str, mut bytes: Vec<u8>) -> Result<(Grey, u8), Error> {
     let fail = |why: String| Err(Error::Grid(format!("{name}: {why}")));
     if bytes.len() as u64 > MOST_GRID_BYTES {
         return fail(format!("it is over {MOST_GRID_BYTES} bytes"));
@@ -76,7 +77,8 @@ pub fn read_pgm(name: &str, bytes: &[u8]) -> Result<(Grey, u8), Error> {
     if !bytes.get(at).is_some_and(u8::is_ascii_whitespace) {
         return fail("its header doesn't end before its pixels".into());
     }
-    let data = &bytes[at + 1..];
+    let header = at + 1;
+    let data = &bytes[header..];
     if width == 0 || height == 0 {
         return fail(format!("it is {width} × {height}: it has no area"));
     }
@@ -106,7 +108,8 @@ pub fn read_pgm(name: &str, bytes: &[u8]) -> Result<(Grey, u8), Error> {
             "it holds a pixel of {over}, over its largest value, {most}"
         ));
     }
-    Ok((Grey::new(width, height, data.to_vec()), most))
+    bytes.drain(..header);
+    Ok((Grey::new(width, height, bytes), most))
 }
 
 #[cfg(test)]
@@ -114,7 +117,7 @@ mod tests {
     use super::*;
 
     fn refused(bytes: &[u8]) -> String {
-        match read_pgm("grid.pgm", bytes) {
+        match read_pgm("grid.pgm", bytes.to_vec()) {
             Err(Error::Grid(why)) => why,
             other => panic!("expected a refusal, got {other:?}"),
         }
@@ -123,18 +126,18 @@ mod tests {
     #[test]
     fn a_pgm_written_is_read_back() {
         let inks = Grey::new(3, 2, vec![0, 1, 2, 2, 1, 0]);
-        assert_eq!(read_pgm("grid.pgm", &pgm(&inks, 2)), Ok((inks, 2)));
+        assert_eq!(read_pgm("grid.pgm", pgm(&inks, 2)), Ok((inks, 2)));
     }
 
     #[test]
     fn a_header_may_have_comments_and_any_white_space() {
         let read = read_pgm(
             "grid.pgm",
-            b"P5 # made elsewhere\n# twice\n2\t1\r\n255\n\x00\xff",
+            b"P5 # made elsewhere\n# twice\n2\t1\r\n255\n\x00\xff".to_vec(),
         );
         assert_eq!(read, Ok((Grey::new(2, 1, vec![0, 255]), 255)));
         // the byte after the largest value ends the header, so a pixel that is white space is a pixel
-        let read = read_pgm("grid.pgm", b"P5\n2 1\n32\n\x20\x0a");
+        let read = read_pgm("grid.pgm", b"P5\n2 1\n32\n\x20\x0a".to_vec());
         assert_eq!(read, Ok((Grey::new(2, 1, vec![32, 10]), 32)));
     }
 

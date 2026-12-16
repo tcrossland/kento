@@ -100,21 +100,10 @@ pub fn pixels(original: Vec<u8>, settings: &Settings, keep: Stages) -> Result<Pi
     Ok(Pixels { outputs, stages })
 }
 
-/// The grids the curve stage reads, each the bytes of a binary PGM as the pixel stage writes it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Grids {
-    /// `blocks.pgm`: each pixel's ink, at the blocks' size.
-    pub blocks: Vec<u8>,
-    /// `line.pgm`, 0 or 1 at the key's size: needed when the settings' `curves` has a `line`.
-    pub line: Option<Vec<u8>>,
-    /// `spray.pgm`, likewise for `spray`.
-    pub spray: Option<Vec<u8>>,
-}
-
-/// A grid read from `bytes`, refused unless it is `width` × `height` with no pixel over `most`.
+/// A grid read from the bytes of `name`, refused unless it is `width` × `height` with no pixel over `most`.
 fn grid(
     name: &str,
-    bytes: &[u8],
+    bytes: Vec<u8>,
     [width, height]: [u32; 2],
     most: u8,
     holds: &str,
@@ -134,9 +123,15 @@ fn grid(
     Ok(read)
 }
 
-/// The curve stage: the trace of the grids, as its text. The settings must have `curves`. Each grid is checked
-/// against them before anything is traced: its size, and that every pixel is an ink or, in a mask, 0 or 1.
-pub fn curves(grids: &Grids, settings: &Settings) -> Result<String, Error> {
+/// The curve stage: the trace of the grids the pixel stage wrote, as its text. The settings must have `curves`,
+/// and are looked at before any grid is asked for. `file` gives a grid's bytes by its name, a binary PGM:
+/// `blocks.pgm`, then `line.pgm` and `spray.pgm` if `curves` traces them, each asked for once, when it is needed,
+/// so no two are held as files together. Each is checked before anything is traced: its size, and that every
+/// pixel is an ink or, in a mask, 0 or 1.
+pub fn curves(
+    settings: &Settings,
+    mut file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
+) -> Result<String, Error> {
     let (Some(curves), Some(names)) = (&settings.curves, &settings.names) else {
         return Err(Error::Settings(
             "curves and names are needed to trace the grids".into(),
@@ -144,29 +139,30 @@ pub fn curves(grids: &Grids, settings: &Settings) -> Result<String, Error> {
     };
     let b = &settings.blocks;
     let last = (settings.inks.len() - 1) as u8;
-    let _blocks = grid(
+    // each grid is dropped once checked, until the outlines are traced from it
+    grid(
         "blocks.pgm",
-        &grids.blocks,
+        file("blocks.pgm")?,
         [b.width, b.height],
         last,
         &format!("the last of the {} inks is {last}", settings.inks.len()),
     )?;
-    for (name, asked, given) in [
-        ("line", curves.line.is_some(), &grids.line),
-        ("spray", curves.spray.is_some(), &grids.spray),
+    for (name, asked) in [
+        ("line.pgm", curves.line.is_some()),
+        ("spray.pgm", curves.spray.is_some()),
     ] {
         if !asked {
             continue;
         }
-        let file = format!("{name}.pgm");
-        let Some(bytes) = given else {
-            return Err(Error::Grid(format!(
-                "{file}: curves.{name} needs it, and it wasn't given"
-            )));
-        };
         // `settings::parse` refuses a line or a spray without a key
         let key = settings.key.as_ref().expect("a line or a spray has a key");
-        grid(&file, bytes, [key.width, key.height], 1, "a mask is 0 or 1")?;
+        grid(
+            name,
+            file(name)?,
+            [key.width, key.height],
+            1,
+            "a mask is 0 or 1",
+        )?;
     }
     let scale = u64::from(curves.grid);
     let (width, height) = (
@@ -195,105 +191,129 @@ mod curve_tests {
                    "line": {"fill": "#101010", "tolerance": 1, "min_area": 1},
                    "spray": {"fill": "#FFFFFF", "tolerance": 1, "min_area": 1}}}"##;
 
-    fn grids() -> Grids {
+    /// The three grids by name, as the pixel stage would write them.
+    fn grids() -> Vec<File> {
         let mask = netpbm::pgm(
             &Grey::new(4, 3, vec![0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1]),
             1,
         );
-        Grids {
-            blocks: netpbm::pgm(&Grey::new(3, 2, vec![0, 1, 2, 2, 1, 0]), 2),
-            line: Some(mask.clone()),
-            spray: Some(mask),
-        }
+        vec![
+            (
+                "blocks.pgm".into(),
+                netpbm::pgm(&Grey::new(3, 2, vec![0, 1, 2, 2, 1, 0]), 2),
+            ),
+            ("line.pgm".into(), mask.clone()),
+            ("spray.pgm".into(), mask),
+        ]
     }
 
-    fn refused(grids: &Grids, settings: &str) -> String {
-        match curves(grids, &settings::parse(settings).unwrap()) {
+    /// The curve stage on `grids`, and the names it asked for, in order.
+    fn ran(grids: &[File], settings: &str) -> (Result<String, Error>, Vec<String>) {
+        let mut asked = Vec::new();
+        let made = curves(&settings::parse(settings).unwrap(), |name| {
+            asked.push(name.to_string());
+            grids
+                .iter()
+                .find(|(n, _)| n == name)
+                .map(|(_, bytes)| bytes.clone())
+                .ok_or_else(|| Error::Grid(format!("{name}: there is none")))
+        });
+        (made, asked)
+    }
+
+    fn refused(grids: &[File], settings: &str) -> String {
+        match ran(grids, settings).0 {
             Err(e) => e.to_string(),
             Ok(text) => panic!("expected a refusal, got {text}"),
         }
     }
 
-    #[test]
-    fn the_paper_is_laid_at_the_frame_times_the_grid() {
-        let text = curves(&grids(), &settings::parse(SETTINGS).unwrap()).unwrap();
-        assert_eq!(
-            text,
-            "{\"width\":12,\"height\":8,\"layers\":[{\"name\":\"paper\",\"fill\":\"#F7E8D0\",\"d\":\"M0 0h12v8h-12z\"}]}\n"
-        );
+    /// `grids` with the one named `name` replaced.
+    fn with(name: &str, bytes: Vec<u8>) -> Vec<File> {
+        let mut given = grids();
+        given.iter_mut().find(|(n, _)| n == name).unwrap().1 = bytes;
+        given
     }
 
     #[test]
-    fn settings_without_curves_trace_nothing() {
+    fn the_paper_is_laid_at_the_frame_times_the_grid() {
+        let (text, asked) = ran(&grids(), SETTINGS);
+        assert_eq!(
+            text.unwrap(),
+            "{\"width\":12,\"height\":8,\"layers\":[{\"name\":\"paper\",\"fill\":\"#F7E8D0\",\"d\":\"M0 0h12v8h-12z\"}]}\n"
+        );
+        assert_eq!(asked, ["blocks.pgm", "line.pgm", "spray.pgm"]);
+    }
+
+    #[test]
+    fn settings_without_curves_are_refused_before_a_grid_is_read() {
         let plain = SETTINGS.replace(r#""names": ["paper", "night", "sea"],"#, "");
         let plain = &plain[..plain.find(r#""curves""#).unwrap()];
         let plain = format!("{} }}", plain.trim_end().trim_end_matches(','));
+        let (made, asked) = ran(&[], &plain);
         assert_eq!(
-            refused(&grids(), &plain),
+            made.unwrap_err().to_string(),
             "settings: curves and names are needed to trace the grids"
         );
+        assert!(asked.is_empty());
     }
 
     #[test]
     fn a_grid_is_the_size_the_settings_give() {
-        let mut given = grids();
-        given.blocks = netpbm::pgm(&Grey::new(2, 3, vec![0, 1, 2, 2, 1, 0]), 2);
+        let turned = netpbm::pgm(&Grey::new(2, 3, vec![0, 1, 2, 2, 1, 0]), 2);
         assert_eq!(
-            refused(&given, SETTINGS),
+            refused(&with("blocks.pgm", turned), SETTINGS),
             "blocks.pgm: it is 2 × 3, and the settings give 3 × 2"
         );
-        let mut given = grids();
-        given.spray = Some(netpbm::pgm(&Grey::new(3, 2, vec![0; 6]), 1));
+        let small = netpbm::pgm(&Grey::new(3, 2, vec![0; 6]), 1);
         assert_eq!(
-            refused(&given, SETTINGS),
+            refused(&with("spray.pgm", small), SETTINGS),
             "spray.pgm: it is 3 × 2, and the settings give 4 × 3"
         );
     }
 
     #[test]
     fn a_pixel_is_an_ink_or_in_a_mask_0_or_1() {
-        let mut given = grids();
-        given.blocks = netpbm::pgm(&Grey::new(3, 2, vec![0, 1, 2, 3, 1, 0]), 255);
+        let fourth = netpbm::pgm(&Grey::new(3, 2, vec![0, 1, 2, 3, 1, 0]), 255);
         assert_eq!(
-            refused(&given, SETTINGS),
+            refused(&with("blocks.pgm", fourth), SETTINGS),
             "blocks.pgm: it holds a pixel of 3, and the last of the 3 inks is 2"
         );
-        let mut given = grids();
-        given.line = Some(netpbm::pgm(
+        let white = netpbm::pgm(
             &Grey::new(4, 3, vec![0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0]),
             255,
-        ));
+        );
         assert_eq!(
-            refused(&given, SETTINGS),
+            refused(&with("line.pgm", white), SETTINGS),
             "line.pgm: it holds a pixel of 255, and a mask is 0 or 1"
         );
     }
 
     #[test]
-    fn a_mask_is_needed_only_by_its_layer() {
+    fn a_mask_is_asked_for_only_by_its_layer() {
         let mut given = grids();
-        given.line = None;
-        assert_eq!(
-            refused(&given, SETTINGS),
-            "line.pgm: curves.line needs it, and it wasn't given"
-        );
-        // with no spray layer asked for, a spray that is no PGM is never read
+        given.remove(1);
+        assert_eq!(refused(&given, SETTINGS), "line.pgm: there is none");
+        // with no spray layer, the spray's mask is never asked for
         let unsprayed = SETTINGS.replace(
             r##",
                    "spray": {"fill": "#FFFFFF", "tolerance": 1, "min_area": 1}"##,
             "",
         );
         assert_ne!(unsprayed, SETTINGS);
-        let mut given = grids();
-        given.spray = Some(b"not a picture".to_vec());
-        assert!(curves(&given, &settings::parse(&unsprayed).unwrap()).is_ok());
+        let (made, asked) = ran(&grids(), &unsprayed);
+        assert!(made.is_ok());
+        assert_eq!(asked, ["blocks.pgm", "line.pgm"]);
     }
 
     #[test]
     fn a_grid_that_is_no_pgm_is_refused_by_name() {
-        let mut given = grids();
-        given.blocks.truncate(given.blocks.len() - 1);
-        assert!(refused(&given, SETTINGS).starts_with("blocks.pgm: it is cut short"));
+        let mut short = grids().remove(0).1;
+        short.pop();
+        assert!(
+            refused(&with("blocks.pgm", short), SETTINGS)
+                .starts_with("blocks.pgm: it is cut short")
+        );
     }
 }
 

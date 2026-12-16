@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use kento::decode::MOST_BYTES;
 use kento::netpbm::MOST_GRID_BYTES;
-use kento::{Grids, Stages};
+use kento::{Error, Stages};
 
 const USAGE: &str = "\
 usage: kento pixels <settings.json> <original> -o <dir> [--stages]
@@ -161,19 +161,12 @@ fn pixels(settings: &Path, original: &Path, out: &Path, stages: bool) -> Result<
     Ok(())
 }
 
-/// The curve stage on the grids in `dir`. A mask is read only when the settings trace it, and no grid is read
-/// past the longest the settings allow.
+/// The curve stage on the grids in `dir`. The library asks for each grid when it needs it, after it has looked at
+/// the settings, and none is read past the longest the settings allow.
 fn curves(settings: &Path, dir: &Path, out: &Path) -> Result<(), String> {
     let settings = settings_at(settings)?;
-    let traced = settings.curves.as_ref();
-    let grid = |name: &str| read_at_most(&dir.join(name), MOST_GRID_BYTES);
-    let mask = |asked: bool, name: &str| asked.then(|| grid(name)).transpose();
-    let grids = Grids {
-        blocks: grid("blocks.pgm")?,
-        line: mask(traced.is_some_and(|c| c.line.is_some()), "line.pgm")?,
-        spray: mask(traced.is_some_and(|c| c.spray.is_some()), "spray.pgm")?,
-    };
-    let text = kento::curves(&grids, &settings).map_err(|e| e.to_string())?;
+    let grid = |name: &str| read_at_most(&dir.join(name), MOST_GRID_BYTES).map_err(Error::Grid);
+    let text = kento::curves(&settings, grid).map_err(|e| e.to_string())?;
     std::fs::write(out, text).map_err(|e| format!("{}: {e}", out.display()))
 }
 

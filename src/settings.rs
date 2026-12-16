@@ -378,7 +378,7 @@ fn named(names: &[String], inks: usize) -> Result<(), Error> {
     let fail = |why: String| Err(Error::Settings(why));
     if names.len() != inks {
         return fail(format!(
-            "there are {} names and {inks} inks: each ink has one name",
+            "names holds {}, and there are {inks} inks: each ink has one name",
             names.len()
         ));
     }
@@ -643,7 +643,7 @@ mod tests {
         let unnamed = with(|v| v["curves"] = least_curves());
         assert!(refused(&unnamed).contains("curves needs names"));
         let short = with(|v| v["names"] = serde_json::json!(["paper"]));
-        assert!(refused(&short).contains("1 names and 2 inks"));
+        assert!(refused(&short).contains("names holds 1, and there are 2 inks"));
     }
 
     #[test]

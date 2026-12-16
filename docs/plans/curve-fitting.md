@@ -217,6 +217,20 @@ Suggested model: Sonnet 5.5.
   `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo build --release`, `cargo test` and
   `cargo test --release` passed (121 unit tests, 8 of the command line, 7 of `kento curves` through the binary,
   9 stage cases). No stage hash moved, with `float_roundtrip` on.
+  The code is committed as 6790a9c.
+- 2026-12-16, Stage 1 — Pre-merge review of `526a3ec..6790a9c`, thorough (`/code-review high`, then
+  `minnel:code-reviewer` on Sonnet at high effort): no Critical, no Warning. The reviewer ran the Definition of
+  Done commands again on 6790a9c and all passed. Suggestions: the grids are held more than once (502 MB peak
+  with three at 100 megapixels, the reviewer's measure), a missing grid is reported before missing `curves`,
+  and small points of wording. The reviewer took 4 min 3 s and 90,925 tokens; the
+  `/code-review` run ran in the session and gave no figures of its own.
+- 2026-12-16, Stage 1 — After the review, four of its Suggestions: `curves` in the library is handed a function
+  that gives a grid's bytes by name, in place of all three files at once, so the settings are refused before a
+  grid is read and each grid is held once and dropped when checked; `read_pgm` takes its bytes and keeps them as
+  the picture; the message for a wrong count of names; and ADR 0001 says the schema is still to come. The
+  Definition of Done commands passed again on that tree (the same counts). Left for later stages: a `bool` for
+  `--stages` in the argument parser (Stage 2 changes it), a test of the read cap through the binary, whether a
+  reversed focus box is refused (before Stage 3), and the half-pixel headroom under 2^53 (Stage 2).
 
 ## Decisions
 - 2026-12-16 — kento owns the trace format and its JSON Schema: [ADR 0001](../design/0001-kento-owns-the-trace-format.md).

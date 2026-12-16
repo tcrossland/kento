@@ -103,7 +103,7 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 
 | Module | What it holds |
 |---|---|
-| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; and `curves`, which checks the grids against the settings and returns the trace's text |
+| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; and `curves`, which asks for each grid by name, checks it against the settings and returns the trace's text |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
 | `settings.rs` | The settings schema for both stages and `parse`, which refuses an unknown key and checks every value before any pixel work |
 | `decode.rs` | JPEG and PNG to 8-bit RGB, with the size limits |
@@ -118,7 +118,7 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 | `error.rs` | `Error`: bad settings, an original that can't be read, or a grid that can't be |
 
 The library does no input or output of its own: `pixels` takes the original's bytes and the parsed settings, and
-returns named files. The command line writes them. That keeps the library testable without a file system, and
+returns named files, and `curves` is handed a function that gives a grid's bytes by its name. The command line writes them. That keeps the library testable without a file system, and
 lets the hashes cover exactly what a caller gets.
 
 ## Errors and exit codes

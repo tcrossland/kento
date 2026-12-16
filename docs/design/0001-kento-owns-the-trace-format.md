@@ -15,10 +15,11 @@ kento is also meant to stand alone as a tracer, and a tracer whose output is def
 
 ## Decision
 
-kento owns the trace format. Its JSON Schema lives in this repository at `schema/trace.schema.json`, kento's tests
-check every trace they make against it, and a change to the format is made here first.
+kento owns the trace format. Its JSON Schema will live in this repository at `schema/trace.schema.json`, kento's
+tests will check every trace they make against it, and a change to the format is made here first. The schema
+isn't written yet: it comes with the last stage of the [curve-fitting plan](../plans/curve-fitting.md).
 
-comic-spec reads traces. It tests its reader against a copy of the schema, taken from a named kento commit or
+comic-spec reads traces. It will test its reader against a copy of the schema, taken from a named kento commit or
 release.
 
 The format starts as the one comic-spec's renderer reads today, unchanged: a file that names no `version` is
