@@ -34,9 +34,9 @@
             "pattern": "^#[0-9A-F]{6}$"
           },
           "d": {
-            "description": "SVG path data, filled even-odd: a closed subpath for each patch and each hole, an absolute M then relative c, l, h and v segments then z. Empty when nothing is kept.",
+            "description": "SVG path data, filled even-odd: a closed subpath for each patch and each hole, an absolute M then relative c, l, h and v segments then z. A number is written in its shortest form, with no leading or trailing zero, and parted from the one before by a space unless it starts with a minus sign. Empty when nothing is kept.",
             "type": "string",
-            "pattern": "^(M[-0-9. chlv]*z)*$"
+            "pattern": "^(?:M(?:0|-?(?:[1-9][0-9]*(?:\\.[0-9]*[1-9])?|\\.[0-9]*[1-9]))(?: 0| (?:[1-9][0-9]*(?:\\.[0-9]*[1-9])?|\\.[0-9]*[1-9])|-(?:[1-9][0-9]*(?:\\.[0-9]*[1-9])?|\\.[0-9]*[1-9]))(?:[chlv](?:0|-?(?:[1-9][0-9]*(?:\\.[0-9]*[1-9])?|\\.[0-9]*[1-9]))(?: 0| (?:[1-9][0-9]*(?:\\.[0-9]*[1-9])?|\\.[0-9]*[1-9])|-(?:[1-9][0-9]*(?:\\.[0-9]*[1-9])?|\\.[0-9]*[1-9]))*)*z)*$"
           }
         },
         "required": ["name", "fill", "d"],

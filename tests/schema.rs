@@ -81,6 +81,11 @@ fn the_schema_refuses_what_kento_never_writes() {
         changed(&|t| t["layers"][1]["name"] = json!("deep sea")),
         changed(&|t| t["layers"][1]["d"] = json!("M0 0L1 1z")),
         changed(&|t| t["layers"][1]["d"] = json!("M0 0l1 1")),
+        // numbers kento writes shorter, and two with nothing between them
+        changed(&|t| t["layers"][1]["d"] = json!("M0.5 0z")),
+        changed(&|t| t["layers"][1]["d"] = json!("M1.50 0z")),
+        changed(&|t| t["layers"][1]["d"] = json!("M-0 0z")),
+        changed(&|t| t["layers"][1]["d"] = json!("M1.5.5z")),
     ];
     for trace in bad {
         assert!(!validator.is_valid(&trace), "{trace}");
