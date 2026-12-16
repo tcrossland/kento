@@ -186,8 +186,8 @@ platform does alike.
 - **The fit** is floats throughout, so it repeats Python's arithmetic: the same order of operations, no fused
   multiply-add, and the same tie rules. Every length is between points on the half-pixel lattice, so its sum of
   squares is exact and `sqrt` gives the double Python's `hypot` gives; a test holds that over every pair up to
-  2,000 pixels apart. A square is `x*x`, never a call to `pow`. The one function outside IEEE 754 is `libm`'s
-  `acos`, whose result is only compared with 55°.
+  2,000 pixels apart. A square is `x*x`, never a call to `pow`, whose result on macOS is not always correctly
+  rounded. The one function outside IEEE 754 is `libm`'s `acos`, whose result is only compared with 55°.
 - **The line and the spray** are integer throughout. The grey's weights are whole ten-thousandths, and each
   threshold is read to a hundredth of a percent and compared without division.
 - **Writing** uses the shortest netpbm header the format allows, so a picture is always the same bytes.

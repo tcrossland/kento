@@ -445,7 +445,7 @@ fn curves(c: &Curves, s: &Settings) -> Result<(), Error> {
                 "curves.focus.boxes reach more than {MOST_REACH} from the origin"
             ));
         }
-        // comic-spec's entries refuse such a box too: no point is ever in it, so it would trace nothing finer
+        // as comic-spec's `entered` refuses it, which asks for `x0 < x1` and `y0 < y1`
         if let Some(b) = focus.boxes.iter().find(|b| b[0] >= b[2] || b[1] >= b[3]) {
             return fail(format!("curves.focus.boxes has {b:?}, which has no area"));
         }
