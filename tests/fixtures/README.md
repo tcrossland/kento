@@ -44,13 +44,23 @@ same hashes must come out on every platform CI runs on; that is the test that ke
   `magick great-wave.jpg -crop 160x120+520+300 +repage -strip great-wave-crop.png`: 160 × 120, 26,604 bytes,
   SHA-256 `f85ea773e04254dcac47bddfad2767792425dac533dcddc0ecbf21f959c78728`.
 
+## discs.png
+
+- **Made for the tests**, not from an artwork: `magick -size 200x150 xc:'#F7E8D0' +antialias -fill '#1B2A4A'
+  -draw 'circle 60,75 60,20' -fill '#6F9FB5' -draw 'ellipse 145,70 35,48 0,360' -fill '#F7E8D0'
+  -draw 'circle 145,70 145,52' -strip discs.png`, with ImageMagick 7.1.2-38: a disc overlapping an ellipse with a
+  hole in it, so some of its loops have no corners. 200 × 150, 614 bytes, SHA-256
+  `273d656af6ae57c21602e21c99e9468f30b6599ec48499a8f0e9e12e8ab69e9e`. Made with ImageMagick for this repository,
+  under its licence.
+
 ## curves/
 
 The loops comic-spec's Python finds in the grids `kento pixels` makes from the pictures above, their corners and
 the cubics it fits to them; `kento curves --stages` must write the same files, each cubic's floats bit for bit.
 `curves/cases.txt` names each case and its original, `curves/<case>/settings.json` holds its settings, and the
 files beside it are its layers' loops (`1-`), corners (`2-`) and cubics (`3-`), a loop a line. Two cases have a
-focus, so their runs in its boxes are fitted closer. The originals' works, sources and licences are as above.
+focus, so their runs in its boxes are fitted closer, and `png-discs` has loops with no corner, each fitted as one
+run. The originals' works, sources and licences are as above.
 
 - **Made with:** `loops`, `midpoints`, `corners` and `outline` of `scripts/trace_art.py` in
   [comic-spec](https://github.com/tcrossland/comic-spec) at 3b6d1150ae3eeaac70c870f336a117526c906fd3, imported by

@@ -4,10 +4,13 @@
 //!
 //! The arithmetic is Python's, step for step, so each cubic is the same double for double: the same order of
 //! operations, no fused multiply-add, and the same tie rules. Python's `math.hypot` and `math.dist` become the
-//! square root of a sum of squares, which is the same double because every length here is between two points on
-//! the half-pixel lattice: each square, and the sum, is exact, and `sqrt` rounds it correctly. Python's `x**2`
-//! becomes `x*x`. The one function from outside IEEE 754 is `acos`, from `libm`, and a difference in its last bit
-//! could only matter for a turn of exactly 55°.
+//! square root of a sum of squares. Every length here is between two points on the half-pixel lattice, so each
+//! square and the sum are exact and `sqrt` rounds the sum correctly; that it is then the double `hypot` gives is
+//! tested for differences up to 2,000 pixels, and was sampled to 16,384. A square is `x*x`: Python's `x**2` calls
+//! the platform's `pow`, which on macOS is not always correctly rounded, so comic-spec must square by multiplying
+//! for the two to agree. The one function from outside IEEE 754 is `acos`, from `libm`, which can differ from the
+//! platform's in its last bit; it is only compared with 55°, so that matters only for a turn within a unit in the
+//! last place of 55°.
 
 use std::fmt::Write as _;
 
@@ -20,7 +23,7 @@ pub type Point = [f64; 2];
 pub type Cubic = [Point; 4];
 
 /// A box `[x0, y0, x1, y1]` in a grid's pixels, edges included.
-pub type Box = [f64; 4];
+pub type FocusBox = [f64; 4];
 
 /// A run's direction at a point is taken to the point this many along: nearer ones follow the pixels' steps.
 const TANGENT: usize = 5;
@@ -325,7 +328,7 @@ fn end_tangent(run: Run, last: bool) -> Point {
 }
 
 /// Whether any of the run's points is in any of the boxes, edges included.
-fn boxed(run: Run, boxes: &[Box]) -> bool {
+fn boxed(run: Run, boxes: &[FocusBox]) -> bool {
     run.points().any(|[x, y]| {
         boxes
             .iter()
@@ -345,7 +348,7 @@ pub struct Outline {
 /// A closed loop, given by the middles of its edges (`loops::midpoints`), as cubics end to end: sharp where the
 /// loop turns a corner, smooth between: Python's `outline`. A run between two corners with a point in one of
 /// `boxes`, in the loop's pixels, is fitted to `tolerance / detail` along its whole length.
-pub fn outline(pts: &[HalfPixels], tolerance: f64, boxes: &[Box], detail: f64) -> Outline {
+pub fn outline(pts: &[HalfPixels], tolerance: f64, boxes: &[FocusBox], detail: f64) -> Outline {
     let n = pts.len();
     let whole = Run {
         loop_: pts,
@@ -404,7 +407,7 @@ pub fn outline(pts: &[HalfPixels], tolerance: f64, boxes: &[Box], detail: f64) -
 
 /// A frame's boxes in a grid's pixels, for a grid `size` and a frame `frame`: each side scaled by the grid's size
 /// over the frame's, as Python's `focused` does it.
-pub fn in_grid(boxes: &[Box], size: [u32; 2], frame: [u32; 2]) -> Vec<Box> {
+pub fn in_grid(boxes: &[FocusBox], size: [u32; 2], frame: [u32; 2]) -> Vec<FocusBox> {
     let kx = f64::from(size[0]) / f64::from(frame[0]);
     let ky = f64::from(size[1]) / f64::from(frame[1]);
     boxes
@@ -573,10 +576,41 @@ mod tests {
         let away = outline(&pts, 2.0, &[[200.0, 200.0, 300.0, 300.0]], 4.0).cubics;
         assert!(near.len() > plain.len());
         assert_eq!(away, plain);
-        // a box's edges are in it
-        let edge = outline(&pts, 2.0, &[[10.0, 60.0, 10.0, 60.0]], 4.0).cubics;
-        let on = pts.iter().any(|&h| pixels(h) == [10.0, 60.0]);
-        assert_eq!(edge != plain, on);
+    }
+
+    #[test]
+    fn a_point_on_a_boxs_edge_is_in_it() {
+        let pts = only_loop(&disc(120, 50.0, 0.0));
+        let whole = Run {
+            loop_: &pts,
+            start: 0,
+            len: pts.len(),
+        };
+        // boxes that hold one point of the loop, on an edge or a corner, and boxes that stop short of it: the
+        // nearest other point is half a pixel away
+        let [x, y] = pixels(pts[0]);
+        let on = [
+            [x - 0.25, y - 0.25, x, y],
+            [x, y, x + 0.25, y + 0.25],
+            [x - 0.25, y, x, y + 0.25],
+            [x, y - 0.25, x + 0.25, y],
+        ];
+        let off = [
+            [x - 0.25, y - 0.25, x - 0.125, y],
+            [x + 0.125, y, x + 0.25, y + 0.25],
+            [x - 0.25, y + 0.125, x, y + 0.25],
+            [x, y - 0.25, x + 0.25, y - 0.125],
+        ];
+        let plain = outline(&pts, 2.0, &[], 1.0).cubics;
+        for b in on {
+            assert!(boxed(whole, &[b]), "{b:?}");
+            // the disc is one run, so the whole loop is fitted closer
+            assert_ne!(outline(&pts, 2.0, &[b], 8.0).cubics, plain, "{b:?}");
+        }
+        for b in off {
+            assert!(!boxed(whole, &[b]), "{b:?}");
+            assert_eq!(outline(&pts, 2.0, &[b], 8.0).cubics, plain, "{b:?}");
+        }
     }
 
     #[test]
