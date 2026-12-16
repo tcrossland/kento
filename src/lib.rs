@@ -204,6 +204,10 @@ fn curves_within(
 /// The coarsest a search tries, times the settings' own coarseness, as comic-spec's `within` has it.
 pub const COARSEST: f64 = 8.0;
 
+/// The finest a search may try, times the settings' own coarseness: far below comic-spec's finest, a quarter. Above
+/// it no product of two tries underflows, so each mean is at least the finest.
+pub const FINEST: f64 = 1.0 / settings::MOST_COARSENESS;
+
 /// How many times a search halves the range between the finest and the coarsest, as comic-spec's `within` does.
 pub const HALVINGS: usize = 7;
 
@@ -301,9 +305,9 @@ impl<'a> Kept<'a> {
         allowed: fit::Allowance,
     ) -> Result<Kept<'a>, Error> {
         let (curves, names) = traceable(settings)?;
-        if !(finest > 0.0 && finest <= COARSEST) {
+        if !(FINEST..=COARSEST).contains(&finest) {
             return Err(Error::Budget(format!(
-                "the finest coarseness tried is {finest}: it must be over 0 and at most {COARSEST}"
+                "the finest coarseness tried is {finest}: it must be from {FINEST} to {COARSEST}"
             )));
         }
         let frame = Frame::of(settings, curves);
@@ -333,8 +337,9 @@ impl<'a> Kept<'a> {
     /// `COARSEST`.
     fn tried(&self, by: f64, allowed: fit::Allowance) -> Result<Vec<trace::Layer>, Error> {
         let coarseness = self.curves.coarseness * by;
-        // `lo * hi` is at least `lo * lo` and the square root of a square rounded is the number squared, so a
-        // search's every mean is at least its finest, and scaling by the settings' coarseness keeps the order
+        // `lo * hi` is at least `lo * lo`, which doesn't underflow as `lo` is at least `FINEST`, and the square root
+        // of a square rounded is the number squared, so a search's every mean is at least its finest; scaling by
+        // the settings' coarseness keeps the order
         assert!(
             coarseness >= self.floor,
             "a search tries nothing finer than its finest"
@@ -1132,10 +1137,10 @@ mod tests {
     }
 
     #[test]
-    fn a_search_tries_from_over_0_to_8() {
+    fn a_search_tries_from_a_thousandth_to_8() {
         let grids = crop_grids();
         let settings = searching(1.0);
-        for finest in [0.0, -1.0, 8.5, f64::NAN] {
+        for finest in [0.0, -1.0, 0.000_999, 1e-170, 8.5, f64::NAN] {
             let said = search(&settings, files(&grids), 1 << 30, finest)
                 .unwrap_err()
                 .to_string();
@@ -1144,10 +1149,14 @@ mod tests {
                 "{said}"
             );
         }
-        assert_eq!(
-            search(&settings, files(&grids), 1 << 30, 8.0).unwrap().by,
-            8.0
-        );
+        for finest in [FINEST, 8.0] {
+            assert_eq!(
+                search(&settings, files(&grids), 1 << 30, finest)
+                    .unwrap()
+                    .by,
+                finest
+            );
+        }
     }
 
     #[test]

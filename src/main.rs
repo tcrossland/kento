@@ -39,9 +39,10 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             find a loop of more than 2^24 points, or write more than 256 MiB of path data or 512 MiB
             of stages, all its layers together.
             With --budget it writes the finest trace of at most <bytes> bytes, as comic-spec's `within`
-            finds it: from --finest times the settings' coarseness (1 if not given) to 8 times it, it
-            tries the coarsest, refused if that is over the budget, then the finest, kept if it fits,
-            then halves the range 7 times by the geometric mean, keeping the finest that fits. It reads
+            finds it: from --finest times the settings' coarseness (0.001 to 8, 1 if not given) to 8
+            times it, it tries the coarsest, refused if that is over the budget, then the finest, kept
+            if it fits, then halves the range 7 times by the geometric mean, keeping the finest that
+            fits. It reads
             the grids and finds each layer's loops once; each try is limited as a run is. It writes how
             many times coarser than the settings the trace is to standard output, as a line of JSON,
             {\"by\":<by>}. It takes neither --stages nor --work

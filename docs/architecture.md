@@ -149,7 +149,7 @@ that is larger, as comic-spec's `layers` takes it. `least`, the other way to set
 `kento curves ... --budget <bytes> [--finest <by>]` writes the finest trace of at most `<bytes>`, as comic-spec's
 `within` finds it, and prints `{"by":…}`, how many times coarser than the settings it is. It tries the coarsest,
 eight times the settings' coarseness (refused if even that is over the budget), then the finest, `--finest` times
-it (1 if not given), kept if it fits; then it halves the range seven times by the geometric mean, a correctly
+it (1 if not given, and from 0.001 to 8), kept if it fits; then it halves the range seven times by the geometric mean, a correctly
 rounded square root, keeping the finest try that fits. `tests/fixtures/curves/budgets.json` holds twelve
 searches made by comic-spec's own `within`, which kento matches trace for trace and `by` bit for bit.
 
@@ -250,9 +250,10 @@ comic-spec's does, though it may name another limit first. What the kept loops c
 | The same at tolerance 0.3 | 17.1 s, 3,582 MB (a lone run 887 MB) | 1.18 GB resident, under 1.25 GiB (a lone run over 1.25 GiB) |
 
 Many small loops cost a search more than a lone run, which fits each loop and drops it: the kept loops hold
-about 100 bytes a loop beyond their points, so the first row needs about 150 MiB more. One long loop costs it no
-more, since the grid and its edges are freed before the first try. Natively the resident size grows with the tries on a loop this long, though the heap a try holds is a lone
-run's: counted by a wrapping allocator, the last row's search holds at most 1,013 MB live, against 1,006 MB for a
+about 100 bytes a loop beyond their points, some 400 MB in the first row. A search frees the grid and its edges
+before its first try, where a lone run holds them while it fits, so in Wasm the first row needs only 64–192 MiB
+more. One long loop costs a search nothing more. Natively the resident size grows with the tries on a loop this
+long, though the heap a try holds is a lone run's: counted by a wrapping allocator, the last row's search holds at most 1,013 MB live, against 1,006 MB for a
 lone run. macOS's allocator doesn't reuse the gigabyte of cubics one try frees for the next.
 
 | Exit code | Meaning |

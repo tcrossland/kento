@@ -146,6 +146,19 @@ Suggested per stage; judgements, not from a measured run.
   `stages.sha256` and the curve fixtures untouched; `cargo clippy --all-targets -- -D warnings` clean natively
   and for `wasm32-wasip2`; `cargo fmt --check` clean; the curve and stage tests with `KENTO_WASM` on the
   `kento.wasm` built from this tree passed (13 and 9).
+- 2026-12-16, Stage 4 — Pre-merge review, thorough, of 96f780e..f81bce0: `/code-review high` (inline, four nits),
+  then `minnel:code-reviewer` (`sonnet`, `high`): 279 s, 99,649 tokens, 19 tool uses. No Critical. It re-ran the
+  native checks, regenerated the fixtures from comic-spec e05e3a7 byte for byte, and compared 1,200 `--budget`
+  runs with lone runs at their `by`. One Warning: the assert that each try is at least the finest rested on
+  `lo * lo` not underflowing, which `--finest` didn't ensure below about 1.5e-154. Fixed: a search's finest is
+  now from `FINEST`, 0.001, to 8. Suggestions fixed: the architecture's cost of many small loops (about 400 MB
+  kept, 64–192 MiB more in Wasm once the grid is freed), the changelog lines cut to what changed, and
+  `MOST_COARSENESS`'s doc saying a search reaches 8,000 times a size. Left as it is: a `--finest` out of range
+  exits 1, refused by the library before any grid is read, where a bad `--budget` exits 2.
+- 2026-12-16, Stage 4 — Checks on the tree committed with the fixes: `cargo build --release` passed; `cargo test`
+  passed (188 unit, 11 binary, 13 curve, 2 schema, 9 stage), `stages.sha256` and the curve fixtures untouched;
+  `cargo clippy --all-targets -- -D warnings` clean natively and for `wasm32-wasip2`; `cargo fmt --check` clean;
+  the curve and stage tests with `KENTO_WASM` on the `kento.wasm` built from this tree passed (13 and 9).
 
 ## Decisions
 

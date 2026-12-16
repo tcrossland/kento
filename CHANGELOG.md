@@ -9,8 +9,8 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - `kento trace <settings.json> <original> -o <trace.json>` runs both stages in one go, the grids kept in memory, and writes the trace `pixels` then `curves` would.
 - `schema/trace.schema.json`: the trace's JSON Schema.
 - `kento curves --work` writes what fitting each layer took to standard error, a line of JSON each: the loops fitted, the longest, the points held and visited, and the time spent.
-- `kento curves --budget <bytes> [--finest <by>]` writes the finest trace of at most that many bytes, as comic-spec's `within` finds it, reading the grids and finding each layer's loops once, and prints the coarseness it chose as `{"by":…}`.
-- `curves.coarseness` in the settings traces every layer that many times as loosely (each tolerance times it, each area times its square), and `speck` on the line or the spray sets the least area kept in a focus at any coarseness.
+- `kento curves --budget <bytes> [--finest <by>]` writes the finest trace of at most that many bytes, as comic-spec's `within` finds it, and prints the coarseness it chose as `{"by":…}`.
+- `curves.coarseness` in the settings traces every layer that many times as loosely, and `speck` on the line or the spray sets the least area kept in a focus at any coarseness.
 
 ### Fixed
 

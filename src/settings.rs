@@ -380,8 +380,8 @@ pub const MOST_TOLERANCE: f64 = 1e6;
 /// The largest area a patch may be asked to have, in pixels: beyond any grid's.
 pub const MOST_AREA: f64 = 1e12;
 
-/// The coarsest a trace may be asked for, times its sizes: far beyond comic-spec's coarsest, eight times its
-/// roughest level's 4.2.
+/// The most `curves.coarseness` may be: far beyond comic-spec's coarsest, eight times its roughest level's 4.2. A
+/// search tries up to eight times the setting, so a size may be used up to 8,000 times over, which stays finite.
 pub const MOST_COARSENESS: f64 = 1000.0;
 
 /// The most times finer a focus may be traced.
