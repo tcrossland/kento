@@ -1,6 +1,6 @@
 # Plan: curve fitting   (approved 2026-12-16)
 
-**Status:** in progress — Stage 4 of 7
+**Status:** in progress — Stage 5 of 7
 
 ## Goal
 
@@ -151,7 +151,7 @@ Suggested model: Opus 5.5.
 - Acceptance: for every fixture, each cubic's eight floats equal Python's bit for bit, and the hashes are the
   same on every platform CI runs. A difference that can't be closed is handled by the rule above and recorded.
 
-## Stage 4 — Path data and layers   [current]
+## Stage 4 — Path data and layers   [done]
 Suggested model: Sonnet 5.5.
 - [x] `path_data`: the snap to whole units with halves to even, relative segments from the last rounded end,
       `h`, `v` and `l` for a cubic that is exactly a line once rounded, a segment that goes nowhere left out,
@@ -166,7 +166,7 @@ Suggested model: Sonnet 5.5.
 - Acceptance: `kento curves` on every fixture writes the trace Python's `document` writes from the same grids
   and sizes, byte for byte, at `decimals` 0 and 1 and with and without a focus.
 
-## Stage 5 — Stage hashes and CI   [not started]
+## Stage 5 — Stage hashes and CI   [current]
 Suggested model: Sonnet 5.5.
 - [ ] Curve cases in `tests/stages.rs`: each runs `kento pixels` then `kento curves --stages`, and every file
       is hashed into `tests/fixtures/stages.sha256` — cases with a hole, patches meeting at a corner, a loop
@@ -395,6 +395,9 @@ Suggested model: Sonnet 5.5.
   Critical, no Warning, two Suggestions. It derived the `i128` bound from the limits and cited the checks above. One
   Suggestion, the README still saying kento will write a trace, is fixed in its own words; the other, the same in
   `CLAUDE.md`, is left for Stage 7, which rewrites that opening. No further run is due. Linux awaits CI.
+- 2026-12-16, Stage 4 — CI on 1c5052f (run 49808632334): `test` passed on ubuntu-26.04 x86_64 and
+  ubuntu-26.04-arm aarch64, so the traces and the stage hashes are the same on Linux as on macOS. Merged as #10
+  (e301a08); the stage is done.
 
 ## Decisions
 - 2026-12-16 — A `curves.focus` box with no area (`x0 >= x1` or `y0 >= y1`) is refused — because comic-spec's
