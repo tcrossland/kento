@@ -9,6 +9,9 @@
 //! (`trace`).
 //!
 //! `trace` runs the two in turn on one original, the grids passed from one to the other in memory.
+//!
+//! `picture` is the original rectified and resized to any size, without sorting it: the reference a trace is
+//! measured against.
 
 pub mod blocks;
 pub mod decode;
@@ -26,6 +29,7 @@ pub mod trace;
 pub mod window;
 
 pub use error::Error;
+pub use raster::Rgb;
 pub use settings::Settings;
 
 /// One file the pixel stage writes: its name and its bytes.
@@ -74,6 +78,7 @@ impl Stages {
 /// The pixel stage on one original, from the bytes of its file and its settings. The bytes are taken, so they are
 /// freed once decoded.
 pub fn pixels(original: Vec<u8>, settings: &Settings, keep: Stages) -> Result<Pixels, Error> {
+    let b = sortable(settings)?;
     // Each picture is written out as a stage once made, if stages are kept, and dropped once the next is made from
     // it, so the large ones aren't all held at once.
     let decoded = decode::decode(&original)?;
@@ -82,7 +87,7 @@ pub fn pixels(original: Vec<u8>, settings: &Settings, keep: Stages) -> Result<Pi
     stages.extend(keep.file("1-decoded.ppm", || netpbm::ppm(&decoded)));
     let flat = rectify::rectified(decoded, &settings.rectify)?;
     stages.extend(keep.file("2-rectified.ppm", || netpbm::ppm(&flat)));
-    let blocks = resize::resized(&flat, settings.blocks.width, settings.blocks.height);
+    let blocks = resize::resized(&flat, b.width, b.height);
     stages.extend(keep.file("3-blocks-sized.ppm", || netpbm::ppm(&blocks)));
     // The key picture is kept as grey, a third of its size, until the ink grid it is read over is made; with neither
     // a line nor a spray asked for, nothing is found in it.
@@ -100,7 +105,7 @@ pub fn pixels(original: Vec<u8>, settings: &Settings, keep: Stages) -> Result<Pi
     let most = (settings.inks.len() - 1) as u8;
     // Only the ink grid outlives this block: the pictures it was made through are dropped with it.
     let grid = {
-        let made = blocks::sorted(blocks, settings);
+        let made = blocks::sorted(blocks, b, settings);
         stages.extend(keep.file("4-median.ppm", || netpbm::ppm(&made.median)));
         stages.extend(keep.file("5-mapped.pgm", || netpbm::pgm(&made.mapped, most)));
         stages.extend(keep.file("6-mode.pgm", || netpbm::pgm(&made.moded, most)));
@@ -189,7 +194,7 @@ fn curves_within(
         ))
     };
     let (curves, names) = traceable(settings)?;
-    let b = &settings.blocks;
+    let b = sortable(settings)?;
     let last = (settings.inks.len() - 1) as u8;
     let scale = u64::from(curves.grid);
     let (width, height) = (
@@ -287,6 +292,41 @@ pub fn traceable(settings: &Settings) -> Result<(&settings::Curves, &[String]), 
             "curves and names are needed to trace".into(),
         )),
     }
+}
+
+/// The settings' `blocks`, which sorting the pixels needs with at least two `inks`, or an `Error` if either is
+/// missing. The pixel and curve stages ask for it before they read a picture or a grid.
+pub fn sortable(settings: &Settings) -> Result<&settings::Blocks, Error> {
+    match &settings.blocks {
+        Some(b) if !settings.inks.is_empty() => Ok(b),
+        _ => Err(Error::Settings(
+            "inks and blocks are needed to sort the pixels".into(),
+        )),
+    }
+}
+
+/// The size `picture` makes: `size` if given, or the frame's, refused unless it has area and is at most
+/// `decode::MOST_SIDE` a side and `settings::MOST_SIZE_PIXELS` in all.
+pub fn picture_size(settings: &Settings, size: Option<[u32; 2]>) -> Result<[u32; 2], Error> {
+    let [width, height] = size.unwrap_or(settings.frame);
+    settings::within_size("the size", width, height).map_err(Error::Asked)?;
+    Ok([width, height])
+}
+
+/// The original rectified as the settings' `rectify` says, then resized to `size`, or to the frame's size if none
+/// is given: the picture the pixel stage sorts, at any size, as `pixels` makes it for the blocks and the key. The
+/// settings need no inks or blocks. The size is checked before the original is decoded, and the bytes are taken,
+/// as `pixels` takes them.
+pub fn picture(
+    original: Vec<u8>,
+    settings: &Settings,
+    size: Option<[u32; 2]>,
+) -> Result<Rgb, Error> {
+    let [width, height] = picture_size(settings, size)?;
+    let decoded = decode::decode(&original)?;
+    drop(original);
+    let flat = rectify::rectified(decoded, &settings.rectify)?;
+    Ok(resize::resized(&flat, width, height))
 }
 
 /// Both stages on one original: the trace `curves` makes of the grids `pixels` makes, which are handed over in
@@ -554,6 +594,78 @@ mod tests {
         // the three pictures before sorting, the key's size, five from sorting and six from the key
         assert_eq!(kept.stages.len(), 15);
         assert!(skipped.stages.is_empty());
+    }
+
+    #[test]
+    fn the_picture_at_the_blocks_size_is_the_one_the_inks_are_sorted_from() {
+        let original = include_bytes!("../tests/fixtures/great-wave-crop.png");
+        let settings = settings::parse(
+            r##"{"version": 1, "frame": [600, 400], "inks": ["#F7E8D0", "#1B2A4A"],
+                 "rectify": {"region": [10, 20, 150, 100], "levelled": [6, 90], "saturation": 145},
+                 "blocks": {"width": 140, "height": 100, "median": 3, "mode": 3}}"##,
+        )
+        .unwrap();
+        let made = pixels(original.to_vec(), &settings, Stages::Kept).unwrap();
+        let (_, sized) = made
+            .stages
+            .iter()
+            .find(|(name, _)| name == "3-blocks-sized.ppm")
+            .unwrap();
+        let ours = picture(original.to_vec(), &settings, Some([140, 100])).unwrap();
+        assert!(netpbm::ppm(&ours) == *sized);
+        // with no size asked for, the frame's
+        let framed = picture(original.to_vec(), &settings, None).unwrap();
+        assert_eq!((framed.width, framed.height), (600, 400));
+    }
+
+    #[test]
+    fn a_picture_needs_no_inks_and_sorting_does() {
+        let original = include_bytes!("../tests/fixtures/great-wave-crop.png");
+        let bare = settings::parse(r#"{"version": 1, "frame": [60, 40]}"#).unwrap();
+        let made = picture(original.to_vec(), &bare, None).unwrap();
+        assert_eq!((made.width, made.height), (60, 40));
+        let needs = "settings: inks and blocks are needed to sort the pixels";
+        let refused = |settings: &Settings| {
+            pixels(b"no picture".to_vec(), settings, Stages::Skipped)
+                .unwrap_err()
+                .to_string()
+        };
+        assert_eq!(refused(&bare), needs);
+        let no_inks = settings::parse(
+            r#"{"version": 1, "frame": [60, 40], "blocks": {"width": 6, "height": 4, "median": 0, "mode": 0}}"#,
+        )
+        .unwrap();
+        assert_eq!(refused(&no_inks), needs);
+        let traced = settings::parse(&TRACED.replace(
+            r#""blocks": {"width": 140, "height": 100, "median": 3, "mode": 3},"#,
+            "",
+        ))
+        .unwrap();
+        let no_grid = |_: &str| -> Result<Vec<u8>, Error> { panic!("a grid was read") };
+        assert_eq!(
+            curves(&traced, no_grid, Stages::Skipped, false)
+                .unwrap_err()
+                .to_string(),
+            needs
+        );
+    }
+
+    #[test]
+    fn a_picture_with_no_area_or_too_large_is_refused_before_decoding() {
+        let bare = settings::parse(r#"{"version": 1, "frame": [60, 40]}"#).unwrap();
+        let refused = |size: Option<[u32; 2]>, settings: &Settings| {
+            picture(b"no picture".to_vec(), settings, size)
+                .unwrap_err()
+                .to_string()
+        };
+        assert_eq!(
+            refused(Some([0, 40]), &bare),
+            "the size is 0 × 40: it has no area"
+        );
+        assert!(refused(Some([16_385, 1]), &bare).contains("at most 16384 a side"));
+        assert!(refused(Some([10_001, 10_000]), &bare).contains("100000000 pixels in all"));
+        let wide = settings::parse(r#"{"version": 1, "frame": [20000, 40]}"#).unwrap();
+        assert!(refused(None, &wide).contains("the size is 20000 × 40"));
     }
 
     const TRACED: &str = r##"{"version": 1, "frame": [600, 400], "inks": ["#F7E8D0", "#1B2A4A", "#6F9FB5"],

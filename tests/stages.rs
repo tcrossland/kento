@@ -1,5 +1,5 @@
-//! Both stages run as a user runs them, through the `kento` binary, on the test pictures. Every file each case
-//! writes is hashed, and the hashes must match `tests/fixtures/stages.sha256` on every platform.
+//! Both stages, and `rectify`, run as a user runs them, through the `kento` binary, on the test pictures. Every
+//! file each case writes is hashed, and the hashes must match `tests/fixtures/stages.sha256` on every platform.
 //!
 //! After a change meant to alter the output, rewrite the hashes with `KENTO_BLESS=1 cargo test --test stages`,
 //! and look at the pictures that changed before committing them. The curve cases' traces and stage files must
@@ -192,6 +192,7 @@ fn kento(args: &[&Path]) -> Output {
 }
 
 /// Runs `kento pixels --stages` on one case, and gives each file it wrote with its hash, in name order.
+/// `kento rectify` at the blocks' size must write the bytes of `3-blocks-sized.ppm`.
 fn hashed(name: &str, original: &str, settings: &str) -> Vec<(String, String)> {
     let dir = scratch(name);
     let settings_file = dir.join("settings.json");
@@ -210,7 +211,112 @@ fn hashed(name: &str, original: &str, settings: &str) -> Vec<(String, String)> {
         "{name}: {}",
         String::from_utf8_lossy(&ran.stderr)
     );
+    let blocks = &serde_json::from_str::<serde_json::Value>(settings).unwrap()["blocks"];
+    let size = format!("{}x{}", blocks["width"], blocks["height"]);
+    let rectified = dir.join("rectified.ppm");
+    let ran = kento(&[
+        Path::new("rectify"),
+        &settings_file,
+        &Path::new(FIXTURES).join(original),
+        Path::new("-o"),
+        &rectified,
+        Path::new("--size"),
+        Path::new(&size),
+    ]);
+    assert!(
+        ran.status.success(),
+        "{name}: {}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert!(
+        std::fs::read(&rectified).unwrap()
+            == std::fs::read(out.join("3-blocks-sized.ppm")).unwrap(),
+        "{name}: rectify at {size} differs from 3-blocks-sized.ppm"
+    );
     hashes_in(&out)
+}
+
+/// Each `rectify` case: its name, its original, its settings and the sizes it is made at, `None` for the frame's.
+fn rectify_cases() -> Vec<(
+    &'static str,
+    &'static str,
+    String,
+    Vec<Option<&'static str>>,
+)> {
+    let photograph = cases()
+        .into_iter()
+        .find(|(name, ..)| *name == "jpeg-photograph")
+        .unwrap()
+        .2;
+    let corners = cases()
+        .into_iter()
+        .find(|(name, ..)| *name == "png-corners")
+        .unwrap()
+        .2;
+    vec![
+        // no inks and no blocks, which rectify doesn't need
+        (
+            "bare",
+            "great-wave.jpg",
+            r#"{"version": 1, "frame": [400, 269]}"#.to_owned(),
+            vec![None, Some("1200x807"), Some("37x25")],
+        ),
+        (
+            "photograph",
+            "great-wave.jpg",
+            photograph,
+            vec![None, Some("400x280")],
+        ),
+        // the corners' 140 × 100 enlarged to the frame
+        ("corners", "great-wave-crop.png", corners, vec![None]),
+    ]
+}
+
+/// Runs `kento rectify` on one case at each of its sizes, and gives each picture with its hash, named by its size.
+fn rectify_hashed(
+    name: &str,
+    original: &str,
+    settings: &str,
+    sizes: &[Option<&str>],
+) -> Vec<(String, String)> {
+    let dir = scratch(&format!("rectify-{name}"));
+    let settings_file = dir.join("settings.json");
+    std::fs::write(&settings_file, settings).unwrap();
+    let frame = &serde_json::from_str::<serde_json::Value>(settings).unwrap()["frame"];
+    let mut found: Vec<(String, String)> = sizes
+        .iter()
+        .map(|size| {
+            let out = dir.join("picture.ppm");
+            let mut args = vec![
+                Path::new("rectify"),
+                &settings_file,
+                Path::new(original),
+                Path::new("-o"),
+                &out,
+            ];
+            let original = Path::new(FIXTURES).join(original);
+            args[2] = &original;
+            if let Some(size) = size {
+                args.extend([Path::new("--size"), Path::new(size)]);
+            }
+            let ran = kento(&args);
+            assert!(
+                ran.status.success(),
+                "rectify-{name}: {}",
+                String::from_utf8_lossy(&ran.stderr)
+            );
+            let named = size.map_or_else(|| format!("{}x{}", frame[0], frame[1]), str::to_owned);
+            let bytes = std::fs::read(&out).unwrap();
+            let (width, height) = named.split_once('x').unwrap();
+            assert!(
+                bytes.starts_with(format!("P6\n{width} {height}\n255\n").as_bytes()),
+                "rectify-{name}: not {named}"
+            );
+            (format!("{named}.ppm"), sha256(&bytes))
+        })
+        .collect();
+    found.sort();
+    found
 }
 
 /// Each file in `dir` with its hash, in name order.
@@ -352,8 +458,15 @@ fn every_stage_hashes_as_recorded() {
         let found = curve_hashed(&case, &original);
         (format!("curves-{case}"), found)
     });
+    let rectified = rectify_cases()
+        .into_iter()
+        .map(|(name, original, settings, sizes)| {
+            let found = rectify_hashed(name, original, &settings, &sizes);
+            (format!("rectify-{name}"), found)
+        });
     let found: String = pixels
         .chain(curves)
+        .chain(rectified)
         .flat_map(|(name, files)| {
             files
                 .into_iter()

@@ -37,16 +37,16 @@ Suggested models are judgement, not measured runs.
 ## Stage 1 — The rectified picture at any size   [current]
 Suggested model: Sonnet 5.5 (a settled design on existing functions, easy to check). Opus 5.5 if making `inks`
 and `blocks` optional reaches past `settings.rs` and `lib.rs`.
-- [ ] `kento rectify <settings.json> <original> -o <picture.ppm> [--size WxH]`: decoded, rectified
+- [x] `kento rectify <settings.json> <original> -o <picture.ppm> [--size WxH]`: decoded, rectified
       (`rectify::rectified`) and resized (`resize::resized`) to `--size`, the frame's size by default, as binary
       PPM — files: `src/lib.rs`, `src/main.rs`
-- [ ] The size refused at 0, or over 16,384 pixels a side or 100 megapixels, as the settings' sizes are
-- [ ] `inks` and `blocks` optional when parsed; `pixels`, `curves` and `trace` refuse settings without them
+- [x] The size refused at 0, or over 16,384 pixels a side or 100 megapixels, as the settings' sizes are
+- [x] `inks` and `blocks` optional when parsed; `pixels`, `curves` and `trace` refuse settings without them
       before decoding; the ink count and every ink index checked whenever inks are given or needed — files:
       `src/settings.rs`, `src/lib.rs`
-- [ ] Tests: flag parsing and refusals; stage cases at the frame's size and at another; `rectify` at the blocks
+- [x] Tests: flag parsing and refusals; stage cases at the frame's size and at another; `rectify` at the blocks
       size gives `pixels`' `3-blocks-sized.ppm`; settings without inks rectify and are refused by `pixels`
-- [ ] README, architecture and CHANGELOG
+- [x] README, architecture and CHANGELOG
 - Acceptance: the Definition of Done; the new hashes the same on every CI platform and in Wasm; no existing hash
   moved.
 
