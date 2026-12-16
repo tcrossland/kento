@@ -5,7 +5,7 @@ metadata:
   type: project
 ---
 
-Verified 2026-12-17 on 7cb73a6 (claude/draw); recheck if src/draw.rs has moved. See [[kento-wasm-notes]], [[kento-memory-notes]].
+Verified 2026-12-17 on 7cb73a6, re-run on c1b4f93 (claude/draw); recheck if src/draw.rs has moved. See [[kento-wasm-notes]], [[kento-memory-notes]].
 
 - Correctness: on simple (non-self-crossing) random polygons placed off the canvas on all four sides, `draw --mask` is
   within 3 levels of a supersampled even-odd reference (exact horizontally, 48 to 64 vertical samples), lines and
@@ -31,3 +31,16 @@ Verified 2026-12-17 on 7cb73a6 (claude/draw); recheck if src/draw.rs has moved. 
   u32::MAX is clamped, so the message names 4294967295.
 - CLAUDE.md still names only the two-stage layout and the original as the untrusted input (Stage 1 left it too).
 - The branch was not pushed at review time, so Linux hashes for the 20 `draw-` entries were untested.
+
+Re-run on c1b4f93 (2026-12-17; the first-run step-count and docs findings were fixed; 248 tests pass):
+- `Path::number`: `units + part` (u64) after only `whole * 10^4` was checked overflows for whole =
+  1844674407370955 with decimals > .1615: debug panics, release wraps to ~0 and draws a valid coordinate wrong
+  (a 2^53-unit trace). Fix: `checked_add`, else the i128 path. Look for the same unchecked step after any
+  "checked_mul then add" pair.
+- Error messages quote untrusted strings unbounded: layer name (when over 64), fill `{:?}`, serde's
+  unknown-field. A 256 MiB file: name 262 MB message, 1.05 GB RSS; fill of U+200B (Debug `\u{200b}`, 2.7x) 700 MB
+  message, 1.9 GB native / 2.1 GB and 7 s in Wasm, beyond the doc's "most memory" 1,423 MB. Fix: truncate shown text.
+- 7.2M tiny layers on a 1x1 canvas (257 MiB, accepted) parse in 1.4 s native, 1.7 s Wasm, 1.0 GB: the doc's
+  "reading ... at the longest 0.2 s" is for one long path string only.
+- Clip mutants (cut_y x, edge-cut y) are now killed by `a_band_is_clipped_at_every_edge_of_the_canvas`.
+- Method for mutants: `git archive HEAD` into a scratch dir, own CARGO_TARGET_DIR, `cargo test --lib draw::`.

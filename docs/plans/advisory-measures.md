@@ -185,6 +185,23 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   hash moved; `cargo clippy --all-targets -- -D warnings`, the same for `wasm32-wasip2`, and `cargo fmt --check`
   clean. In Wasm: the unit tests under Wasmtime 51.0.1 passed (209 and 11), and the stage and curve tests on
   `kento.wasm` passed against the same hashes.
+- 2026-12-17, Stage 2 — review re-run of 7cb73a6..c1b4f93, thorough (`high`): `/code-review` at `high` (in this
+  session), then `minnel:code-reviewer` on `sonnet` (242 s, 61,895 tokens). No Critical findings; the earlier
+  fixes confirmed, both clipping mutants killed. Warnings, fixed since and checked against their findings by hand,
+  as the branch's one re-run is spent:
+  - `Path::number` added the decimals to the whole part unchecked in 64 bits, so `1844674407370955.9999`
+    panicked in a debug build and wrapped in release. The sum is checked now and falls back to 128 bits, and a
+    test reads the numbers either side of the boundary.
+  - Refusals quoted the trace's name, fill or unknown key unbounded: a 250 MB fill wrote a 700 MB message, 2.1 GB
+    and 7.3 s in Wasm. A refusal now quotes at most 64 characters, cut before they are escaped (160 of serde's
+    message), and says how long the text was: the same fill takes 0.8 s and 586 MB in Wasm.
+  Suggestions taken: the reading time is stated for the most layers a file can hold (1.4 s native, 1.6 s in
+  Wasm), and `CLAUDE.md`'s layout rewrapped. Numbers from 20 to 30 digits, read before, are now refused as too
+  long: past 64 bits a point lies about 2,000 times past the largest canvas a trace may have.
+- 2026-12-17, Stage 2 — checks on the tree of 417b758: `cargo build --release` clean; `cargo test` 250 passed (211
+  unit, 13 command line, 15 curves, 2 schema, 9 stages), no stage hash moved; `cargo clippy --all-targets -- -D
+  warnings`, the same for `wasm32-wasip2`, and `cargo fmt --check` clean. In Wasm: the unit tests under Wasmtime
+  51.0.1 passed (211 and 11), and the stage and curve tests on `kento.wasm` passed against the same hashes.
 
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
