@@ -9,7 +9,7 @@ use kento::{Error, Stages};
 
 const USAGE: &str = "\
 usage: kento pixels <settings.json> <original> -o <dir> [--stages]
-       kento curves <settings.json> <dir> -o <trace.json> [--stages <dir>]
+       kento curves <settings.json> <dir> -o <trace.json> [--stages <dir>] [--work]
        kento --help | --version
 
   pixels    decode an original, rectify it (its region, corners, levels and saturation), resize it
@@ -27,7 +27,10 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             has a line or a spray.
             With --stages <dir> it writes what it made on the way to <dir> as text, a file a layer and a
             line a loop: each layer's loops, their corners as x,y (1-loops-), the indices of their sharp
-            corners (2-corners-) and their cubics, each float as 16 hexadecimal digits (3-cubics-)";
+            corners (2-corners-) and their cubics, each float as 16 hexadecimal digits (3-cubics-).
+            With --work it writes what fitting took to standard error, a JSON line a layer: the loops
+            fitted, the longest in points, the points the skeleton and the fit visited, the same on
+            every machine, and the seconds spent finding corners and fitting, which are not";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq, Eq)]
@@ -45,6 +48,7 @@ enum Asked {
         grids: PathBuf,
         out: PathBuf,
         stages: Option<PathBuf>,
+        work: bool,
     },
 }
 
@@ -56,16 +60,19 @@ struct Parsed {
     out: Option<PathBuf>,
     /// Whether `--stages` was given, and the directory that followed it in a command where one does.
     stages: Option<Option<PathBuf>>,
+    /// Whether `--work` was given.
+    work: bool,
 }
 
-/// A command's arguments read. `out_is` names what `-o` takes, and `stages_takes_a_directory` says whether one
-/// follows `--stages`.
+/// A command's arguments read. `out_is` names what `-o` takes, `stages_takes_a_directory` says whether one
+/// follows `--stages`, and `takes_work` whether the command takes `--work`.
 fn parsed(
     args: &[OsString],
     out_is: &str,
     stages_takes_a_directory: bool,
+    takes_work: bool,
 ) -> Result<Parsed, String> {
-    let (mut paths, mut out, mut stages) = (Vec::new(), None, None);
+    let (mut paths, mut out, mut stages, mut work) = (Vec::new(), None, None, false);
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         let mut value = |option: &str, what: &str| {
@@ -85,13 +92,19 @@ fn parsed(
                     None
                 });
             }
+            Some("--work") if takes_work => work = true,
             _ if is_option(arg) => {
                 return Err(format!("unknown option {}", arg.to_string_lossy()));
             }
             _ => paths.push(PathBuf::from(arg)),
         }
     }
-    Ok(Parsed { paths, out, stages })
+    Ok(Parsed {
+        paths,
+        out,
+        stages,
+        work,
+    })
 }
 
 /// What the arguments ask for. They are read as the system gives them, so a path that isn't UTF-8 is still a
@@ -101,7 +114,9 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
         None | Some("--help" | "-h") => Ok(Asked::Help),
         Some("--version" | "-V") => Ok(Asked::Version),
         Some("pixels") => {
-            let Parsed { paths, out, stages } = parsed(&args[1..], "directory", false)?;
+            let Parsed {
+                paths, out, stages, ..
+            } = parsed(&args[1..], "directory", false, false)?;
             let [settings, original] = <[PathBuf; 2]>::try_from(paths).map_err(|given| {
                 format!(
                     "pixels takes two paths, a settings file and an original; {} given",
@@ -117,7 +132,12 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
             })
         }
         Some("curves") => {
-            let Parsed { paths, out, stages } = parsed(&args[1..], "file", true)?;
+            let Parsed {
+                paths,
+                out,
+                stages,
+                work,
+            } = parsed(&args[1..], "file", true, true)?;
             let [settings, grids] = <[PathBuf; 2]>::try_from(paths).map_err(|given| {
                 format!(
                     "curves takes two paths, a settings file and the directory `pixels` wrote; {} given",
@@ -130,6 +150,7 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 grids,
                 out,
                 stages: stages.flatten(),
+                work,
             })
         }
         Some(_) => Err(format!("unknown command {}", args[0].to_string_lossy())),
@@ -190,7 +211,13 @@ fn written<'a>(dir: &Path, files: impl Iterator<Item = &'a kento::File>) -> Resu
 
 /// The curve stage on the grids in `dir`. The library asks for each grid when it needs it, after it has looked at
 /// the settings, and none is read past the longest the settings allow.
-fn curves(settings: &Path, dir: &Path, out: &Path, stages: Option<&Path>) -> Result<(), String> {
+fn curves(
+    settings: &Path,
+    dir: &Path,
+    out: &Path,
+    stages: Option<&Path>,
+    work: bool,
+) -> Result<(), String> {
     let settings = settings_at(settings)?;
     let grid = |name: &str| read_at_most(&dir.join(name), MOST_GRID_BYTES).map_err(Error::Grid);
     let keep = if stages.is_some() {
@@ -202,7 +229,27 @@ fn curves(settings: &Path, dir: &Path, out: &Path, stages: Option<&Path>) -> Res
     if let Some(stages) = stages {
         written(stages, made.stages.iter())?;
     }
+    if work {
+        for (name, effort) in &made.effort {
+            eprintln!("{}", effort_line(name, effort));
+        }
+    }
     std::fs::write(out, made.trace).map_err(|e| format!("{}: {e}", out.display()))
+}
+
+/// What fitting a layer took, as a line of JSON. A layer's name is plain letters, digits, `-` and `_`, as the
+/// settings check, so it is written as it stands.
+fn effort_line(name: &str, effort: &kento::trace::Effort) -> String {
+    let w = &effort.work;
+    format!(
+        "{{\"layer\":\"{name}\",\"loops\":{},\"longest\":{},\"skeleton\":{},\"fit\":{},\"corners_s\":{:.6},\"fit_s\":{:.6}}}",
+        effort.loops,
+        effort.longest,
+        w.skeleton,
+        w.fit,
+        w.in_corners.as_secs_f64(),
+        w.in_fit.as_secs_f64(),
+    )
 }
 
 fn main() -> ExitCode {
@@ -227,7 +274,8 @@ fn main() -> ExitCode {
             grids,
             out,
             stages,
-        }) => finished(curves(&settings, &grids, &out, stages.as_deref())),
+            work,
+        }) => finished(curves(&settings, &grids, &out, stages.as_deref(), work)),
         Err(why) => {
             eprintln!("kento: {why}\n\n{USAGE}");
             ExitCode::from(2)
@@ -279,6 +327,7 @@ mod tests {
             grids: "dir".into(),
             out: "trace.json".into(),
             stages: None,
+            work: false,
         };
         assert_eq!(
             asked(&args("curves s.json dir -o trace.json")),
@@ -299,6 +348,10 @@ mod tests {
         assert!(matches!(
             asked(&args("curves s.json dir -o trace.json --stages made")),
             Ok(Asked::Curves { stages: Some(dir), .. }) if dir == Path::new("made")
+        ));
+        assert!(matches!(
+            asked(&args("curves --work s.json dir -o trace.json")),
+            Ok(Asked::Curves { work: true, .. })
         ));
         for line in [
             "curves s.json dir -o trace.json --stages",
@@ -331,6 +384,29 @@ mod tests {
         assert_eq!(
             asked(&args("pixels s.json o.jpg -o --stages")),
             Err("-o needs a directory (write ./-name for one whose name starts with -)".into())
+        );
+        // the pixel stage fits nothing, so it has no work to report
+        assert_eq!(
+            asked(&args("pixels s.json o.jpg -o out --work")),
+            Err("unknown option --work".into())
+        );
+    }
+
+    #[test]
+    fn a_layers_work_is_a_line_of_json() {
+        let effort = kento::trace::Effort {
+            loops: 3,
+            longest: 120,
+            work: kento::fit::Work {
+                skeleton: 400,
+                fit: 9000,
+                in_corners: std::time::Duration::from_micros(1500),
+                in_fit: std::time::Duration::from_millis(25),
+            },
+        };
+        assert_eq!(
+            effort_line("sea", &effort),
+            r#"{"layer":"sea","loops":3,"longest":120,"skeleton":400,"fit":9000,"corners_s":0.001500,"fit_s":0.025000}"#
         );
     }
 

@@ -49,6 +49,8 @@ pub struct Curved {
     /// sharp corners (`2-`) and their cubics (`3-`), a file a layer, named by the layer's place in the trace and its
     /// name, and a line a loop in each. Empty when the stages were skipped.
     pub stages: Vec<File>,
+    /// What fitting each layer took, by its name, from the bottom up; the paper, which is not fitted, left out.
+    pub effort: Vec<(String, trace::Effort)>,
 }
 
 /// Whether a stage of kento keeps what it made on the way. Each copy is as large as what it shows, so it is made
@@ -183,6 +185,7 @@ pub fn curves(
         d: trace::paper(width, height),
     }];
     let mut stages = Vec::new();
+    let mut effort = Vec::new();
     {
         let blocks = grid(
             "blocks.pgm",
@@ -197,6 +200,7 @@ pub fn curves(
             let ink = usize::from(level);
             let made = trace::traced(&blocks, level, &how, keep == Stages::Kept);
             stages.extend(stage_files(layers.len(), &names[ink], made.stages));
+            effort.push((names[ink].clone(), made.effort));
             layers.push(trace::Layer {
                 name: names[ink].clone(),
                 fill: settings.inks[ink].hex(),
@@ -223,6 +227,7 @@ pub fn curves(
         let how = tracing(&mask, over.tolerance, over.min_area, over.least);
         let made = trace::traced(&mask, 1, &how, keep == Stages::Kept);
         stages.extend(stage_files(layers.len(), name, made.stages));
+        effort.push((name.to_string(), made.effort));
         layers.push(trace::Layer {
             name: name.to_string(),
             fill: over.fill.hex(),
@@ -232,6 +237,7 @@ pub fn curves(
     Ok(Curved {
         trace: trace::document(width, height, &layers),
         stages,
+        effort,
     })
 }
 

@@ -13,6 +13,7 @@
 //! last place of 55°.
 
 use std::fmt::Write as _;
+use std::time::{Duration, Instant};
 
 use crate::loops::HalfPixels;
 
@@ -24,6 +25,41 @@ pub type Cubic = [Point; 4];
 
 /// A box `[x0, y0, x1, y1]` in a grid's pixels, edges included.
 pub type FocusBox = [f64; 4];
+
+/// What fitting took: the points visited, the measure a work budget would count, and the time spent. The skeleton
+/// visits each point between the ends of every segment it searches, and the first point's furthest; the fit visits
+/// each point of a run on every pass it makes over it (the chord lengths, each least-squares fit, each search for
+/// the worst point and each Newton step). The counts are the same on every machine; the times are not, and never
+/// reach a trace.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Work {
+    /// The points the skeleton visited, in `corners`.
+    pub skeleton: u64,
+    /// The points the fit visited.
+    pub fit: u64,
+    /// The time spent in `corners`.
+    pub in_corners: Duration,
+    /// The time spent fitting the runs.
+    pub in_fit: Duration,
+}
+
+impl std::ops::Add for Work {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Work {
+            skeleton: self.skeleton + other.skeleton,
+            fit: self.fit + other.fit,
+            in_corners: self.in_corners + other.in_corners,
+            in_fit: self.in_fit + other.in_fit,
+        }
+    }
+}
+
+/// A count of points as a count of visits: `usize` is at most 64 bits on every target.
+fn visits(points: usize) -> u64 {
+    points as u64
+}
 
 /// A run's direction at a point is taken to the point this many along: nearer ones follow the pixels' steps.
 const TANGENT: usize = 5;
@@ -102,10 +138,12 @@ impl Run<'_> {
 }
 
 /// Douglas-Peucker on `point(lo..=hi)`: the indices of the points further than `SKELETON` from the line kept so
-/// far. The order they are found in doesn't matter: they are sorted.
-fn simplify(point: impl Fn(usize) -> Point, lo: usize, hi: usize, keep: &mut Vec<usize>) {
+/// far. The order they are found in doesn't matter: they are sorted. Returns the points it visited.
+fn simplify(point: impl Fn(usize) -> Point, lo: usize, hi: usize, keep: &mut Vec<usize>) -> u64 {
+    let mut visited = 0;
     let mut stack = vec![(lo, hi)];
     while let Some((lo, hi)) = stack.pop() {
+        visited += visits((hi - lo).saturating_sub(1));
         let ([ax, ay], [bx, by]) = (point(lo), point(hi));
         let (dx, dy) = (bx - ax, by - ay);
         let l = length(dx, dy);
@@ -123,12 +161,13 @@ fn simplify(point: impl Fn(usize) -> Point, lo: usize, hi: usize, keep: &mut Vec
             stack.extend([(lo, at), (at, hi)]);
         }
     }
+    visited
 }
 
 /// The indices, in order, at which a closed loop of points turns by more than 55°, judged on its Douglas-Peucker
 /// skeleton so that the pixels' own steps don't count: Python's `corners`. The skeleton starts from the first
-/// point and the one furthest from it, the first of equals.
-pub fn corners(pts: &[HalfPixels]) -> Vec<usize> {
+/// point and the one furthest from it, the first of equals. With them, the points the skeleton visited.
+pub fn corners(pts: &[HalfPixels]) -> (Vec<usize>, u64) {
     let n = pts.len();
     let point = |i: usize| pixels(pts[i % n]);
     let first = point(0);
@@ -140,9 +179,10 @@ pub fn corners(pts: &[HalfPixels]) -> Vec<usize> {
         }
     }
     let mut kept = vec![0, far];
-    simplify(point, 0, far, &mut kept);
+    let mut visited = visits(n - 1);
+    visited += simplify(point, 0, far, &mut kept);
     // round from the far point to the first again, as Python's copy with the first point added at the end
-    simplify(point, far, n, &mut kept);
+    visited += simplify(point, far, n, &mut kept);
     for k in &mut kept {
         *k %= n;
     }
@@ -165,7 +205,7 @@ pub fn corners(pts: &[HalfPixels]) -> Vec<usize> {
             }
         }
     }
-    out
+    (out, visited)
 }
 
 /// The cubic `c` at `t`.
@@ -273,9 +313,11 @@ fn reparameterise(run: Run, c: &Cubic, u: &mut [f64]) {
 
 /// Cubics through a run of points, from its first to its last, leaving along `t1` and arriving against `t2`, none
 /// straying more than `tolerance` from the points: Python's `fit`. A run that strays further is split at its worst
-/// point, the two halves sharing a tangent there, and the earlier half is fitted first.
-fn fit(run: Run, t1: Point, t2: Point, tolerance: f64) -> Vec<Cubic> {
+/// point, the two halves sharing a tangent there, and the earlier half is fitted first. With them, the points it
+/// visited.
+fn fit(run: Run, t1: Point, t2: Point, tolerance: f64) -> (Vec<Cubic>, u64) {
     let mut out = Vec::new();
+    let mut visited = 0;
     let err = tolerance * tolerance;
     let mut stack = vec![(run, t1, t2)];
     while let Some((run, a, b)) = stack.pop() {
@@ -291,11 +333,16 @@ fn fit(run: Run, t1: Point, t2: Point, tolerance: f64) -> Vec<Cubic> {
             ]);
             continue;
         }
+        // the chord lengths, the least-squares fit and the search for the worst point, and on each try those
+        // last two again and the Newton step
+        let pass = 3 * visits(run.len);
+        visited += pass;
         let mut u = by_chord(run);
         let mut c = least_squares(run, &u, a, b);
         let (mut e, mut at) = worst(run, &c, &u);
         let mut tries = if e < err * 16.0 { 4 } else { 0 };
         while e >= err && tries > 0 {
+            visited += pass;
             reparameterise(run, &c, &mut u);
             c = least_squares(run, &u, a, b);
             (e, at) = worst(run, &c, &u);
@@ -313,7 +360,7 @@ fn fit(run: Run, t1: Point, t2: Point, tolerance: f64) -> Vec<Cubic> {
         stack.push((run.part(at, run.len - at), [-tc[0], -tc[1]], b));
         stack.push((run.part(0, at + 1), a, tc));
     }
-    out
+    (out, visited)
 }
 
 /// The direction a run leaves its first point in, or arrives at its last against.
@@ -354,6 +401,8 @@ pub struct Outline {
     /// which is drawn straight from point to point.
     pub corners: Option<Vec<usize>>,
     pub cubics: Vec<Cubic>,
+    /// What finding the corners and fitting the runs took.
+    pub work: Work,
 }
 
 /// A closed loop, given by the middles of its edges (`loops::midpoints`), as cubics end to end: sharp where the
@@ -376,6 +425,7 @@ pub fn outline(pts: &[HalfPixels], tolerance: f64, boxes: &[FocusBox], detail: f
         return Outline {
             corners: None,
             cubics,
+            work: Work::default(),
         };
     }
     let close = |run: Run| {
@@ -385,8 +435,10 @@ pub fn outline(pts: &[HalfPixels], tolerance: f64, boxes: &[FocusBox], detail: f
             tolerance
         }
     };
-    let at = corners(pts);
-    let cubics = if at.is_empty() {
+    let started = Instant::now();
+    let (at, skeleton) = corners(pts);
+    let cornered = Instant::now();
+    let (cubics, fitted) = if at.is_empty() {
         // smooth all the way round: one run from the first point back to it, with one tangent there
         let (p, q) = (whole.at(TANGENT), whole.at(n - TANGENT));
         let t = unit(p[0] - q[0], p[1] - q[1]);
@@ -397,22 +449,30 @@ pub fn outline(pts: &[HalfPixels], tolerance: f64, boxes: &[FocusBox], detail: f
         fit(round, t, [-t[0], -t[1]], close(whole))
     } else {
         let ends = at.iter().skip(1).copied().chain([at[0] + n]);
-        at.iter()
-            .zip(ends)
-            .flat_map(|(&a, b)| {
-                let run = whole.part(a, b - a + 1);
-                fit(
-                    run,
-                    end_tangent(run, false),
-                    end_tangent(run, true),
-                    close(run),
-                )
-            })
-            .collect()
+        let (mut cubics, mut visited) = (Vec::new(), 0);
+        for (&a, b) in at.iter().zip(ends) {
+            let run = whole.part(a, b - a + 1);
+            let (some, v) = fit(
+                run,
+                end_tangent(run, false),
+                end_tangent(run, true),
+                close(run),
+            );
+            cubics.extend(some);
+            visited += v;
+        }
+        (cubics, visited)
+    };
+    let work = Work {
+        skeleton,
+        fit: fitted,
+        in_corners: cornered - started,
+        in_fit: cornered.elapsed(),
     };
     Outline {
         corners: Some(at),
         cubics,
+        work,
     }
 }
 
@@ -518,7 +578,7 @@ mod tests {
         ));
         rows.push(".".repeat(40));
         let pts = only_loop(&mask(&rows));
-        let at: Vec<Point> = corners(&pts).iter().map(|&i| pixels(pts[i])).collect();
+        let at: Vec<Point> = corners(&pts).0.iter().map(|&i| pixels(pts[i])).collect();
         assert_eq!(at.len(), 4);
         for corner in [[5.0, 1.0], [35.0, 1.0], [35.0, 21.0], [5.0, 21.0]] {
             assert!(
@@ -647,6 +707,50 @@ mod tests {
         assert_eq!(worst(run(&pts), &at_origin, &u), (1.0, 1));
         let pts = [[0, 0]; 4];
         assert_eq!(worst(run(&pts), &at_origin, &u), (0.0, 2));
+    }
+
+    #[test]
+    fn the_skeleton_visits_each_point_between_the_ends_of_each_segment() {
+        // in a line, no point is further than `SKELETON` from it, so one segment is searched
+        let line: Vec<Point> = (0..20).map(|i| [f64::from(i), 0.0]).collect();
+        let mut kept = Vec::new();
+        assert_eq!(simplify(|i| line[i], 0, 19, &mut kept), 18);
+        assert!(kept.is_empty());
+        // a tent: the peak is kept, and each side is searched again
+        let tent: Vec<Point> = (0..21)
+            .map(|i| [f64::from(i), f64::from(10 - (i - 10i32).abs())])
+            .collect();
+        assert_eq!(simplify(|i| tent[i], 0, 20, &mut kept), 19 + 9 + 9);
+        assert_eq!(kept, [10]);
+    }
+
+    #[test]
+    fn the_fit_visits_a_run_three_times_a_pass() {
+        let pts: Vec<HalfPixels> = (0..12).map(|i| [2 * i, 0]).collect();
+        let run = Run {
+            loop_: &pts,
+            start: 0,
+            len: 12,
+        };
+        // a straight run is fitted on the first pass
+        let (cubics, visited) = fit(run, [1.0, 0.0], [-1.0, 0.0], 1.0);
+        assert_eq!(cubics.len(), 1);
+        assert_eq!(visited, 3 * 12);
+        // two points are joined without a pass
+        assert_eq!(fit(run.part(0, 2), [1.0, 0.0], [-1.0, 0.0], 1.0).1, 0);
+    }
+
+    #[test]
+    fn a_loops_work_is_counted_and_a_short_loop_takes_none() {
+        let short = only_loop(&mask(&["##".into(), "#.".into()]));
+        assert_eq!(outline(&short, 1.0, &[], 1.0).work, Work::default());
+        let pts = only_loop(&disc(120, 50.0, 0.0));
+        let work = outline(&pts, 1.0, &[], 1.0).work;
+        // the first point's furthest, then at least the two halves of the loop
+        assert!(work.skeleton >= 2 * visits(pts.len() - 1) - 2, "{work:?}");
+        // the whole loop is one run, at least one pass over it
+        assert!(work.fit >= 3 * visits(pts.len() + 1), "{work:?}");
+        assert_eq!(outline(&pts, 1.0, &[], 1.0).work.fit, work.fit);
     }
 
     #[test]

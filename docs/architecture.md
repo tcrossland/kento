@@ -120,6 +120,10 @@ exactly a line once rounded. The layers, each a name, a fill and its path data, 
 and a loop a line, with each cubic's floats as their 16 hexadecimal digits so two fitters can be compared bit for
 bit. Every loop is written, whether or not the trace keeps it.
 
+`--work` writes to standard error what fitting each layer took, a line of JSON each: the loops fitted, the longest
+in points, the points the skeleton and the fit visited, and the seconds spent in each. The counts are the same on
+every machine, and are the measure a work budget would count; the seconds are not, and never reach the trace.
+
 ## Modules
 
 The crate is a library, `src/lib.rs`, with a thin command line in front, `src/main.rs`.

@@ -40,6 +40,16 @@ pub struct Traced {
     /// The text of each loop, of its sharp corners and of its cubics, a line a loop: every loop, whether or not it
     /// is kept. None unless asked for.
     pub stages: Option<[String; 3]>,
+    /// What fitting it took.
+    pub effort: Effort,
+}
+
+/// What fitting one grid's loops took: how many were fitted, the longest of them in points, and their work summed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Effort {
+    pub loops: u64,
+    pub longest: usize,
+    pub work: fit::Work,
 }
 
 /// The pixels of `grid` valued `level` or more, traced: a subpath per patch and per hole, those under the least
@@ -52,6 +62,7 @@ pub fn traced(grid: &Grey, level: u8, how: &Tracing, keep_stages: bool) -> Trace
     );
     let mut d = String::new();
     let mut stages = keep_stages.then(<[String; 3]>::default);
+    let mut effort = Effort::default();
     for corners in loops::loops(grid, level) {
         let twice = loops::twice_area(&corners);
         let large = loops::at_least(twice, how.min_area);
@@ -69,6 +80,11 @@ pub fn traced(grid: &Grey, level: u8, how: &Tracing, keep_stages: bool) -> Trace
             continue;
         }
         let outline = fit::outline(&middles, how.tolerance, boxes, how.detail);
+        effort = Effort {
+            loops: effort.loops + 1,
+            longest: effort.longest.max(middles.len()),
+            work: effort.work + outline.work,
+        };
         if let Some([_, sharp, fitted]) = &mut stages {
             fit::corners_line(sharp, outline.corners.as_deref());
             fit::cubics_line(fitted, &outline.cubics);
@@ -77,7 +93,7 @@ pub fn traced(grid: &Grey, level: u8, how: &Tracing, keep_stages: bool) -> Trace
             d.push_str(&path_data(&outline.cubics, how.scale, how.decimals));
         }
     }
-    Traced { d, stages }
+    Traced { d, stages, effort }
 }
 
 /// One layer of a trace.

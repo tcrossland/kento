@@ -4,6 +4,10 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
+### Added
+
+- `kento curves --work` writes what fitting each layer took to standard error, a line of JSON each: the loops fitted, the longest, the points visited and the time spent.
+
 ### Changed
 
 - `kento.wasm` is built with WebAssembly's fixed-width SIMD (`simd128`): the pixel stage takes about 9% less CPU time on the largest artwork, and its output is unchanged.
