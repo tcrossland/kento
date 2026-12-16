@@ -162,66 +162,331 @@ pub fn curves(
 /// `curves` within `allowed`, which the tests make small.
 fn curves_within(
     settings: &Settings,
-    mut file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
+    file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
     keep: Stages,
     timed: bool,
     allowed: fit::Allowance,
 ) -> Result<Curved, Error> {
     let mut left = allowed;
-    let refused = |name: &str, over: fit::Over| {
-        let (what, most) = match over {
-            fit::Over::Visits => ("visit more than {} points", allowed.visits),
-            fit::Over::Points => ("hold more than {} points", allowed.points),
-            fit::Over::Trace => ("write more than {} bytes of path data", allowed.trace_bytes),
-            fit::Over::Stages => ("write more than {} bytes of stages", allowed.stage_bytes),
-            fit::Over::Loop => ("find a loop of more than {} points", allowed.loop_points),
-        };
-        // the stages fit and hold every loop, the trace only those it keeps
-        let every = if keep == Stages::Kept && matches!(over, fit::Over::Visits | fit::Over::Points)
-        {
-            ", with --stages counting every loop"
-        } else {
-            ""
-        };
-        let what = what.replace("{}", &most.to_string());
-        Error::Work(format!(
-            "tracing {name} would {what}, the most a run may{every}"
-        ))
-    };
     let (curves, names) = traceable(settings)?;
-    let b = &settings.blocks;
-    let last = (settings.inks.len() - 1) as u8;
-    let scale = u64::from(curves.grid);
-    let (width, height) = (
-        u64::from(settings.frame[0]) * scale,
-        u64::from(settings.frame[1]) * scale,
-    );
-    let focus = curves.focus.as_ref();
-    let tracing = |grid: &raster::Grey, tolerance: f64, min_area: f64, least: Option<f64>| {
+    let frame = Frame::of(settings, curves);
+    let mut layers = vec![frame.paper(settings, names)];
+    let mut stages = Vec::new();
+    let mut effort = Vec::new();
+    each_layer(settings, curves, names, file, |layer, grid| {
+        let size = [grid.width, grid.height];
+        let how = frame.tracing(
+            settings,
+            curves,
+            size,
+            layer.source,
+            curves.coarseness,
+            timed,
+        );
+        let made = trace::traced(grid, layer.level, &how, keep == Stages::Kept, &mut left)
+            .map_err(|over| refusal(&layer.name, over, &allowed, keep))?;
+        stages.extend(stage_files(layers.len(), &layer.name, made.stages));
+        effort.push((layer.name.clone(), made.effort));
+        layers.push(trace::Layer {
+            name: layer.name.clone(),
+            fill: layer.fill.clone(),
+            d: made.d,
+        });
+        Ok(())
+    })?;
+    Ok(Curved {
+        trace: trace::document(frame.width, frame.height, &layers),
+        stages,
+        effort,
+    })
+}
+
+/// The coarsest a search tries, times the settings' own coarseness, as comic-spec's `within` has it.
+pub const COARSEST: f64 = 8.0;
+
+/// The finest a search may try, times the settings' own coarseness: far below comic-spec's finest, a quarter. Above
+/// it no product of two tries underflows, so each mean is at least the finest.
+pub const FINEST: f64 = 1.0 / settings::MOST_COARSENESS;
+
+/// How many times a search halves the range between the finest and the coarsest, as comic-spec's `within` does.
+pub const HALVINGS: usize = 7;
+
+/// What a search found: the finest trace within its budget, and how many times coarser than the settings it is.
+#[derive(Debug, Clone)]
+pub struct Searched {
+    /// The trace's text.
+    pub trace: String,
+    /// The coarseness it was traced at, over the settings' own `curves.coarseness`.
+    pub by: f64,
+}
+
+/// The curve stage made as many times coarser as it must be to weigh at most `budget` bytes: comic-spec's `within`,
+/// which returns the same trace and the same `by`. From `finest` times the settings' coarseness to `COARSEST` times
+/// it, it tries the coarsest, refused with `Error::Budget` if that is over the budget, then the finest, kept if
+/// it fits, then halves the range `HALVINGS` times by the geometric mean, keeping the finest that fits.
+///
+/// The grids are read once, as `curves` reads them, and each layer's loops found once, at the finest coarseness
+/// the search can try; each try then fits them at its own. Each try is charged to a run's allowance of its own, as a
+/// lone `curves` run at its coarseness would be, and is refused with `Error::Work` where that run would be. Finding
+/// the loops is charged to a run's allowance too: the loop cap, the points the finest try holds and the visits
+/// of its skeletons, so the loops kept between tries hold no more points than one run may.
+pub fn search(
+    settings: &Settings,
+    file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
+    budget: u64,
+    finest: f64,
+) -> Result<Searched, Error> {
+    search_within(settings, file, budget, finest, fit::Allowance::run())
+}
+
+/// `search` with each try, and finding the loops, within `allowed`, which the tests make small.
+fn search_within(
+    settings: &Settings,
+    file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
+    budget: u64,
+    finest: f64,
+    allowed: fit::Allowance,
+) -> Result<Searched, Error> {
+    let kept = Kept::find(settings, file, finest, allowed)?;
+    let weight =
+        |layers: &[trace::Layer]| trace::document_len(kept.frame.width, kept.frame.height, layers);
+    let (mut lo, mut hi) = (finest, COARSEST);
+    let mut best = kept.tried(hi, allowed)?;
+    if weight(&best) > budget {
+        return Err(Error::Budget(format!(
+            "the coarsest trace, {COARSEST} times as coarse, is {} bytes, over the budget of {budget}",
+            weight(&best)
+        )));
+    }
+    let first = kept.tried(lo, allowed)?;
+    if weight(&first) <= budget {
+        return Ok(Searched {
+            trace: kept.document(&first),
+            by: lo,
+        });
+    }
+    drop(first);
+    let mut by = hi;
+    for _ in 0..HALVINGS {
+        // correctly rounded on every platform, as Python's `math.sqrt` is
+        let mid = (lo * hi).sqrt();
+        let tried = kept.tried(mid, allowed)?;
+        if weight(&tried) <= budget {
+            (best, by, hi) = (tried, mid, mid);
+        } else {
+            lo = mid;
+        }
+    }
+    Ok(Searched {
+        trace: kept.document(&best),
+        by,
+    })
+}
+
+/// Each layer's loops, found once for a search's tries.
+struct Kept<'a> {
+    settings: &'a Settings,
+    curves: &'a settings::Curves,
+    names: &'a [String],
+    frame: Frame,
+    /// The finest coarseness a try may have: the one the loops were found at.
+    floor: f64,
+    /// Each layer over the paper, with its grid's size and its loops.
+    layers: Vec<(Layered<'a>, [u32; 2], Vec<trace::Found>)>,
+}
+
+impl<'a> Kept<'a> {
+    /// The loops of each layer the grids `file` gives, for tries from `finest` times the settings' coarseness to
+    /// `COARSEST` times it, found within `allowed`.
+    fn find(
+        settings: &'a Settings,
+        file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
+        finest: f64,
+        allowed: fit::Allowance,
+    ) -> Result<Kept<'a>, Error> {
+        let (curves, names) = traceable(settings)?;
+        if !(FINEST..=COARSEST).contains(&finest) {
+            return Err(Error::Budget(format!(
+                "the finest coarseness tried is {finest}: it must be from {FINEST} to {COARSEST}"
+            )));
+        }
+        let frame = Frame::of(settings, curves);
+        let floor = curves.coarseness * finest;
+        let mut left = allowed;
+        let mut layers = Vec::new();
+        each_layer(settings, curves, names, file, |layer, grid| {
+            let size = [grid.width, grid.height];
+            let how = frame.tracing(settings, curves, size, layer.source, floor, false);
+            let loops = trace::found(grid, layer.level, &how, &mut left)
+                .map_err(|over| refusal(&layer.name, over, &allowed, Stages::Skipped))?;
+            layers.push((layer, size, loops));
+            Ok(())
+        })?;
+        Ok(Kept {
+            settings,
+            curves,
+            names,
+            frame,
+            floor,
+            layers,
+        })
+    }
+
+    /// The layers of the try `by` times as coarse as the settings, the paper first, within `allowed`: those of
+    /// `curves` at that coarseness, refused where it is. `by` must be from the `finest` the loops were found for to
+    /// `COARSEST`.
+    fn tried(&self, by: f64, allowed: fit::Allowance) -> Result<Vec<trace::Layer>, Error> {
+        let coarseness = self.curves.coarseness * by;
+        // `lo * hi` is at least `lo * lo`, which doesn't underflow as `lo` is at least `FINEST`, and the square root
+        // of a square rounded is the number squared, so a search's every mean is at least its finest; scaling by
+        // the settings' coarseness keeps the order
+        assert!(
+            coarseness >= self.floor,
+            "a search tries nothing finer than its finest"
+        );
+        let mut left = allowed;
+        let mut layers = vec![self.frame.paper(self.settings, self.names)];
+        for (layer, size, loops) in &self.layers {
+            let how = self.frame.tracing(
+                self.settings,
+                self.curves,
+                *size,
+                layer.source,
+                coarseness,
+                false,
+            );
+            let d = trace::refitted(loops, &how, &mut left)
+                .map_err(|over| refusal(&layer.name, over, &allowed, Stages::Skipped))?;
+            layers.push(trace::Layer {
+                name: layer.name.clone(),
+                fill: layer.fill.clone(),
+                d,
+            });
+        }
+        Ok(layers)
+    }
+
+    fn document(&self, layers: &[trace::Layer]) -> String {
+        trace::document(self.frame.width, self.frame.height, layers)
+    }
+}
+
+/// A run's refusal, naming the layer it was tracing and the limit `over` it would have passed in `allowed`.
+fn refusal(name: &str, over: fit::Over, allowed: &fit::Allowance, keep: Stages) -> Error {
+    let (what, most) = match over {
+        fit::Over::Visits => ("visit more than {} points", allowed.visits),
+        fit::Over::Points => ("hold more than {} points", allowed.points),
+        fit::Over::Trace => ("write more than {} bytes of path data", allowed.trace_bytes),
+        fit::Over::Stages => ("write more than {} bytes of stages", allowed.stage_bytes),
+        fit::Over::Loop => ("find a loop of more than {} points", allowed.loop_points),
+    };
+    // the stages fit and hold every loop, the trace only those it keeps
+    let every = if keep == Stages::Kept && matches!(over, fit::Over::Visits | fit::Over::Points) {
+        ", with --stages counting every loop"
+    } else {
+        ""
+    };
+    let what = what.replace("{}", &most.to_string());
+    Error::Work(format!(
+        "tracing {name} would {what}, the most a run may{every}"
+    ))
+}
+
+/// The trace's frame: its width and height in its units, the settings' frame times the grid.
+#[derive(Debug, Clone, Copy)]
+struct Frame {
+    width: u64,
+    height: u64,
+}
+
+impl Frame {
+    fn of(settings: &Settings, curves: &settings::Curves) -> Frame {
+        let scale = u64::from(curves.grid);
+        Frame {
+            width: u64::from(settings.frame[0]) * scale,
+            height: u64::from(settings.frame[1]) * scale,
+        }
+    }
+
+    /// The paper's layer: the first ink, over the whole frame.
+    fn paper(self, settings: &Settings, names: &[String]) -> trace::Layer {
+        trace::Layer {
+            name: names[0].clone(),
+            fill: settings.inks[0].hex(),
+            d: trace::paper(self.width, self.height),
+        }
+    }
+
+    /// How a layer traced from a grid `size` is traced at the coarseness `by`.
+    fn tracing(
+        self,
+        settings: &Settings,
+        curves: &settings::Curves,
+        [width, height]: [u32; 2],
+        source: Source,
+        by: f64,
+        timed: bool,
+    ) -> trace::Tracing {
+        let focus = curves.focus.as_ref();
+        let detail = focus.map_or(1.0, |f| f.detail);
+        let (tolerance, min_area, least) = match source {
+            Source::Blocks => {
+                let (tolerance, min_area) = coarsened(curves.tolerance, curves.min_area, by);
+                (tolerance, min_area, None)
+            }
+            Source::Over(over) => {
+                let (tolerance, min_area) = coarsened(over.tolerance, over.min_area, by);
+                (tolerance, min_area, least_in_focus(over, min_area, detail))
+            }
+        };
         trace::Tracing {
             tolerance,
             min_area,
             boxes: focus.map_or_else(Vec::new, |f| {
-                fit::in_grid(&f.boxes, [grid.width, grid.height], settings.frame)
+                fit::in_grid(&f.boxes, [width, height], settings.frame)
             }),
-            detail: focus.map_or(1.0, |f| f.detail),
+            detail,
             least,
             // the frame times the grid is far below 2^53, so it is exact as a float
             scale: [
-                width as f64 / f64::from(grid.width),
-                height as f64 / f64::from(grid.height),
+                self.width as f64 / f64::from(width),
+                self.height as f64 / f64::from(height),
             ],
             decimals: curves.decimals,
             timed,
         }
-    };
-    let mut layers = vec![trace::Layer {
-        name: names[0].clone(),
-        fill: settings.inks[0].hex(),
-        d: trace::paper(width, height),
-    }];
-    let mut stages = Vec::new();
-    let mut effort = Vec::new();
+    }
+}
+
+/// What a layer's sizes come from: the inks' or a mask's own.
+#[derive(Debug, Clone, Copy)]
+enum Source<'a> {
+    Blocks,
+    Over(&'a settings::Over),
+}
+
+/// One layer over the paper: its name, its fill, what its sizes come from, and the level its grid is traced at.
+#[derive(Debug, Clone)]
+struct Layered<'a> {
+    name: String,
+    fill: String,
+    source: Source<'a>,
+    level: u8,
+}
+
+/// Each layer over the paper, from the bottom up, handed to `layer` with the grid it is traced from: each ink's
+/// over `blocks.pgm`, then the line's over `line.pgm` and the spray's over `spray.pgm` if `curves` traces them.
+/// Each grid is asked of `file` once, when its first layer needs it, checked, and dropped once its layers are done,
+/// so no two are held together.
+fn each_layer<'a>(
+    settings: &'a Settings,
+    curves: &'a settings::Curves,
+    names: &[String],
+    mut file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
+    mut layer: impl FnMut(Layered<'a>, &raster::Grey) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let b = &settings.blocks;
+    let last = (settings.inks.len() - 1) as u8;
     {
         let blocks = grid(
             "blocks.pgm",
@@ -230,19 +495,16 @@ fn curves_within(
             last,
             &format!("the last of the {} inks is {last}", settings.inks.len()),
         )?;
-        let how = tracing(&blocks, curves.tolerance, curves.min_area, None);
         // each ink's layer covers every later ink, so no gap opens between two fitted edges
         for level in 1..=last {
             let ink = usize::from(level);
-            let made = trace::traced(&blocks, level, &how, keep == Stages::Kept, &mut left)
-                .map_err(|over| refused(&names[ink], over))?;
-            stages.extend(stage_files(layers.len(), &names[ink], made.stages));
-            effort.push((names[ink].clone(), made.effort));
-            layers.push(trace::Layer {
+            let this = Layered {
                 name: names[ink].clone(),
                 fill: settings.inks[ink].hex(),
-                d: made.d,
-            });
+                source: Source::Blocks,
+                level,
+            };
+            layer(this, &blocks)?;
         }
     }
     for (name, mask_name, over) in [
@@ -261,22 +523,35 @@ fn curves_within(
             1,
             "a mask is 0 or 1",
         )?;
-        let how = tracing(&mask, over.tolerance, over.min_area, over.least);
-        let made = trace::traced(&mask, 1, &how, keep == Stages::Kept, &mut left)
-            .map_err(|over| refused(name, over))?;
-        stages.extend(stage_files(layers.len(), name, made.stages));
-        effort.push((name.to_string(), made.effort));
-        layers.push(trace::Layer {
+        let this = Layered {
             name: name.to_string(),
             fill: over.fill.hex(),
-            d: made.d,
-        });
+            source: Source::Over(over),
+            level: 1,
+        };
+        layer(this, &mask)?;
     }
-    Ok(Curved {
-        trace: trace::document(width, height, &layers),
-        stages,
-        effort,
-    })
+    Ok(())
+}
+
+/// A tolerance and an area at the coarseness `by`: `tolerance * by` and `min_area * by * by`, in comic-spec's
+/// order, so each is the double its `sizes` gives. At 1 both are as given.
+pub fn coarsened(tolerance: f64, min_area: f64, by: f64) -> (f64, f64) {
+    (tolerance * by, min_area * by * by)
+}
+
+/// The area a patch of a line or a spray in a focus `detail` times finer is kept from, `min_area` being its area
+/// at this coarseness: its `least` as given; or `min_area` over `detail` squared, or its `speck` if that is
+/// larger, as comic-spec's `layers` takes the larger, the first of equals; or, with neither, None, which
+/// `trace::traced` takes as `min_area` over `detail` squared.
+fn least_in_focus(over: &settings::Over, min_area: f64, detail: f64) -> Option<f64> {
+    match over.speck {
+        Some(speck) => {
+            let scaled = min_area / (detail * detail);
+            Some(if speck > scaled { speck } else { scaled })
+        }
+        None => over.least,
+    }
 }
 
 /// The settings' `curves` and `names`, which tracing needs, or an `Error` if either is missing.
@@ -578,6 +853,334 @@ mod tests {
             .trace;
         assert_eq!(trace(original.to_vec(), &settings).unwrap(), two);
         assert!(two.contains(r#"{"name":"line","#) && two.contains(r#"{"name":"spray","#));
+    }
+
+    /// `TRACED` with its `curves` changed by `change`.
+    fn traced_with(change: impl FnOnce(&mut serde_json::Value)) -> Settings {
+        let mut read: serde_json::Value = serde_json::from_str(TRACED).unwrap();
+        change(&mut read["curves"]);
+        settings::parse(&read.to_string()).unwrap()
+    }
+
+    /// The trace of the crop's grids, sorted with `TRACED`, under `settings`.
+    fn crop_traced(settings: &Settings) -> String {
+        let original = include_bytes!("../tests/fixtures/great-wave-crop.png");
+        let sorting = settings::parse(TRACED).unwrap();
+        let grids = pixels(original.to_vec(), &sorting, Stages::Skipped)
+            .unwrap()
+            .outputs;
+        let file = |name: &str| Ok(grids.iter().find(|(n, _)| n == name).unwrap().1.clone());
+        curves(settings, file, Stages::Skipped, false)
+            .unwrap()
+            .trace
+    }
+
+    #[test]
+    fn a_coarseness_scales_each_tolerance_once_and_each_area_twice() {
+        let by = 1.7;
+        let coarse = crop_traced(&traced_with(|c| c["coarseness"] = by.into()));
+        // the same sizes worked out beforehand, as comic-spec's `sizes` does: `r * by` and `r * by * by`
+        let scaled = crop_traced(&traced_with(|c| {
+            c["tolerance"] = (1.95 * by).into();
+            c["min_area"] = (12.0 * by * by).into();
+            for (over, area) in [("line", 4.0), ("spray", 2.0)] {
+                c[over]["tolerance"] = (0.9 * by).into();
+                c[over]["min_area"] = (area * by * by).into();
+            }
+        }));
+        assert_eq!(coarse, scaled);
+        assert_ne!(coarse, crop_traced(&traced_with(|_| {})));
+        // a coarseness of 1 is the settings as they were
+        assert_eq!(
+            crop_traced(&traced_with(|c| c["coarseness"] = 1.into())),
+            crop_traced(&traced_with(|_| {}))
+        );
+    }
+
+    #[test]
+    fn a_speck_is_the_least_area_in_a_focus_unless_the_detail_allows_less() {
+        for by in [1.7, 5.0] {
+            let focused = |c: &mut serde_json::Value| {
+                c["coarseness"] = by.into();
+                c["focus"] = serde_json::json!({"boxes": [[0, 0, 600, 400]], "detail": 3});
+            };
+            let specked = crop_traced(&traced_with(|c| {
+                focused(c);
+                c["line"]["speck"] = 8.into();
+                c["spray"]["speck"] = 4.into();
+            }));
+            // comic-spec's `max(min_area / detail², speck)`, its min_area at this coarseness: at 1.7 the speck,
+            // at 5 the area over the detail squared
+            let least = |area: f64, speck: f64| {
+                let scaled = area * by * by / (3.0 * 3.0);
+                if speck > scaled { speck } else { scaled }
+            };
+            let given = crop_traced(&traced_with(|c| {
+                focused(c);
+                c["line"]["least"] = least(4.0, 8.0).into();
+                c["spray"]["least"] = least(2.0, 4.0).into();
+            }));
+            assert_eq!(specked, given, "{by}");
+            // without it, a patch in the focus is kept from the area over the detail squared alone
+            let unspecked = crop_traced(&traced_with(focused));
+            assert_eq!(specked == unspecked, by == 5.0, "{by}");
+        }
+    }
+
+    /// `TRACED` at the coarseness `c0`, with a focus three times finer and a speck on the line and the spray.
+    fn searching(c0: f64) -> Settings {
+        traced_with(|c| {
+            c["coarseness"] = c0.into();
+            c["focus"] = serde_json::json!({"boxes": [[100, 100, 400, 300]], "detail": 3});
+            c["line"]["speck"] = 4.into();
+            c["spray"]["speck"] = 2.into();
+        })
+    }
+
+    /// The grids `TRACED` sorts the crop into.
+    fn crop_grids() -> Vec<File> {
+        let original = include_bytes!("../tests/fixtures/great-wave-crop.png");
+        pixels(
+            original.to_vec(),
+            &settings::parse(TRACED).unwrap(),
+            Stages::Skipped,
+        )
+        .unwrap()
+        .outputs
+    }
+
+    fn files(grids: &[File]) -> impl FnMut(&str) -> Result<Vec<u8>, Error> + '_ {
+        |name: &str| Ok(grids.iter().find(|(n, _)| n == name).unwrap().1.clone())
+    }
+
+    /// `settings` `by` times as coarse, as comic-spec's `coarser` makes them.
+    fn coarser(settings: &Settings, by: f64) -> Settings {
+        let mut made = settings.clone();
+        let curves = made.curves.as_mut().unwrap();
+        curves.coarseness *= by;
+        made
+    }
+
+    /// A lone run of `curves` `by` times as coarse as `settings`, within `allowed`.
+    fn lone(
+        settings: &Settings,
+        grids: &[File],
+        by: f64,
+        allowed: fit::Allowance,
+    ) -> Result<Curved, Error> {
+        curves_within(
+            &coarser(settings, by),
+            files(grids),
+            Stages::Skipped,
+            false,
+            allowed,
+        )
+    }
+
+    /// The tries `within` can make from `finest`: both ends, the settings' own and means between.
+    const TRIES: [f64; 6] = [8.0, 0.25, 1.0, std::f64::consts::SQRT_2, 3.7, 0.6];
+
+    #[test]
+    fn each_try_of_a_search_is_the_lone_run_at_its_coarseness() {
+        let grids = crop_grids();
+        for c0 in [1.0, 1.4] {
+            let settings = searching(c0);
+            let kept = Kept::find(&settings, files(&grids), 0.25, fit::Allowance::run()).unwrap();
+            let mut traces = Vec::new();
+            for by in TRIES {
+                let tried = kept.tried(by, fit::Allowance::run()).unwrap();
+                let alone = lone(&settings, &grids, by, fit::Allowance::run())
+                    .unwrap()
+                    .trace;
+                assert_eq!(kept.document(&tried), alone, "{c0} × {by}");
+                assert_eq!(
+                    trace::document_len(kept.frame.width, kept.frame.height, &tried),
+                    alone.len() as u64
+                );
+                traces.push(alone);
+            }
+            // the tries differ, so the coarseness reaches every layer's fit and areas
+            traces.sort();
+            traces.dedup();
+            assert_eq!(traces.len(), TRIES.len(), "{c0}");
+        }
+    }
+
+    #[test]
+    fn a_try_is_refused_where_its_lone_run_is() {
+        let grids = crop_grids();
+        let settings = searching(1.4);
+        let kept = Kept::find(&settings, files(&grids), 0.25, fit::Allowance::run()).unwrap();
+        for by in [8.0, 0.25] {
+            let whole = lone(&settings, &grids, by, fit::Allowance::run()).unwrap();
+            let trace: serde_json::Value = serde_json::from_str(&whole.trace).unwrap();
+            let spent = fit::Allowance {
+                visits: whole
+                    .effort
+                    .iter()
+                    .map(|(_, e)| e.work.skeleton + e.work.fit)
+                    .sum(),
+                points: whole.effort.iter().map(|(_, e)| e.points).sum(),
+                trace_bytes: trace["layers"].as_array().unwrap()[1..]
+                    .iter()
+                    .map(|l| l["d"].as_str().unwrap().len() as u64)
+                    .sum(),
+                ..fit::Allowance::run()
+            };
+            let less = [
+                fit::Allowance {
+                    visits: spent.visits - 1,
+                    ..spent
+                },
+                fit::Allowance {
+                    points: spent.points - 1,
+                    ..spent
+                },
+                fit::Allowance {
+                    trace_bytes: spent.trace_bytes - 1,
+                    ..spent
+                },
+            ];
+            let tried = |allowed| kept.tried(by, allowed).map(|layers| kept.document(&layers));
+            assert_eq!(tried(spent).unwrap(), whole.trace, "{by}");
+            for allowed in less {
+                let alone = lone(&settings, &grids, by, allowed)
+                    .unwrap_err()
+                    .to_string();
+                assert_eq!(tried(allowed).unwrap_err().to_string(), alone, "{by}");
+            }
+        }
+    }
+
+    /// comic-spec's `within` made of lone runs: the trace and `by`, or None if the coarsest is over the budget.
+    fn within(
+        settings: &Settings,
+        grids: &[File],
+        budget: u64,
+        finest: f64,
+    ) -> Option<(String, f64)> {
+        let run = |by: f64| {
+            lone(settings, grids, by, fit::Allowance::run())
+                .unwrap()
+                .trace
+        };
+        let fits = |text: &String| text.len() as u64 <= budget;
+        let (mut lo, mut hi) = (finest, 8.0);
+        let mut best = run(hi);
+        if !fits(&best) {
+            return None;
+        }
+        let text = run(lo);
+        if fits(&text) {
+            return Some((text, lo));
+        }
+        let mut by = hi;
+        for _ in 0..7 {
+            let mid = f64::sqrt(lo * hi);
+            let text = run(mid);
+            if fits(&text) {
+                (best, by, hi) = (text, mid, mid);
+            } else {
+                lo = mid;
+            }
+        }
+        Some((best, by))
+    }
+
+    #[test]
+    fn a_search_finds_what_lone_runs_find() {
+        let grids = crop_grids();
+        let settings = searching(1.4);
+        let weight = |by: f64| {
+            lone(&settings, &grids, by, fit::Allowance::run())
+                .unwrap()
+                .trace
+                .len() as u64
+        };
+        let (coarsest, finest) = (weight(8.0), weight(0.25));
+        assert!(coarsest < finest);
+        let mut means = 0;
+        for (budget, from) in [
+            (finest, 0.25),
+            (finest + 100, 1.0),
+            ((coarsest + finest) / 2, 0.25),
+            (coarsest + 50, 1.0),
+            (coarsest, 0.25),
+            (coarsest - 1, 0.25),
+        ] {
+            let searched = search(&settings, files(&grids), budget, from);
+            match within(&settings, &grids, budget, from) {
+                Some((trace, by)) => {
+                    let searched = searched.unwrap();
+                    means += usize::from(![from, 8.0].contains(&by));
+                    assert_eq!(
+                        (searched.trace, searched.by.to_bits()),
+                        (trace, by.to_bits()),
+                        "{budget}"
+                    );
+                }
+                None => assert_eq!(
+                    searched.unwrap_err().to_string(),
+                    format!(
+                        "budget: the coarsest trace, 8 times as coarse, is {coarsest} bytes, over the budget of {budget}"
+                    )
+                ),
+            }
+        }
+        // the budgets between the ends are met by halving
+        assert!(means >= 2, "{means}");
+        // the finest fits, so it is what is found
+        assert_eq!(
+            search(&settings, files(&grids), finest, 0.25).unwrap().by,
+            0.25
+        );
+    }
+
+    #[test]
+    fn a_search_tries_from_a_thousandth_to_8() {
+        let grids = crop_grids();
+        let settings = searching(1.0);
+        for finest in [0.0, -1.0, 0.000_999, 1e-170, 8.5, f64::NAN] {
+            let said = search(&settings, files(&grids), 1 << 30, finest)
+                .unwrap_err()
+                .to_string();
+            assert!(
+                said.starts_with("budget: the finest coarseness tried is "),
+                "{said}"
+            );
+        }
+        for finest in [FINEST, 8.0] {
+            assert_eq!(
+                search(&settings, files(&grids), 1 << 30, finest)
+                    .unwrap()
+                    .by,
+                finest
+            );
+        }
+    }
+
+    #[test]
+    fn finding_the_loops_is_refused_past_a_runs_points() {
+        let grids = crop_grids();
+        let settings = searching(1.0);
+        let finest = lone(&settings, &grids, 0.25, fit::Allowance::run()).unwrap();
+        let points: u64 = finest.effort.iter().map(|(_, e)| e.points).sum();
+        let allowed = |points| fit::Allowance {
+            points,
+            ..fit::Allowance::run()
+        };
+        // the loops kept hold what the finest try holds, no more
+        assert!(Kept::find(&settings, files(&grids), 0.25, allowed(points)).is_ok());
+        let said = search_within(&settings, files(&grids), 1 << 30, 0.25, allowed(points - 1))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            said.ends_with(&format!(
+                "would hold more than {} points, the most a run may",
+                points - 1
+            )),
+            "{said}"
+        );
     }
 
     /// The pixel stage's settings alone: no `names`, no `curves`.

@@ -186,7 +186,8 @@ pub struct Spray {
 }
 
 /// How the grids become a trace. A tolerance or an area is in pixels of the grid it is used on: the blocks' for
-/// the inks, the key's for the line and the spray.
+/// the inks, the key's for the line and the spray. Each is the trace's at a `coarseness` of 1, and is used times
+/// the coarseness, an area times it twice.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Curves {
@@ -199,6 +200,11 @@ pub struct Curves {
     pub tolerance: f64,
     /// The area under which a patch of an ink, or a hole in one, is left out.
     pub min_area: f64,
+    /// How many times as loosely the grids are traced: each tolerance used is `tolerance * coarseness`, and each
+    /// area `min_area * coarseness * coarseness`, in that order, as comic-spec's `sizes` works them out. 1, the
+    /// default, changes nothing.
+    #[serde(default = "one")]
+    pub coarseness: f64,
     /// Where the trace is finer.
     #[serde(default)]
     pub focus: Option<Focus>,
@@ -230,10 +236,20 @@ pub struct Over {
     pub fill: Ink,
     pub tolerance: f64,
     pub min_area: f64,
-    /// The area a patch in the focus is kept from, `min_area` if that is smaller. Without it, `min_area` over
-    /// the focus's `detail` squared.
+    /// The area a patch in the focus is kept from, `min_area` if that is smaller, whatever the coarseness.
+    /// Without it or `speck`, `min_area` over the focus's `detail` squared.
     #[serde(default)]
     pub least: Option<f64>,
+    /// The smallest patch kept in the focus at any coarseness: the area a patch in it is kept from is `min_area`
+    /// over the focus's `detail` squared, or `speck` if that is larger, as comic-spec's `layers` works it out.
+    /// Not with `least`.
+    #[serde(default)]
+    pub speck: Option<f64>,
+}
+
+/// The default coarseness.
+fn one() -> f64 {
+    1.0
 }
 
 /// The settings in a JSON text, refused unless every one is valid.
@@ -364,6 +380,10 @@ pub const MOST_TOLERANCE: f64 = 1e6;
 /// The largest area a patch may be asked to have, in pixels: beyond any grid's.
 pub const MOST_AREA: f64 = 1e12;
 
+/// The most `curves.coarseness` may be: far beyond comic-spec's coarsest, eight times its roughest level's 4.2. A
+/// search tries up to eight times the setting, so a size may be used up to 8,000 times over, which stays finite.
+pub const MOST_COARSENESS: f64 = 1000.0;
+
 /// The most times finer a focus may be traced.
 pub const MOST_DETAIL: f64 = 16.0;
 
@@ -433,6 +453,7 @@ fn curves(c: &Curves, s: &Settings) -> Result<(), Error> {
     };
     within("curves.tolerance", c.tolerance, MOST_TOLERANCE)?;
     within("curves.min_area", c.min_area, MOST_AREA)?;
+    within("curves.coarseness", c.coarseness, MOST_COARSENESS)?;
     if let Some(focus) = &c.focus {
         if !(1.0..=MOST_DETAIL).contains(&focus.detail) {
             return fail(format!(
@@ -468,6 +489,12 @@ fn curves(c: &Curves, s: &Settings) -> Result<(), Error> {
         within(&format!("curves.{what}.min_area"), over.min_area, MOST_AREA)?;
         if let Some(least) = over.least {
             within(&format!("curves.{what}.least"), least, MOST_AREA)?;
+        }
+        if let Some(speck) = over.speck {
+            within(&format!("curves.{what}.speck"), speck, MOST_AREA)?;
+            if over.least.is_some() {
+                return fail(format!("curves.{what} has both least and speck: give one"));
+            }
         }
     }
     Ok(())
@@ -614,7 +641,7 @@ mod tests {
         let s = parse(&traced(least_curves())).unwrap();
         let c = s.curves.unwrap();
         assert_eq!((c.grid, c.decimals), (2, 0));
-        assert_eq!((c.tolerance, c.min_area), (1.3, 12.0));
+        assert_eq!((c.tolerance, c.min_area, c.coarseness), (1.3, 12.0, 1.0));
         assert!(c.focus.is_none() && c.line.is_none() && c.spray.is_none());
         assert_eq!(s.names.unwrap(), ["paper", "ink"]);
     }
@@ -626,15 +653,33 @@ mod tests {
         curves["focus"] = serde_json::json!({"boxes": [[64, 11.5, 79, 45]], "detail": 3});
         curves["line"] =
             serde_json::json!({"fill": "#1b2a4a", "tolerance": 0.9, "min_area": 4, "least": 1.2});
-        curves["spray"] = serde_json::json!({"fill": "#F7E8D0", "tolerance": 0.9, "min_area": 2});
+        curves["spray"] =
+            serde_json::json!({"fill": "#F7E8D0", "tolerance": 0.9, "min_area": 2, "speck": 2});
+        curves["coarseness"] = 1.4.into();
         let c = parse(&traced(curves)).unwrap().curves.unwrap();
-        assert_eq!(c.decimals, 1);
+        assert_eq!((c.decimals, c.coarseness), (1, 1.4));
         let focus = c.focus.unwrap();
         assert_eq!((focus.boxes[0][1], focus.detail), (11.5, 3.0));
         let line = c.line.unwrap();
         assert_eq!(line.fill.hex(), "#1B2A4A");
         assert_eq!(line.least, Some(1.2));
-        assert_eq!(c.spray.unwrap().least, None);
+        let spray = c.spray.unwrap();
+        assert_eq!(
+            (spray.least, spray.speck, line.speck),
+            (None, Some(2.0), None)
+        );
+    }
+
+    #[test]
+    fn a_line_takes_a_least_or_a_speck_not_both() {
+        let mut curves = least_curves();
+        curves["line"] = serde_json::json!(
+            {"fill": "#000000", "tolerance": 1, "min_area": 4, "least": 1, "speck": 1});
+        assert!(refused(&traced(curves)).contains("curves.line has both least and speck"));
+        let mut curves = least_curves();
+        curves["spray"] =
+            serde_json::json!({"fill": "#000000", "tolerance": 1, "min_area": 4, "speck": -1});
+        assert!(refused(&traced(curves)).contains("curves.spray.speck is -1"));
     }
 
     #[test]
@@ -695,6 +740,9 @@ mod tests {
         assert!(parse(&set("tolerance", 0.into())).is_ok());
         assert!(refused(&set("min_area", (-1).into())).contains("curves.min_area is -1"));
         assert!(refused(&set("min_area", 1e13.into())).contains("curves.min_area"));
+        assert!(refused(&set("coarseness", (-1).into())).contains("curves.coarseness is -1"));
+        assert!(refused(&set("coarseness", 1001.into())).contains("curves.coarseness is 1001"));
+        assert!(parse(&set("coarseness", 1000.into())).is_ok());
         // a number JSON can't hold as a float is refused by the parser
         let huge = traced(least_curves()).replace("1.3", "1e999");
         assert!(refused(&huge).contains("out of range"));

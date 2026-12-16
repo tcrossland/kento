@@ -554,62 +554,19 @@ pub fn outlined(
     left: &mut Allowance,
 ) -> Result<Outline, Over> {
     let now = || timed.then(Instant::now);
-    let n = pts.len();
-    let whole = Run {
-        loop_: pts,
-        start: 0,
-        len: n,
-    };
-    if n <= 2 * TANGENT {
-        let cubics = (0..n)
-            .map(|i| {
-                let (p, q) = (whole.at(i), whole.at(i + 1));
-                [p, p, q, q]
-            })
-            .collect();
+    if pts.len() <= 2 * TANGENT {
         return Ok(Outline {
             corners: None,
-            cubics,
+            cubics: straight(pts),
             work: Work::default(),
             times: Times::default(),
         });
     }
-    let close = |run: Run| {
-        if !boxes.is_empty() && boxed(run, boxes) {
-            tolerance / detail
-        } else {
-            tolerance
-        }
-    };
     let started = now();
     let (at, skeleton) = corners(pts, left)?;
     let cornered = now();
     let mut cubics = Vec::new();
-    let fitted = if at.is_empty() {
-        // smooth all the way round: one run from the first point back to it, with one tangent there
-        let (p, q) = (whole.at(TANGENT), whole.at(n - TANGENT));
-        let t = unit(p[0] - q[0], p[1] - q[1]);
-        let round = Run {
-            len: n + 1,
-            ..whole
-        };
-        fit(&mut cubics, round, t, [-t[0], -t[1]], close(whole), left)?
-    } else {
-        let ends = at.iter().skip(1).copied().chain([at[0] + n]);
-        let mut visited = 0;
-        for (&a, b) in at.iter().zip(ends) {
-            let run = whole.part(a, b - a + 1);
-            visited += fit(
-                &mut cubics,
-                run,
-                end_tangent(run, false),
-                end_tangent(run, true),
-                close(run),
-                left,
-            )?;
-        }
-        visited
-    };
+    let fitted = fitted(&mut cubics, pts, &at, tolerance, boxes, detail, left)?;
     let times = match (started, cornered) {
         (Some(started), Some(cornered)) => Times {
             corners: cornered - started,
@@ -626,6 +583,118 @@ pub fn outlined(
         },
         times,
     })
+}
+
+/// A loop of `2 * TANGENT` points or fewer, drawn straight from point to point.
+fn straight(pts: &[HalfPixels]) -> Vec<Cubic> {
+    let whole = Run {
+        loop_: pts,
+        start: 0,
+        len: pts.len(),
+    };
+    (0..pts.len())
+        .map(|i| {
+            let (p, q) = (whole.at(i), whole.at(i + 1));
+            [p, p, q, q]
+        })
+        .collect()
+}
+
+/// The runs of a loop of more than `2 * TANGENT` points between its sharp corners `at`, fitted and added to
+/// `cubics`: the points visited, each pass charged to `left` before it is made.
+fn fitted(
+    cubics: &mut Vec<Cubic>,
+    pts: &[HalfPixels],
+    at: &[usize],
+    tolerance: f64,
+    boxes: &[FocusBox],
+    detail: f64,
+    left: &mut Allowance,
+) -> Result<u64, Over> {
+    let n = pts.len();
+    let whole = Run {
+        loop_: pts,
+        start: 0,
+        len: n,
+    };
+    let close = |run: Run| {
+        if !boxes.is_empty() && boxed(run, boxes) {
+            tolerance / detail
+        } else {
+            tolerance
+        }
+    };
+    if at.is_empty() {
+        // smooth all the way round: one run from the first point back to it, with one tangent there
+        let (p, q) = (whole.at(TANGENT), whole.at(n - TANGENT));
+        let t = unit(p[0] - q[0], p[1] - q[1]);
+        let round = Run {
+            len: n + 1,
+            ..whole
+        };
+        return fit(cubics, round, t, [-t[0], -t[1]], close(whole), left);
+    }
+    let ends = at.iter().skip(1).copied().chain([at[0] + n]);
+    let mut visited = 0;
+    for (&a, b) in at.iter().zip(ends) {
+        let run = whole.part(a, b - a + 1);
+        visited += fit(
+            cubics,
+            run,
+            end_tangent(run, false),
+            end_tangent(run, true),
+            close(run),
+            left,
+        )?;
+    }
+    Ok(visited)
+}
+
+/// A loop's sharp corners, found once to be fitted at many tolerances, which don't change them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sharp {
+    /// Their indices among the loop's points, in order: under 2^32, as a loop has at most `MOST_POINTS`.
+    at: Vec<u32>,
+    /// The points the skeleton visited finding them.
+    visited: u64,
+}
+
+/// The sharp corners of a loop, as `outlined` finds them, its visits charged to `left`: None for a loop of
+/// `2 * TANGENT` points or fewer, which has none looked for.
+pub fn sharp(pts: &[HalfPixels], left: &mut Allowance) -> Result<Option<Sharp>, Over> {
+    if pts.len() <= 2 * TANGENT {
+        return Ok(None);
+    }
+    assert!(
+        pts.len() as u64 <= u64::from(u32::MAX),
+        "a loop is refused past MOST_POINTS corners before it is fitted"
+    );
+    let (at, visited) = corners(pts, left)?;
+    Ok(Some(Sharp {
+        at: at.into_iter().map(|i| i as u32).collect(),
+        visited,
+    }))
+}
+
+/// `outlined`'s cubics from the corners `sharp` found, as `sharp` gave them for `pts`, the skeleton's visits
+/// charged to `left` again as `corners` charges them: all of them, or `Over::Visits` and none if they don't fit,
+/// which is where `corners` would have stopped.
+pub fn outlined_at(
+    pts: &[HalfPixels],
+    sharp: Option<&Sharp>,
+    tolerance: f64,
+    boxes: &[FocusBox],
+    detail: f64,
+    left: &mut Allowance,
+) -> Result<Vec<Cubic>, Over> {
+    let Some(sharp) = sharp else {
+        return Ok(straight(pts));
+    };
+    left.visit(sharp.visited)?;
+    let at: Vec<usize> = sharp.at.iter().map(|&i| i as usize).collect();
+    let mut cubics = Vec::new();
+    fitted(&mut cubics, pts, &at, tolerance, boxes, detail, left)?;
+    Ok(cubics)
 }
 
 /// A frame's boxes in a grid's pixels, for a grid `size` and a frame `frame`: each side scaled by the grid's size

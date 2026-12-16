@@ -273,6 +273,96 @@ fn the_traces_are_the_ones_python_writes() {
     }
 }
 
+/// Each search `budgets.json` lists, against the trace and `by` comic-spec's `within` finds on the same grids, or
+/// its refusal when the coarsest trace is over the budget.
+#[test]
+fn a_search_finds_what_comic_specs_within_finds() {
+    let cases = Path::new(FIXTURES).join("curves");
+    let read = |path: PathBuf| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    };
+    let originals: std::collections::HashMap<String, String> =
+        std::fs::read_to_string(cases.join("cases.txt"))
+            .unwrap()
+            .lines()
+            .map(|line| {
+                let (case, original) = line.split_once(' ').unwrap();
+                (case.to_string(), original.to_string())
+            })
+            .collect();
+    let searches = read(cases.join("budgets.json"));
+    let searches = searches.as_array().unwrap();
+    assert!(searches.len() >= 9);
+    let (mut found, mut halved) = (0, 0);
+    for (n, search) in searches.iter().enumerate() {
+        let case = search["case"].as_str().unwrap();
+        let dir = scratch(&format!("budget-{n}"));
+        let mut settings = read(cases.join(case).join("settings.json"));
+        settings["curves"] = search["curves"].clone();
+        let (file, grids) = (dir.join("settings.json"), dir.join("pixels"));
+        std::fs::write(&file, settings.to_string()).unwrap();
+        let original = Path::new(FIXTURES).join(&originals[case]);
+        let ran = kento(&["pixels".as_ref(), &file, &original, "-o".as_ref(), &grids]);
+        assert!(ran.status.success(), "{case}");
+        let (budget, finest) = (search["budget"].to_string(), search["finest"].to_string());
+        let out = dir.join("trace.json");
+        let ran = kento(&[
+            "curves".as_ref(),
+            file.as_path(),
+            &grids,
+            "-o".as_ref(),
+            &out,
+            "--budget".as_ref(),
+            budget.as_ref(),
+            "--finest".as_ref(),
+            finest.as_ref(),
+        ]);
+        let said = String::from_utf8_lossy(&ran.stderr);
+        match search.get("by") {
+            Some(by) => {
+                assert!(ran.status.success(), "{case} {n}: {said}");
+                let expected =
+                    std::fs::read(cases.join(case).join(search["trace"].as_str().unwrap()))
+                        .unwrap();
+                assert!(
+                    std::fs::read(&out).unwrap() == expected,
+                    "{case} {n}: the trace differs from Python's"
+                );
+                let line: serde_json::Value = serde_json::from_slice(&ran.stdout).unwrap();
+                let (by, kentos) = (by.as_f64().unwrap(), line["by"].as_f64().unwrap());
+                assert_eq!(
+                    kentos.to_bits(),
+                    by.to_bits(),
+                    "{case} {n}: by {kentos}, not {by}"
+                );
+                assert!(
+                    ran.stdout.ends_with(b"}\n")
+                        && ran.stdout.iter().filter(|&&b| b == b'\n').count() == 1
+                );
+                found += 1;
+                halved += usize::from(![search["finest"].as_f64().unwrap(), 8.0].contains(&by));
+            }
+            None => {
+                assert_eq!(ran.status.code(), Some(1), "{case} {n}");
+                assert!(!out.exists(), "a refused search wrote a trace");
+                assert!(ran.stdout.is_empty());
+                assert_eq!(
+                    said,
+                    format!(
+                        "kento: budget: the coarsest trace, 8 times as coarse, is {} bytes, over the budget of {}\n",
+                        search["coarsest"], search["budget"]
+                    )
+                );
+            }
+        }
+    }
+    // the finest fitting, halving, and the coarsest over the budget, each met
+    assert!(
+        found > halved && halved > 0 && found < searches.len(),
+        "{found} {halved}"
+    );
+}
+
 #[test]
 fn trace_checks_the_settings_before_it_reads_the_original() {
     let dir = scratch("trace-no-curves");
