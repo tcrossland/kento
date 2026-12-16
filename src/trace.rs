@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 
 use crate::fit::{self, FocusBox};
 use crate::loops;
-use crate::path::path_data;
+use crate::path::write_path;
 use crate::raster::Grey;
 
 /// How one grid's pixels are traced. Areas and tolerances are in the grid's pixels.
@@ -46,19 +46,30 @@ pub struct Traced {
     pub effort: Effort,
 }
 
-/// What fitting one grid's loops took: how many were fitted, the longest of them in points, and their work and
-/// times summed. With the stages kept, every loop is fitted, those the trace leaves out too, and counted.
+/// What fitting one grid's loops took: how many were fitted, the longest of them in points, the points of every
+/// loop taken past the area test, and their work and times summed. With the stages kept, every loop is fitted,
+/// those the trace leaves out too, and counted.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Effort {
     pub loops: u64,
     pub longest: usize,
+    /// The points of the loops whose middles were found: what the run holds grows with them.
+    pub points: u64,
     pub work: fit::Work,
     pub times: fit::Times,
 }
 
 /// The pixels of `grid` valued `level` or more, traced: a subpath per patch and per hole, those under the least
 /// area left out. `keep_stages` says whether to keep what was made on the way, which takes every loop being fitted.
-pub fn traced(grid: &Grey, level: u8, how: &Tracing, keep_stages: bool) -> Traced {
+/// Each loop's points are charged to `left` before its middles are found, and its fit as it goes: `Over` once a
+/// charge doesn't fit.
+pub fn traced(
+    grid: &Grey,
+    level: u8,
+    how: &Tracing,
+    keep_stages: bool,
+    left: &mut fit::Allowance,
+) -> Result<Traced, fit::Over> {
     let boxes: &[FocusBox] = if how.detail == 1.0 { &[] } else { &how.boxes };
     let least = how.least.map_or_else(
         || how.min_area / (how.detail * how.detail),
@@ -75,30 +86,34 @@ pub fn traced(grid: &Grey, level: u8, how: &Tracing, keep_stages: bool) -> Trace
             continue;
         }
         if let Some([found, _, _]) = &mut stages {
+            left.stage(loops::line_len(&corners))?;
             loops::line(found, &corners);
         }
+        let points = corners.len() as u64;
+        left.hold(points)?;
+        effort.points += points;
         let middles = loops::midpoints(&corners);
         drop(corners);
         let kept = large || small && fit::in_focus(&middles, boxes);
         if !kept && stages.is_none() {
             continue;
         }
-        let outline = fit::outlined(&middles, how.tolerance, boxes, how.detail, how.timed);
-        effort = Effort {
-            loops: effort.loops + 1,
-            longest: effort.longest.max(middles.len()),
-            work: effort.work + outline.work,
-            times: effort.times + outline.times,
-        };
+        let outline = fit::outlined(&middles, how.tolerance, boxes, how.detail, how.timed, left)?;
+        effort.loops += 1;
+        effort.longest = effort.longest.max(middles.len());
+        effort.work = effort.work + outline.work;
+        effort.times = effort.times + outline.times;
         if let Some([_, sharp, fitted]) = &mut stages {
+            left.stage(fit::corners_line_len(outline.corners.as_deref()))?;
             fit::corners_line(sharp, outline.corners.as_deref());
+            left.stage(fit::cubics_line_len(&outline.cubics))?;
             fit::cubics_line(fitted, &outline.cubics);
         }
         if kept {
-            d.push_str(&path_data(&outline.cubics, how.scale, how.decimals));
+            write_path(&mut d, &outline.cubics, how.scale, how.decimals, left)?;
         }
     }
-    Traced { d, stages, effort }
+    Ok(Traced { d, stages, effort })
 }
 
 /// One layer of a trace.
@@ -216,7 +231,9 @@ mod tests {
     }
 
     fn d(grid: &Grey, how: &Tracing) -> String {
-        traced(grid, 1, how, false).d
+        traced(grid, 1, how, false, &mut fit::Allowance::unlimited())
+            .unwrap()
+            .d
     }
 
     fn subpaths(d: &str) -> usize {
@@ -360,11 +377,48 @@ mod tests {
 
     #[test]
     fn every_loop_is_in_the_stages_whether_or_not_it_is_kept() {
-        let made = traced(&specks(), 1, &how(1.0, 16.0), true);
+        let made = traced(
+            &specks(),
+            1,
+            &how(1.0, 16.0),
+            true,
+            &mut fit::Allowance::unlimited(),
+        )
+        .unwrap();
         assert_eq!(made.d, "");
         let lines = made.stages.map(|texts| texts.map(|t| t.lines().count()));
         assert_eq!(lines, Some([2, 2, 2]));
-        assert_eq!(traced(&specks(), 1, &how(1.0, 16.0), false).stages, None);
+        assert_eq!(
+            traced(
+                &specks(),
+                1,
+                &how(1.0, 16.0),
+                false,
+                &mut fit::Allowance::unlimited()
+            )
+            .unwrap()
+            .stages,
+            None
+        );
+    }
+
+    #[test]
+    fn a_loops_points_are_held_once_it_passes_the_area_test() {
+        let within = |min_area: f64, stages: bool, points: u64| {
+            let mut left = fit::Allowance {
+                points,
+                ..fit::Allowance::unlimited()
+            };
+            let made = traced(&specks(), 1, &how(1.0, min_area), stages, &mut left);
+            (made.map(|m| m.effort.points), left.points)
+        };
+        // two squares of 3 × 3 pixels, 12 corners round each
+        assert_eq!(within(1.0, false, 24), (Ok(24), 0));
+        assert_eq!(within(1.0, false, 23), (Err(fit::Over::Points), 11));
+        // too small to keep: nothing is held, unless the stages fit every loop
+        assert_eq!(within(16.0, false, 0), (Ok(0), 0));
+        assert_eq!(within(16.0, true, 24), (Ok(24), 0));
+        assert_eq!(within(16.0, true, 0), (Err(fit::Over::Points), 0));
     }
 
     #[test]

@@ -237,6 +237,15 @@ pub fn line(out: &mut String, corners: &[Corner]) {
     out.push('\n');
 }
 
+/// The length of the line `line` writes: each corner's `x,y` and a space or the newline.
+pub fn line_len(corners: &[Corner]) -> u64 {
+    corners
+        .iter()
+        .map(|&[x, y]| crate::fit::digits(x.into()) + 1 + crate::fit::digits(y.into()) + 1)
+        .sum::<u64>()
+        .max(1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

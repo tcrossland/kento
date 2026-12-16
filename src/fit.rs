@@ -75,6 +75,88 @@ fn visits(points: usize) -> u64 {
     points as u64
 }
 
+/// The most points one run of `kento curves` or `kento trace` may visit fitting, across all its layers: the
+/// skeleton's and the fit's, as `Work` counts them. The largest of comic-spec's runs needs 14,497,848.
+pub const MOST_VISITS: u64 = 1_000_000_000;
+
+/// The most points one run may take past the area test, across all its layers. It bounds one loop's arrays, about
+/// 88 bytes a point at most (its corners, middles, parameters and a cubic a point), so about 1.5 GB. The most any
+/// of comic-spec's runs holds is 733,512, and 2,476,424 with `--stages`, which takes every loop.
+pub const MOST_POINTS: u64 = 1 << 24;
+
+/// The most bytes of path data one run may write, across all its layers. The trace's text is a copy of it, so the
+/// two take twice this. comic-spec's largest trace is 329,138 bytes.
+pub const MOST_TRACE_BYTES: u64 = 256 << 20;
+
+/// The most bytes of stage text one run may write with `--stages`, across all its layers and files.
+pub const MOST_STAGE_BYTES: u64 = 512 << 20;
+
+/// What a run may still spend: points to visit, points to hold, and bytes of path data and of stage text to write.
+/// Each is charged before the work it pays for, path data a segment at a time, so a run that would pass a limit
+/// stops at the same place on every machine, and one that doesn't is unchanged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Allowance {
+    pub visits: u64,
+    pub points: u64,
+    pub trace_bytes: u64,
+    pub stage_bytes: u64,
+}
+
+/// The limit a run reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Over {
+    Visits,
+    Points,
+    Trace,
+    Stages,
+}
+
+impl Allowance {
+    /// A run's allowance.
+    pub fn run() -> Allowance {
+        Allowance {
+            visits: MOST_VISITS,
+            points: MOST_POINTS,
+            trace_bytes: MOST_TRACE_BYTES,
+            stage_bytes: MOST_STAGE_BYTES,
+        }
+    }
+
+    /// No limit, for fitting one loop on its own.
+    pub fn unlimited() -> Allowance {
+        Allowance {
+            visits: u64::MAX,
+            points: u64::MAX,
+            trace_bytes: u64::MAX,
+            stage_bytes: u64::MAX,
+        }
+    }
+
+    /// `n` more points visited, or `Over::Visits` and nothing spent if that is more than is left.
+    pub fn visit(&mut self, n: u64) -> Result<(), Over> {
+        self.visits = self.visits.checked_sub(n).ok_or(Over::Visits)?;
+        Ok(())
+    }
+
+    /// `n` more points held, or `Over::Points` and nothing spent if that is more than is left.
+    pub fn hold(&mut self, n: u64) -> Result<(), Over> {
+        self.points = self.points.checked_sub(n).ok_or(Over::Points)?;
+        Ok(())
+    }
+
+    /// `n` more bytes of path data, or `Over::Trace` and nothing spent if that is more than is left.
+    pub fn trace(&mut self, n: u64) -> Result<(), Over> {
+        self.trace_bytes = self.trace_bytes.checked_sub(n).ok_or(Over::Trace)?;
+        Ok(())
+    }
+
+    /// `n` more bytes of stage text, or `Over::Stages` and nothing spent if that is more than is left.
+    pub fn stage(&mut self, n: u64) -> Result<(), Over> {
+        self.stage_bytes = self.stage_bytes.checked_sub(n).ok_or(Over::Stages)?;
+        Ok(())
+    }
+}
+
 /// A run's direction at a point is taken to the point this many along: nearer ones follow the pixels' steps.
 const TANGENT: usize = 5;
 
@@ -152,12 +234,21 @@ impl Run<'_> {
 }
 
 /// Douglas-Peucker on `point(lo..=hi)`: the indices of the points further than `SKELETON` from the line kept so
-/// far. The order they are found in doesn't matter: they are sorted. Returns the points it visited.
-fn simplify(point: impl Fn(usize) -> Point, lo: usize, hi: usize, keep: &mut Vec<usize>) -> u64 {
+/// far. The order they are found in doesn't matter: they are sorted. Returns the points it visited, each segment
+/// charged to `left` before it is searched.
+fn simplify(
+    point: impl Fn(usize) -> Point,
+    lo: usize,
+    hi: usize,
+    keep: &mut Vec<usize>,
+    left: &mut Allowance,
+) -> Result<u64, Over> {
     let mut visited = 0;
     let mut stack = vec![(lo, hi)];
     while let Some((lo, hi)) = stack.pop() {
-        visited += visits((hi - lo).saturating_sub(1));
+        let cost = visits((hi - lo).saturating_sub(1));
+        left.visit(cost)?;
+        visited += cost;
         let ([ax, ay], [bx, by]) = (point(lo), point(hi));
         let (dx, dy) = (bx - ax, by - ay);
         let l = length(dx, dy);
@@ -175,16 +266,18 @@ fn simplify(point: impl Fn(usize) -> Point, lo: usize, hi: usize, keep: &mut Vec
             stack.extend([(lo, at), (at, hi)]);
         }
     }
-    visited
+    Ok(visited)
 }
 
 /// The indices, in order, at which a closed loop of points turns by more than 55°, judged on its Douglas-Peucker
 /// skeleton so that the pixels' own steps don't count: Python's `corners`. The skeleton starts from the first
-/// point and the one furthest from it, the first of equals. With them, the points the skeleton visited.
-pub fn corners(pts: &[HalfPixels]) -> (Vec<usize>, u64) {
+/// point and the one furthest from it, the first of equals. With them, the points the skeleton visited, charged to
+/// `left` as it goes.
+pub fn corners(pts: &[HalfPixels], left: &mut Allowance) -> Result<(Vec<usize>, u64), Over> {
     let n = pts.len();
     let point = |i: usize| pixels(pts[i % n]);
     let first = point(0);
+    left.visit(visits(n - 1))?;
     let (mut far, mut furthest) = (0, 0.0);
     for i in 1..n {
         let d = distance(point(i), first);
@@ -194,9 +287,9 @@ pub fn corners(pts: &[HalfPixels]) -> (Vec<usize>, u64) {
     }
     let mut kept = vec![0, far];
     let mut visited = visits(n - 1);
-    visited += simplify(point, 0, far, &mut kept);
+    visited += simplify(point, 0, far, &mut kept, left)?;
     // round from the far point to the first again, as Python's copy with the first point added at the end
-    visited += simplify(point, far, n, &mut kept);
+    visited += simplify(point, far, n, &mut kept, left)?;
     for k in &mut kept {
         *k %= n;
     }
@@ -219,7 +312,7 @@ pub fn corners(pts: &[HalfPixels]) -> (Vec<usize>, u64) {
             }
         }
     }
-    (out, visited)
+    Ok((out, visited))
 }
 
 /// The cubic `c` at `t`.
@@ -328,8 +421,14 @@ fn reparameterise(run: Run, c: &Cubic, u: &mut [f64]) {
 /// Cubics through a run of points, from its first to its last, leaving along `t1` and arriving against `t2`, none
 /// straying more than `tolerance` from the points: Python's `fit`. A run that strays further is split at its worst
 /// point, the two halves sharing a tangent there, and the earlier half is fitted first. With them, the points it
-/// visited.
-fn fit(run: Run, t1: Point, t2: Point, tolerance: f64) -> (Vec<Cubic>, u64) {
+/// visited, each pass charged to `left` before it is made.
+fn fit(
+    run: Run,
+    t1: Point,
+    t2: Point,
+    tolerance: f64,
+    left: &mut Allowance,
+) -> Result<(Vec<Cubic>, u64), Over> {
     let mut out = Vec::new();
     let mut visited = 0;
     let err = tolerance * tolerance;
@@ -350,12 +449,14 @@ fn fit(run: Run, t1: Point, t2: Point, tolerance: f64) -> (Vec<Cubic>, u64) {
         // the chord lengths, the least-squares fit and the search for the worst point, and on each try those
         // last two again and the Newton step
         let pass = 3 * visits(run.len);
+        left.visit(pass)?;
         visited += pass;
         let mut u = by_chord(run);
         let mut c = least_squares(run, &u, a, b);
         let (mut e, mut at) = worst(run, &c, &u);
         let mut tries = if e < err * 16.0 { 4 } else { 0 };
         while e >= err && tries > 0 {
+            left.visit(pass)?;
             visited += pass;
             reparameterise(run, &c, &mut u);
             c = least_squares(run, &u, a, b);
@@ -374,7 +475,7 @@ fn fit(run: Run, t1: Point, t2: Point, tolerance: f64) -> (Vec<Cubic>, u64) {
         stack.push((run.part(at, run.len - at), [-tc[0], -tc[1]], b));
         stack.push((run.part(0, at + 1), a, tc));
     }
-    (out, visited)
+    Ok((out, visited))
 }
 
 /// The direction a run leaves its first point in, or arrives at its last against.
@@ -425,17 +526,27 @@ pub struct Outline {
 /// loop turns a corner, smooth between: Python's `outline`. A run between two corners with a point in one of
 /// `boxes`, in the loop's pixels, is fitted to `tolerance / detail` along its whole length.
 pub fn outline(pts: &[HalfPixels], tolerance: f64, boxes: &[FocusBox], detail: f64) -> Outline {
-    outlined(pts, tolerance, boxes, detail, false)
+    outlined(
+        pts,
+        tolerance,
+        boxes,
+        detail,
+        false,
+        &mut Allowance::unlimited(),
+    )
+    .expect("an unlimited allowance is never spent")
 }
 
-/// `outline`, which also times finding the corners and fitting the runs if `timed`; the clock isn't read if not.
+/// `outline`, which also times finding the corners and fitting the runs if `timed`, and charges what it visits to
+/// `left`: `Over` once a charge doesn't fit, before that work is done. The clock isn't read unless `timed`.
 pub fn outlined(
     pts: &[HalfPixels],
     tolerance: f64,
     boxes: &[FocusBox],
     detail: f64,
     timed: bool,
-) -> Outline {
+    left: &mut Allowance,
+) -> Result<Outline, Over> {
     let now = || timed.then(Instant::now);
     let n = pts.len();
     let whole = Run {
@@ -450,12 +561,12 @@ pub fn outlined(
                 [p, p, q, q]
             })
             .collect();
-        return Outline {
+        return Ok(Outline {
             corners: None,
             cubics,
             work: Work::default(),
             times: Times::default(),
-        };
+        });
     }
     let close = |run: Run| {
         if !boxes.is_empty() && boxed(run, boxes) {
@@ -465,7 +576,7 @@ pub fn outlined(
         }
     };
     let started = now();
-    let (at, skeleton) = corners(pts);
+    let (at, skeleton) = corners(pts, left)?;
     let cornered = now();
     let (cubics, fitted) = if at.is_empty() {
         // smooth all the way round: one run from the first point back to it, with one tangent there
@@ -475,7 +586,7 @@ pub fn outlined(
             len: n + 1,
             ..whole
         };
-        fit(round, t, [-t[0], -t[1]], close(whole))
+        fit(round, t, [-t[0], -t[1]], close(whole), left)?
     } else {
         let ends = at.iter().skip(1).copied().chain([at[0] + n]);
         let (mut cubics, mut visited) = (Vec::new(), 0);
@@ -486,7 +597,8 @@ pub fn outlined(
                 end_tangent(run, false),
                 end_tangent(run, true),
                 close(run),
-            );
+                left,
+            )?;
             cubics.extend(some);
             visited += v;
         }
@@ -499,7 +611,7 @@ pub fn outlined(
         },
         _ => Times::default(),
     };
-    Outline {
+    Ok(Outline {
         corners: Some(at),
         cubics,
         work: Work {
@@ -507,7 +619,7 @@ pub fn outlined(
             fit: fitted,
         },
         times,
-    }
+    })
 }
 
 /// A frame's boxes in a grid's pixels, for a grid `size` and a frame `frame`: each side scaled by the grid's size
@@ -533,6 +645,29 @@ pub fn corners_line(out: &mut String, corners: Option<&[usize]>) {
         }
     }
     out.push('\n');
+}
+
+/// The digits of `v` in decimal.
+pub fn digits(v: u64) -> u64 {
+    v.checked_ilog10().map_or(1, |d| u64::from(d) + 1)
+}
+
+/// The length of the line `corners_line` writes.
+pub fn corners_line_len(corners: Option<&[usize]>) -> u64 {
+    match corners {
+        None => 2,
+        Some(corners) => corners
+            .iter()
+            .map(|&k| digits(k as u64) + 1)
+            .sum::<u64>()
+            .max(1),
+    }
+}
+
+/// The length of the line `cubics_line` writes: each cubic is eight floats of 16 digits, seven commas and a space
+/// or the newline.
+pub fn cubics_line_len(cubics: &[Cubic]) -> u64 {
+    (cubics.len() as u64 * (8 * 16 + 7 + 1)).max(1)
 }
 
 /// Cubics as a line of text, a space between: each its eight floats as their 16 hexadecimal digits, big end
@@ -612,7 +747,12 @@ mod tests {
         ));
         rows.push(".".repeat(40));
         let pts = only_loop(&mask(&rows));
-        let at: Vec<Point> = corners(&pts).0.iter().map(|&i| pixels(pts[i])).collect();
+        let at: Vec<Point> = corners(&pts, &mut Allowance::unlimited())
+            .unwrap()
+            .0
+            .iter()
+            .map(|&i| pixels(pts[i]))
+            .collect();
         assert_eq!(at.len(), 4);
         for corner in [[5.0, 1.0], [35.0, 1.0], [35.0, 21.0], [5.0, 21.0]] {
             assert!(
@@ -748,13 +888,19 @@ mod tests {
         // in a line, no point is further than `SKELETON` from it, so one segment is searched
         let line: Vec<Point> = (0..20).map(|i| [f64::from(i), 0.0]).collect();
         let mut kept = Vec::new();
-        assert_eq!(simplify(|i| line[i], 0, 19, &mut kept), 18);
+        assert_eq!(
+            simplify(|i| line[i], 0, 19, &mut kept, &mut Allowance::unlimited()).unwrap(),
+            18
+        );
         assert!(kept.is_empty());
         // a tent: the peak is kept, and each side is searched again
         let tent: Vec<Point> = (0..21)
             .map(|i| [f64::from(i), f64::from(10 - (i - 10i32).abs())])
             .collect();
-        assert_eq!(simplify(|i| tent[i], 0, 20, &mut kept), 19 + 9 + 9);
+        assert_eq!(
+            simplify(|i| tent[i], 0, 20, &mut kept, &mut Allowance::unlimited()).unwrap(),
+            19 + 9 + 9
+        );
         assert_eq!(kept, [10]);
     }
 
@@ -767,11 +913,135 @@ mod tests {
             len: 12,
         };
         // a straight run is fitted on the first pass
-        let (cubics, visited) = fit(run, [1.0, 0.0], [-1.0, 0.0], 1.0);
+        let (cubics, visited) = fit(
+            run,
+            [1.0, 0.0],
+            [-1.0, 0.0],
+            1.0,
+            &mut Allowance::unlimited(),
+        )
+        .unwrap();
         assert_eq!(cubics.len(), 1);
         assert_eq!(visited, 3 * 12);
         // two points are joined without a pass
-        assert_eq!(fit(run.part(0, 2), [1.0, 0.0], [-1.0, 0.0], 1.0).1, 0);
+        assert_eq!(
+            fit(
+                run.part(0, 2),
+                [1.0, 0.0],
+                [-1.0, 0.0],
+                1.0,
+                &mut Allowance::unlimited()
+            )
+            .unwrap()
+            .1,
+            0
+        );
+    }
+
+    #[test]
+    fn a_stage_lines_length_is_known_before_it_is_written() {
+        let pts = only_loop(&disc(120, 50.0, 0.0));
+        let fitted = outline(&pts, 1.0, &[], 1.0);
+        let short = outline(&pts[..4], 1.0, &[], 1.0);
+        for corners in [
+            None,
+            Some(&[][..]),
+            Some(&[0, 9, 10, 12_345][..]),
+            fitted.corners.as_deref(),
+        ] {
+            let mut out = String::from("before");
+            corners_line(&mut out, corners);
+            assert_eq!(
+                out.len() as u64 - 6,
+                corners_line_len(corners),
+                "{corners:?}"
+            );
+        }
+        for cubics in [&[][..], &short.cubics, &fitted.cubics] {
+            let mut out = String::new();
+            cubics_line(&mut out, cubics);
+            assert_eq!(out.len() as u64, cubics_line_len(cubics));
+        }
+        let corners: Vec<[u32; 2]> = vec![[0, 0], [9, 10], [16_384, 99], [u32::MAX, 1]];
+        for n in 0..=corners.len() {
+            let mut out = String::new();
+            crate::loops::line(&mut out, &corners[..n]);
+            assert_eq!(out.len() as u64, crate::loops::line_len(&corners[..n]));
+        }
+        assert_eq!(
+            [digits(0), digits(9), digits(10), digits(u64::MAX)],
+            [1, 1, 2, 20]
+        );
+    }
+
+    #[test]
+    fn an_allowance_is_spent_only_when_the_charge_fits() {
+        let mut left = Allowance {
+            visits: 10,
+            points: 5,
+            ..Allowance::unlimited()
+        };
+        assert_eq!(left.visit(10), Ok(()));
+        assert_eq!(left.visit(1), Err(Over::Visits));
+        assert_eq!(left.visits, 0);
+        assert_eq!(left.hold(6), Err(Over::Points));
+        assert_eq!(left.points, 5);
+        assert_eq!(left.hold(5), Ok(()));
+        assert_eq!(left.points, 0);
+    }
+
+    #[test]
+    fn the_skeleton_stops_before_a_segment_it_cant_pay_for() {
+        let tent: Vec<Point> = (0..21)
+            .map(|i| [f64::from(i), f64::from(10 - (i - 10i32).abs())])
+            .collect();
+        let searched = |visits: u64| {
+            let mut left = Allowance {
+                visits,
+                ..Allowance::unlimited()
+            };
+            (
+                simplify(|i| tent[i], 0, 20, &mut Vec::new(), &mut left),
+                left.visits,
+            )
+        };
+        // the whole tent is 19 + 9 + 9
+        assert_eq!(searched(37), (Ok(37), 0));
+        assert_eq!(searched(40), (Ok(37), 3));
+        // the whole and the first side are paid for, the second isn't, and what is left stays
+        assert_eq!(searched(36), (Err(Over::Visits), 8));
+        assert_eq!(searched(27), (Err(Over::Visits), 8));
+        assert_eq!(searched(18), (Err(Over::Visits), 18));
+    }
+
+    #[test]
+    fn the_fit_stops_before_a_pass_it_cant_pay_for() {
+        let pts = only_loop(&disc(120, 50.0, 0.0));
+        let whole = outline(&pts, 0.5, &[], 1.0);
+        let spent = whole.work.skeleton + whole.work.fit;
+        let within = |visits: u64| {
+            outlined(
+                &pts,
+                0.5,
+                &[],
+                1.0,
+                false,
+                &mut Allowance {
+                    visits,
+                    ..Allowance::unlimited()
+                },
+            )
+        };
+        // exactly enough fits the loop as an unlimited allowance does
+        let exact = within(spent).unwrap();
+        assert_eq!((exact.cubics, exact.work), (whole.cubics, whole.work));
+        assert_eq!(within(spent - 1).unwrap_err(), Over::Visits);
+        // the skeleton alone is paid for, the fit isn't
+        assert_eq!(within(whole.work.skeleton).unwrap_err(), Over::Visits);
+        let mut left = Allowance::unlimited();
+        outlined(&pts, 0.5, &[], 1.0, false, &mut left).unwrap();
+        assert_eq!(u64::MAX - left.visits, spent);
+        assert_eq!(left.points, u64::MAX);
     }
 
     #[test]
@@ -792,7 +1062,7 @@ mod tests {
         let pts = only_loop(&disc(120, 50.0, 0.0));
         let plain = outline(&pts, 1.0, &[], 1.0);
         assert_eq!(plain.times.corners + plain.times.fit, Duration::ZERO);
-        let timed = outlined(&pts, 1.0, &[], 1.0, true);
+        let timed = outlined(&pts, 1.0, &[], 1.0, true, &mut Allowance::unlimited()).unwrap();
         assert!(timed.times.corners + timed.times.fit > Duration::ZERO);
         assert_eq!((timed.work, &timed.cubics), (plain.work, &plain.cubics));
     }

@@ -30,9 +30,12 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             line a loop: each layer's loops, their corners as x,y (1-loops-), the indices of their sharp
             corners (2-corners-) and their cubics, each float as 16 hexadecimal digits (3-cubics-).
             With --work it writes what fitting took to standard error, a JSON line a layer: the loops
-            fitted, the longest in points, the points the skeleton and the fit visited, the same on
-            every machine, and the seconds spent finding corners and fitting, which are not. With
-            --stages too, every loop is fitted, those the trace leaves out as well, and counted
+            fitted, the longest in points, the points held, the points the skeleton and the fit
+            visited, the same on every machine, and the seconds spent finding corners and fitting,
+            which are not. With --stages too, every loop is fitted, those the trace leaves out as
+            well, and counted.
+            A run that would visit more than 10^9 points, hold more than 2^24, or write more than
+            256 MiB of path data or 512 MiB of stages, all its layers together, is refused
   trace     pixels then curves on an original, in one go, the grids kept in memory: the same trace
             as the two write";
 
@@ -283,9 +286,10 @@ fn trace(settings: &Path, original: &Path, out: &Path) -> Result<(), String> {
 fn effort_line(name: &str, effort: &kento::trace::Effort) -> String {
     let w = &effort.work;
     format!(
-        "{{\"layer\":\"{name}\",\"loops\":{},\"longest\":{},\"skeleton\":{},\"fit\":{},\"corners_s\":{:.6},\"fit_s\":{:.6}}}",
+        "{{\"layer\":\"{name}\",\"loops\":{},\"longest\":{},\"points\":{},\"skeleton\":{},\"fit\":{},\"corners_s\":{:.6},\"fit_s\":{:.6}}}",
         effort.loops,
         effort.longest,
+        effort.points,
         w.skeleton,
         w.fit,
         effort.times.corners.as_secs_f64(),
@@ -472,6 +476,7 @@ mod tests {
         let effort = kento::trace::Effort {
             loops: 3,
             longest: 120,
+            points: 200,
             work: kento::fit::Work {
                 skeleton: 400,
                 fit: 9000,
@@ -483,7 +488,7 @@ mod tests {
         };
         assert_eq!(
             effort_line("sea", &effort),
-            r#"{"layer":"sea","loops":3,"longest":120,"skeleton":400,"fit":9000,"corners_s":0.001500,"fit_s":0.025000}"#
+            r#"{"layer":"sea","loops":3,"longest":120,"points":200,"skeleton":400,"fit":9000,"corners_s":0.001500,"fit_s":0.025000}"#
         );
     }
 
