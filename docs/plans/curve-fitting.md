@@ -278,8 +278,8 @@ Suggested model: Sonnet 5.5.
   `cargo build --release`, `cargo test` and `cargo test --release` passed on f4c5bb8's tree (the same counts), and
   `make.py` at 3b6d115 wrote the expected files unchanged.
 - 2026-12-16, Stage 2 — Re-run on `cefdf03..027e25c`, thorough: `/code-review high` (one nit, the wrapping), then the
-  reviewer on Sonnet at high effort: no Critical, one Warning (the longest loop, above), three Suggestions. The
-  Warning and the wording were fixed afterwards and checked against the findings, with no third run. Left: the
+  reviewer on Sonnet at high effort (2 min 10 s, 63,341 tokens): no Critical, one Warning (the longest loop, above),
+  three Suggestions. The Warning and the wording were fixed afterwards and checked against the findings, with no third run. Left: the
   plan's "Out of scope" names comic-spec's `main` at 15e0d66, a commit that was not yet on GitHub.
 
 ## Decisions
