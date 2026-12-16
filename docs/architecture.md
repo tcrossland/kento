@@ -7,8 +7,9 @@ change must keep are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reason
 the Decisions sections of the [pixel-stage plan](plans/archive/pixel-stage.md) and the
 [curve-fitting plan](plans/archive/curve-fitting.md).
 
-Last updated 2026-12-16, with both stages, `kento trace` and the coarseness search complete, hashed, and checked in
-Wasm too.
+Last updated 2026-12-16, with both stages, `kento trace`, the coarseness search and `kento rectify`
+complete, hashed, and checked in Wasm too. The measures that guide a person's choice of settings are being
+added ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md)).
 
 ## Two stages
 
@@ -23,6 +24,13 @@ Tracing runs in two stages, and each can be run on its own; `kento trace` runs b
 memory, as the same PGM bytes `pixels` writes, so its trace is the one `pixels` then `curves` write; the stage test
 checks that on every curve case. It checks that the settings have `curves` and `names` before it decodes the
 original, and keeps no stages: run the two commands for those.
+
+`kento rectify <settings.json> <original> -o <picture.ppm> [--size WxH]` decodes and rectifies the original as the
+pixel stage does, and resizes it to the size asked for, or the frame's, with the same Lanczos3: at the blocks'
+size it writes the bytes of `3-blocks-sized.ppm`, which the stage test checks on every pixel case. It is the
+**reference** a trace is measured against. Its settings need neither `inks` nor `blocks`, which the pixel and
+curve stages refuse to go without before they read anything; the size is held to the bounds of the settings'
+sizes before the original is read.
 
 The trace's format is kento's ([ADR 0001](design/0001-kento-owns-the-trace-format.md)), and
 [`schema/trace.schema.json`](../schema/trace.schema.json) defines it: a width and a height, and layers from the
@@ -166,9 +174,9 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 
 | Module | What it holds |
 |---|---|
-| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; and `trace`, the two stages in turn |
+| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; and `picture`, the original rectified and resized, which `rectify` writes |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
-| `settings.rs` | The settings schema for both stages and `parse`, which refuses an unknown key and checks every value before any pixel work |
+| `settings.rs` | The settings schema for every command and `parse`, which refuses an unknown key and checks every value before any pixel work |
 | `decode.rs` | JPEG and PNG to 8-bit RGB, with the size limits |
 | `rectify.rs` | The crop, the corners pulled square, the levels and the saturation |
 | `resize.rs` | Lanczos3 resizing in fixed point |
@@ -260,7 +268,7 @@ one try frees for the next.
 | Exit code | Meaning |
 |---|---|
 | 0 | Success: the files were written, or the help or the version was printed |
-| 1 | Bad settings, an original or a grid that can't be read, a run past its work limits, a search with no trace within its budget, or a file that can't be written |
+| 1 | Bad settings, a size asked for that is out of bounds, an original or a grid that can't be read, a run past its work limits, a search with no trace within its budget, or a file that can't be written |
 | 2 | A mistake on the command line |
 
 ## How each step stays the same everywhere

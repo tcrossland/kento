@@ -4,7 +4,7 @@ A command-line program that traces a scanned artwork into flat vector shapes, an
 
 The name is from Japanese woodblock printing: *kentō* are the registration marks cut into every block, so that each colour prints in exactly the same place.
 
-**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data, and `kento trace` runs both stages in one go.
+**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data, and `kento trace` runs both stages in one go. `kento rectify` writes the rectified original at any size.
 
 ## What it does
 
@@ -34,7 +34,17 @@ The operations that decide a trace's bytes:
 | Pixel work | crop, perspective correction, levels, saturation, resize, median and mode filters, mapping to the nearest ink, greyscale, thresholding |
 | Curve fitting | tracing outlines, finding corners, fitting cubic Bézier curves, writing path data |
 
-Scoring a trace against its original, or surveying a scan's palette, informs a person's choice rather than the output, so it stays out.
+It also makes the measures that guide a person's choice of settings, so that they too are the same on every machine ([ADR 0003](docs/design/0003-kento-takes-the-advisory-measures.md)):
+
+| Measure | Operations |
+|---|---|
+| Reference | the rectified original at any size |
+| Drawing | a trace drawn as a picture, each layer filled and laid in turn |
+| Scores | a drawn trace, or the picture mapped to the inks, against the reference: colour, structure, the most saturated pixels, the line and the focus boxes |
+| Palette survey | the picture reduced to a few colours, as a first palette |
+| Kind | the colour, line and gradients that suggest what kind of picture an artwork is |
+
+The reference is available now, as `kento rectify`; the others are being added a command at a time.
 
 It is not a general image library, and it does not use the GPU: floating-point results on a GPU vary by driver and hardware, which is the drift this program exists to remove.
 
@@ -72,12 +82,18 @@ wasmtime run --dir . kento.wasm pixels tests/fixtures/curves/jpeg-line-spray/set
 
 `pixels` writes the ink grid and the masks to `out/` as netpbm files (add `--stages` to keep every picture on the way), and `curves` traces them (add `--stages <dir>` for each layer's loops, corners and cubics as text).
 
+**The reference.** The original rectified as `pixels` rectifies it, and resized to 400 × 269 pixels (to the frame's size without `--size`), as a binary PPM:
+
+```bash
+wasmtime run --dir . kento.wasm rectify tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg -o great-wave.ppm --size 400x269
+```
+
 **Settings.** A JSON object, with every size in pixels:
 
 - `version`: 1;
 - `frame`: the width and height the trace is drawn at;
 - `inks`: the flat colours as `#RRGGBB`, the paper first;
-- `blocks`: the size the picture is sorted into inks at, and its `median` and `mode` windows;
+- `blocks`: the size the picture is sorted into inks at, and its `median` and `mode` windows (`inks` and `blocks` are needed by `pixels`, `curves` and `trace`, and not by `rectify`);
 - optionally `space`, the colour space the nearest ink is found in (`sRGB` or `Oklab`), and `rectify` (crop, perspective, levels, saturation);
 - optionally `key` (how the picture is read for the masks), and `line` and `spray`, the masks themselves;
 - `names` (each ink's layer name) and `curves` (how finely each layer is traced), which `curves` and `trace` read and `pixels` ignores.

@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use crate::raster::{Grey, Rgb};
-use crate::settings::{Ink, Only, Settings, Space};
+use crate::settings::{Blocks, Ink, Only, Settings, Space};
 use crate::window;
 
 /// What sorting made, a step at a time.
@@ -23,9 +23,8 @@ pub struct Sorted {
     pub grid: Grey,
 }
 
-/// The picture sorted into the settings' inks.
-pub fn sorted(blocks_sized: Rgb, settings: &Settings) -> Sorted {
-    let b = &settings.blocks;
+/// The picture sorted into the settings' inks, as `b`, the settings' blocks, says.
+pub fn sorted(blocks_sized: Rgb, b: &Blocks, settings: &Settings) -> Sorted {
     let median = window::median(blocks_sized, b.median);
     let mapped = nearest(&median, &settings.inks, settings.space);
     let moded = window::mode(&mapped, b.mode, settings.inks.len());
@@ -378,7 +377,7 @@ mod tests {
                        "only": [{"ink": 1, "boxes": []}, {"ink": 2, "boxes": []}]}}"##;
         let settings = crate::settings::parse(json).unwrap();
         let picture = Rgb::new(3, 1, vec![255, 255, 255, 250, 0, 0, 10, 10, 10]);
-        let made = sorted(picture, &settings);
+        let made = sorted(picture, settings.blocks.as_ref().unwrap(), &settings);
         assert_eq!(made.mapped.data, [1, 2, 0]);
         // Black is the only free ink, so it is every pixel's free ink, and each kept ink has no boxes.
         assert_eq!(made.free.unwrap().1.data, [0, 0, 0]);
@@ -398,7 +397,7 @@ mod tests {
             1,
             vec![128, 128, 128, 128, 128, 128, 120, 120, 120, 200, 200, 200],
         );
-        let made = sorted(picture, &settings);
+        let made = sorted(picture, settings.blocks.as_ref().unwrap(), &settings);
         // Mapped: grey, grey, then 120 is nearest #808080 (8 away) and 200 is nearer #ffffff (55) than grey (72).
         assert_eq!(made.mapped.data, [2, 2, 2, 1]);
         // The free run has only black and white: 128 is nearer white (3 × 127² against 3 × 128²), 120 is nearer

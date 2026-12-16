@@ -2,8 +2,12 @@
 //! given rather than worked out, so kento rounds nothing the caller has already rounded. A key kento doesn't
 //! know is refused, so a misspelt setting can't pass unnoticed.
 //!
-//! One file serves both stages. The pixel stage reads all but `names` and `curves`, which it checks and then
-//! ignores; the curve stage reads those two, the frame, the inks and the sizes of the grids.
+//! One file serves every command. The pixel stage reads all but `names` and `curves`, which it checks and then
+//! ignores; the curve stage reads those two, the frame, the inks and the sizes of the grids. The `rectify` command
+//! reads only the frame and the `rectify` key, so its settings need no `inks` or `blocks`: an artwork has none
+//! before its palette is chosen.
+//!
+//! An optional key given as `null` is read as left out.
 
 use serde::Deserialize;
 
@@ -26,7 +30,8 @@ pub struct Settings {
     /// The size the trace is drawn at, width and height: the units `only`'s boxes are in.
     pub frame: [u32; 2],
     /// The inks, as `#RRGGBB`, in the order they are laid: the first is the paper. A pixel's ink in `blocks.pgm`
-    /// is its index here.
+    /// is its index here. Absent or empty, there are none, and nothing can be sorted into inks.
+    #[serde(default)]
     pub inks: Vec<Ink>,
     /// The colour space a pixel's nearest ink is found in.
     #[serde(default)]
@@ -34,8 +39,9 @@ pub struct Settings {
     /// How the original becomes the flat picture.
     #[serde(default)]
     pub rectify: Rectify,
-    /// How the picture is sorted into inks.
-    pub blocks: Blocks,
+    /// How the picture is sorted into inks; needed, with `inks`, by the pixel and curve stages.
+    #[serde(default)]
+    pub blocks: Option<Blocks>,
     /// How the picture is read for the line and the spray; needed by either.
     #[serde(default)]
     pub key: Option<Key>,
@@ -270,7 +276,8 @@ fn checked(s: Settings) -> Result<Settings, Error> {
     if s.frame.contains(&0) {
         return fail("the frame has no area".into());
     }
-    if !(2..=256).contains(&s.inks.len()) {
+    // no inks at all is allowed here, and refused by the commands that sort (`lib::sortable`)
+    if !s.inks.is_empty() && !(2..=256).contains(&s.inks.len()) {
         return fail(format!(
             "there are {} inks: there must be 2 to 256",
             s.inks.len()
@@ -313,17 +320,18 @@ fn checked(s: Settings) -> Result<Settings, Error> {
             r.saturation
         ));
     }
-    let b = &s.blocks;
-    sized("blocks", b.width, b.height)?;
-    window("blocks.median", b.median, true)?;
-    window("blocks.mode", b.mode, true)?;
-    for (n, only) in b.only.iter().enumerate() {
-        ink(only.ink, "blocks.only")?;
-        if b.only[..n].iter().any(|o| o.ink == only.ink) {
-            return fail(format!("blocks.only names ink {} twice", only.ink));
-        }
-        if only.ink == 0 {
-            return fail("blocks.only names the paper, ink 0".into());
+    if let Some(b) = &s.blocks {
+        sized("blocks", b.width, b.height)?;
+        window("blocks.median", b.median, true)?;
+        window("blocks.mode", b.mode, true)?;
+        for (n, only) in b.only.iter().enumerate() {
+            ink(only.ink, "blocks.only")?;
+            if b.only[..n].iter().any(|o| o.ink == only.ink) {
+                return fail(format!("blocks.only names ink {} twice", only.ink));
+            }
+            if only.ink == 0 {
+                return fail("blocks.only names the paper, ink 0".into());
+            }
         }
     }
     match &s.key {
@@ -541,17 +549,21 @@ fn corners(c: &Corners) -> Result<(), Error> {
     Ok(())
 }
 
-/// A size with area, at most `MOST_SIDE` a side and `MOST_SIZE_PIXELS` in all.
+/// A size in the settings with area, at most `MOST_SIDE` a side and `MOST_SIZE_PIXELS` in all.
 fn sized(what: &str, width: u32, height: u32) -> Result<(), Error> {
+    within_size(what, width, height).map_err(Error::Settings)
+}
+
+/// Why a size has no area, or is over `MOST_SIDE` a side or `MOST_SIZE_PIXELS` in all, if it is: the bounds on
+/// every size kento resizes to, whether the settings give it or the caller asks for it.
+pub fn within_size(what: &str, width: u32, height: u32) -> Result<(), String> {
     if width == 0 || height == 0 {
-        return Err(Error::Settings(format!(
-            "{what} is {width} × {height}: it has no area"
-        )));
+        return Err(format!("{what} is {width} × {height}: it has no area"));
     }
     if width.max(height) > MOST_SIDE || u64::from(width) * u64::from(height) > MOST_SIZE_PIXELS {
-        return Err(Error::Settings(format!(
+        return Err(format!(
             "{what} is {width} × {height}: it must be at most {MOST_SIDE} a side and {MOST_SIZE_PIXELS} pixels in all"
-        )));
+        ));
     }
     Ok(())
 }
@@ -616,7 +628,7 @@ mod tests {
         assert_eq!(s.space, Space::Oklab);
         assert_eq!(s.rectify.region, Some([10, 20, 610, 420]));
         assert_eq!(s.rectify.corners.as_ref().unwrap().size, [600, 400]);
-        assert_eq!(s.blocks.only[0].boxes[0][3], 50.5);
+        assert_eq!(s.blocks.unwrap().only[0].boxes[0][3], 50.5);
         assert_eq!(s.key.as_ref().unwrap().smooth, 3);
         assert_eq!(s.spray.as_ref().unwrap().over, [2]);
     }
@@ -850,6 +862,23 @@ mod tests {
     }
 
     #[test]
+    fn inks_and_blocks_may_be_left_out() {
+        let bare = parse(r#"{"version": 1, "frame": [600, 400]}"#).unwrap();
+        assert!(bare.inks.is_empty() && bare.blocks.is_none());
+        let none = with(|v| v["inks"] = serde_json::json!([]));
+        assert!(parse(&none).unwrap().inks.is_empty());
+        // what names an ink is still checked against the inks there are
+        let only = with(|v| {
+            v["inks"] = serde_json::json!([]);
+            v["blocks"]["only"] = serde_json::json!([{"ink": 1, "boxes": []}]);
+        });
+        assert!(refused(&only).contains("blocks.only names ink 1, and there are 0"));
+        let spray = r#"{"version": 1, "frame": [600, 400], "key": {"width": 60, "height": 40, "window": 5},
+                        "spray": {"threshold": 5, "over": [0]}}"#;
+        assert!(refused(spray).contains("spray.over names ink 0, and there are 0"));
+    }
+
+    #[test]
     fn a_window_is_odd_or_none() {
         assert!(
             refused(&with(|v| v["blocks"]["median"] = 6.into())).contains("blocks.median is 6")
@@ -899,7 +928,7 @@ mod tests {
     #[test]
     fn only_may_keep_every_ink_but_the_paper() {
         let text = with(|v| v["blocks"]["only"] = serde_json::json!([{"ink": 1, "boxes": []}]));
-        assert_eq!(parse(&text).unwrap().blocks.only[0].ink, 1);
+        assert_eq!(parse(&text).unwrap().blocks.unwrap().only[0].ink, 1);
     }
 
     #[test]

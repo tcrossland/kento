@@ -12,6 +12,7 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
        kento curves <settings.json> <dir> -o <trace.json> [--stages <dir>] [--work]
        kento curves <settings.json> <dir> -o <trace.json> --budget <bytes> [--finest <by>]
        kento trace <settings.json> <original> -o <trace.json>
+       kento rectify <settings.json> <original> -o <picture.ppm> [--size WxH]
        kento --help | --version
 
   pixels    decode an original, rectify it (its region, corners, levels and saturation), resize it
@@ -46,7 +47,11 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             is. It writes how many times coarser than the settings the trace is to standard output, as
             a line of JSON, {\"by\":<by>}. It takes neither --stages nor --work
   trace     pixels then curves on an original, in one go, the grids kept in memory: the same trace
-            as the two write";
+            as the two write
+  rectify   decode an original, rectify it as pixels does and resize it to WxH pixels, the frame's
+            size if --size is not given, as a binary PPM: the picture pixels sorts, at any size.
+            Its settings need no inks or blocks. The size must be at most 16384 a side and
+            100,000,000 pixels in all";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq)]
@@ -72,6 +77,12 @@ enum Asked {
         original: PathBuf,
         out: PathBuf,
     },
+    Rectify {
+        settings: PathBuf,
+        original: PathBuf,
+        out: PathBuf,
+        size: Option<[u32; 2]>,
+    },
 }
 
 /// A search for the finest trace within a budget: its bytes, and the finest coarseness it tries.
@@ -91,20 +102,35 @@ struct Parsed {
     stages: Option<Option<PathBuf>>,
     /// Whether `--work` was given.
     work: bool,
+    /// The width and height that followed `--size`.
+    size: Option<[u32; 2]>,
     /// What followed `--budget` and `--finest`.
     budget: Option<u64>,
     finest: Option<f64>,
 }
 
-/// A command's arguments read. `out_is` names what `-o` takes, `stages_takes_a_directory` says whether one
-/// follows `--stages`, and `takes_more` whether the command takes `--work`, `--budget` and `--finest`.
-fn parsed(
-    args: &[OsString],
-    out_is: &str,
-    stages_takes_a_directory: bool,
-    takes_more: bool,
-) -> Result<Parsed, String> {
-    let (mut paths, mut out, mut stages, mut work) = (Vec::new(), None, None, false);
+/// What a command takes besides its paths and `-o`.
+#[derive(Clone, Copy)]
+struct Takes {
+    /// Whether a directory follows `--stages`.
+    stages_directory: bool,
+    /// Whether the command takes `--work`, `--budget` and `--finest`.
+    more: bool,
+    /// Whether the command takes `--size`.
+    size: bool,
+}
+
+/// What `pixels` and `trace` take: `--stages` alone, which `trace` then refuses.
+const PLAIN: Takes = Takes {
+    stages_directory: false,
+    more: false,
+    size: false,
+};
+
+/// A command's arguments read. `out_is` names what `-o` takes.
+fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, String> {
+    let (mut paths, mut out, mut stages, mut work, mut size) =
+        (Vec::new(), None, None, false, None);
     let (mut budget, mut finest) = (None, None);
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
@@ -119,14 +145,14 @@ fn parsed(
         match arg.to_str() {
             Some("-o" | "--out") => out = Some(value("-o", out_is)?),
             Some("--stages") => {
-                stages = Some(if stages_takes_a_directory {
+                stages = Some(if takes.stages_directory {
                     Some(value("--stages", "directory")?)
                 } else {
                     None
                 });
             }
-            Some("--work") if takes_more => work = true,
-            Some("--budget") if takes_more => {
+            Some("--work") if takes.more => work = true,
+            Some("--budget") if takes.more => {
                 let given = value("--budget", "number of bytes")?;
                 let read = given.to_str().and_then(|n| n.parse::<u64>().ok());
                 budget = Some(read.filter(|&n| n > 0).ok_or_else(|| {
@@ -136,13 +162,19 @@ fn parsed(
                     )
                 })?);
             }
-            Some("--finest") if takes_more => {
+            Some("--finest") if takes.more => {
                 let given = value("--finest", "number")?;
                 let read = given.to_str().and_then(|n| n.parse::<f64>().ok());
                 finest =
                     Some(read.ok_or_else(|| {
                         format!("--finest needs a number, not {}", given.display())
                     })?);
+            }
+            Some("--size") if takes.size => {
+                let given = rest
+                    .next()
+                    .ok_or("--size needs a width and a height, WxH")?;
+                size = Some(size_of(given)?);
             }
             _ if is_option(arg) => {
                 return Err(format!("unknown option {}", arg.to_string_lossy()));
@@ -155,9 +187,30 @@ fn parsed(
         out,
         stages,
         work,
+        size,
         budget,
         finest,
     })
+}
+
+/// A width and a height written `WxH`, each in decimal digits alone, such as `400x269`.
+fn size_of(given: &OsStr) -> Result<[u32; 2], String> {
+    let refused = || {
+        format!(
+            "--size takes a width and a height as WxH, such as 400x269, not {}",
+            given.to_string_lossy()
+        )
+    };
+    let text = given.to_str().ok_or_else(refused)?;
+    let (width, height) = text.split_once('x').ok_or_else(refused)?;
+    let side = |s: &str| {
+        // digits alone: `u32::from_str` would take a leading `+`
+        if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(refused());
+        }
+        s.parse::<u32>().map_err(|_| refused())
+    };
+    Ok([side(width)?, side(height)?])
 }
 
 /// What the arguments ask for. They are read as the system gives them, so a path that isn't UTF-8 is still a
@@ -169,7 +222,7 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
         Some("pixels") => {
             let Parsed {
                 paths, out, stages, ..
-            } = parsed(&args[1..], "directory", false, false)?;
+            } = parsed(&args[1..], "directory", PLAIN)?;
             let [settings, original] = <[PathBuf; 2]>::try_from(paths).map_err(|given| {
                 format!(
                     "pixels takes two paths, a settings file and an original; {} given",
@@ -192,7 +245,16 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 work,
                 budget,
                 finest,
-            } = parsed(&args[1..], "file", true, true)?;
+                ..
+            } = parsed(
+                &args[1..],
+                "file",
+                Takes {
+                    stages_directory: true,
+                    more: true,
+                    size: false,
+                },
+            )?;
             let [settings, grids] = <[PathBuf; 2]>::try_from(paths).map_err(|given| {
                 format!(
                     "curves takes two paths, a settings file and the directory `pixels` wrote; {} given",
@@ -223,7 +285,7 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
         Some("trace") => {
             let Parsed {
                 paths, out, stages, ..
-            } = parsed(&args[1..], "file", false, false)?;
+            } = parsed(&args[1..], "file", PLAIN)?;
             if stages.is_some() {
                 return Err("trace keeps no stages: run pixels and curves for them".into());
             }
@@ -238,6 +300,38 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 settings,
                 original,
                 out,
+            })
+        }
+        Some("rectify") => {
+            let Parsed {
+                paths,
+                out,
+                stages,
+                size,
+                ..
+            } = parsed(
+                &args[1..],
+                "file",
+                Takes {
+                    size: true,
+                    ..PLAIN
+                },
+            )?;
+            if stages.is_some() {
+                return Err("rectify keeps no stages: run pixels --stages for them".into());
+            }
+            let [settings, original] = <[PathBuf; 2]>::try_from(paths).map_err(|given| {
+                format!(
+                    "rectify takes two paths, a settings file and an original; {} given",
+                    given.len()
+                )
+            })?;
+            let out = out.ok_or("rectify needs -o <picture.ppm>")?;
+            Ok(Asked::Rectify {
+                settings,
+                original,
+                out,
+                size,
             })
         }
         Some(_) => Err(format!("unknown command {}", args[0].to_string_lossy())),
@@ -276,6 +370,8 @@ fn settings_at(path: &Path) -> Result<kento::Settings, String> {
 
 fn pixels(settings: &Path, original: &Path, out: &Path, stages: bool) -> Result<(), String> {
     let settings = settings_at(settings)?;
+    // before the original is read, which may be large
+    kento::sortable(&settings).map_err(|e| e.to_string())?;
     let original = read_at_most(original, MOST_BYTES)?;
     let keep = if stages {
         Stages::Kept
@@ -345,9 +441,25 @@ fn trace(settings: &Path, original: &Path, out: &Path) -> Result<(), String> {
     let settings = settings_at(settings)?;
     // before the original is read, which may be large
     kento::traceable(&settings).map_err(|e| e.to_string())?;
+    kento::sortable(&settings).map_err(|e| e.to_string())?;
     let original = read_at_most(original, MOST_BYTES)?;
     let made = kento::trace(original, &settings).map_err(|e| e.to_string())?;
     std::fs::write(out, made).map_err(|e| format!("{}: {e}", out.display()))
+}
+
+/// The original rectified and resized, written as a PPM.
+fn rectify(
+    settings: &Path,
+    original: &Path,
+    out: &Path,
+    size: Option<[u32; 2]>,
+) -> Result<(), String> {
+    let settings = settings_at(settings)?;
+    // before the original is read, which may be large
+    kento::picture_size(&settings, size).map_err(|e| e.to_string())?;
+    let original = read_at_most(original, MOST_BYTES)?;
+    let made = kento::picture(original, &settings, size).map_err(|e| e.to_string())?;
+    std::fs::write(out, kento::netpbm::ppm(&made)).map_err(|e| format!("{}: {e}", out.display()))
 }
 
 /// What fitting a layer took, as a line of JSON. A layer's name is plain letters, digits, `-` and `_`, as the
@@ -403,6 +515,12 @@ fn main() -> ExitCode {
             original,
             out,
         }) => finished(trace(&settings, &original, &out)),
+        Ok(Asked::Rectify {
+            settings,
+            original,
+            out,
+            size,
+        }) => finished(rectify(&settings, &original, &out, size)),
         Err(why) => {
             eprintln!("kento: {why}\n\n{USAGE}");
             ExitCode::from(2)
@@ -673,6 +791,72 @@ mod tests {
             asked(&args("pixels s.json o.jpg -o out --fast")),
             Err("unknown option --fast".into())
         );
+        // only rectify takes a size
+        assert_eq!(
+            asked(&args("pixels s.json o.jpg -o out --size 4x3")),
+            Err("unknown option --size".into())
+        );
+    }
+
+    #[test]
+    fn rectify_takes_two_paths_a_file_and_perhaps_a_size() {
+        let expected = Asked::Rectify {
+            settings: "s.json".into(),
+            original: "o.jpg".into(),
+            out: "r.ppm".into(),
+            size: Some([400, 269]),
+        };
+        assert_eq!(
+            asked(&args("rectify s.json o.jpg -o r.ppm --size 400x269")),
+            Ok(expected)
+        );
+        assert!(matches!(
+            asked(&args("rectify --size 0x0 s.json o.jpg -o r.ppm")),
+            Ok(Asked::Rectify {
+                size: Some([0, 0]),
+                ..
+            })
+        ));
+        assert!(matches!(
+            asked(&args("rectify s.json o.jpg -o r.ppm")),
+            Ok(Asked::Rectify { size: None, .. })
+        ));
+        assert_eq!(
+            asked(&args("rectify s.json o.jpg")),
+            Err("rectify needs -o <picture.ppm>".into())
+        );
+        assert_eq!(
+            asked(&args("rectify s.json -o r.ppm")).unwrap_err(),
+            "rectify takes two paths, a settings file and an original; 1 given"
+        );
+        assert_eq!(
+            asked(&args("rectify s.json o.jpg -o r.ppm --stages")),
+            Err("rectify keeps no stages: run pixels --stages for them".into())
+        );
+        assert_eq!(
+            asked(&args("rectify s.json o.jpg -o r.ppm --size")),
+            Err("--size needs a width and a height, WxH".into())
+        );
+        for size in [
+            "400",
+            "400x",
+            "x269",
+            "400X269",
+            "+400x269",
+            "400x-269",
+            "4.5x3",
+            "400x269x1",
+            "4294967296x1",
+        ] {
+            assert_eq!(
+                asked(&args(&format!(
+                    "rectify s.json o.jpg -o r.ppm --size {size}"
+                ))),
+                Err(format!(
+                    "--size takes a width and a height as WxH, such as 400x269, not {size}"
+                ))
+            );
+        }
     }
 
     #[test]
