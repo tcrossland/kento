@@ -159,8 +159,8 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   400 pixels wide differs from `rsvg-convert`'s drawing by 0.04 to 0.18 levels in 255 on average, at most 26, in
   1% to 8% of the bytes, all at edges; by eye the two are the same.
 - 2026-12-17, Stage 2 — pre-merge review of 7ff7cf2..7cb73a6, thorough (`high`): Claude Code's `/code-review` at
-  `high` (in this session; no separate duration or tokens), then `minnel:code-reviewer` on `sonnet` (its result
-  gave no duration or tokens). No Critical findings. Warnings: the step count leaves out parsing and scaling, so
+  `high` (in this session; no separate duration or tokens), then `minnel:code-reviewer` on `sonnet` (798 s,
+  135,589 tokens). No Critical findings. Warnings: the step count leaves out parsing and scaling, so
   256 MiB of short lines takes 10.4 s in `kento.wasm` against the documented 4 s, with an allocation per line
   uncounted; and `CLAUDE.md` doesn't name `draw` or the trace's limits. Suggestions: the memory table understates
   a trace of millions of empty layers (1.42 GB in Wasm); the even-odd fold is of a pixel's mean winding, which the
