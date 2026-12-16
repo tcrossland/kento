@@ -137,7 +137,7 @@ impl Loops<'_> {
             let at = self.mask.index(here);
             let held = self.held[at];
             // two patches meet at a corner with two edges: turn right, back round the patch this loop is on (the
-            // first of equals, though the two never turn alike)
+            // first of equals, though the two head opposite ways, both square to the way in, so never turn alike)
             heading = if held.count() == 2 {
                 let (first, second) = (held.first(), held.second());
                 let (taken, left) = if turn(heading, second) > turn(heading, first) {
@@ -320,12 +320,12 @@ mod tests {
     }
 
     #[test]
-    fn a_pixel_alone_starts_at_its_top_left_and_one_at_a_shared_corner_takes_the_later_edge() {
+    fn a_pixel_alone_starts_at_its_top_left_and_loops_come_in_the_order_met() {
         assert_eq!(
             found(&mask(&["#"]), 1),
             [vec![[0, 0], [1, 0], [1, 1], [0, 1]]]
         );
-        // the corner at 1, 1 is met by the first pixel's bottom edge, before the second pixel's edges leave it
+        // the two share the corner at 1, 1, and the pixel met first gives the first loop
         assert_eq!(
             found(&mask(&["#.", ".#"]), 1),
             [

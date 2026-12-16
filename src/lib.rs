@@ -4,8 +4,9 @@
 //! code, so its arithmetic is the same on every platform. Decoding is the exception: it goes through zune-jpeg and
 //! `image` (`decode`), and the tests check its output on each platform CI runs on.
 //!
-//! The curve stage, `curves`, makes a trace from those grids. So far it reads and checks them, finds each layer's
-//! loops (`loops`) and writes the paper's layer; the outlines fitted to the loops follow.
+//! The curve stage, `curves`, makes a trace from those grids. So far it reads and checks them and writes the
+//! paper's layer, and finds each layer's loops (`loops`) when the stages are kept; the outlines fitted to the loops
+//! follow.
 
 pub mod blocks;
 pub mod decode;

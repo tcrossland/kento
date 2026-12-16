@@ -15,8 +15,8 @@ Tracing runs in two stages, and each can be run on its own:
 1. **Pixel work** turns the original into an **ink grid**, each pixel one of a few flat colours (the
    **inks**), and masks for the key line and the spray. This is `kento pixels`.
 2. **Curve fitting** follows the edges of each ink and mask and fits them with Bézier curves, giving SVG path
-   data. This is `kento curves`, which so far reads and checks the grids, finds the loops round each layer's
-   pixels and writes the paper's layer; the [curve-fitting plan](plans/curve-fitting.md) has the rest.
+   data. This is `kento curves`, which so far reads and checks the grids and writes the paper's layer, and for
+   `--stages` finds the loops round each layer's pixels; the [curve-fitting plan](plans/curve-fitting.md) has the rest.
 
 Most of what follows describes the pixel stage.
 
@@ -113,7 +113,7 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 
 | Module | What it holds |
 |---|---|
-| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; and `curves`, which asks for each grid by name, checks it against the settings and returns the trace's text |
+| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; and `curves`, which asks for each grid by name, checks it against the settings and returns the trace's text, and the loops as stages if asked |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
 | `settings.rs` | The settings schema for both stages and `parse`, which refuses an unknown key and checks every value before any pixel work |
 | `decode.rs` | JPEG and PNG to 8-bit RGB, with the size limits |
