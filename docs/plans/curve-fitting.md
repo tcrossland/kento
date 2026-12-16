@@ -1,6 +1,6 @@
 # Plan: curve fitting   (approved 2026-12-16)
 
-**Status:** in progress — Stage 6 of 7
+**Status:** in progress — Stage 7 of 7
 
 ## Goal
 
@@ -223,12 +223,12 @@ Suggested model: Opus 5.5.
 
 ## Stage 7 — One command, and Python's fitter retired   [current]
 Suggested model: Sonnet 5.5.
-- [ ] `kento trace <settings.json> <original> -o <trace.json>`: both stages in one process, the grids never
+- [x] `kento trace <settings.json> <original> -o <trace.json>`: both stages in one process, the grids never
       written — files: `src/main.rs`, `src/lib.rs`
-- [ ] A stage case that `kento trace` writes the bytes `pixels` then `curves` write
+- [x] A stage case that `kento trace` writes the bytes `pixels` then `curves` write
 - [ ] The trace's JSON Schema, `schema/trace.schema.json` (ADR 0001), with a test that every fixture's trace is valid
       against it
-- [ ] `README.md` says how to trace a picture end to end; `docs/architecture.md` and `CLAUDE.md`'s opening
+- [x] `README.md` says how to trace a picture end to end; `docs/architecture.md` and `CLAUDE.md`'s opening
       describe both stages as built
 - [ ] In comic-spec, in its own session: kento's fitter becomes the default and Python's fitter and its tests
       go, once the maintainer decides there
@@ -623,6 +623,23 @@ Suggested model: Sonnet 5.5.
   `main`) passed, 9,413 tests in 102 s with no trace test skipped, so its kento fitter's tests ran; all 108 traces
   are identical between the two fitters with both sources of pixels; the timings are above. kento's code is
   unchanged since the checks recorded on 29bfb53, and CI passed on 8b12921. Stage 7 is current.
+- 2026-12-16, Stage 7 — `kento trace` takes no `--stages` and no `--work`: it refuses both, and the two commands
+  give them. `kento::trace` checks for `curves` and `names` before decoding, then hands `curves` the PGM bytes
+  `pixels` returned, each moved out as it is asked for, so the grids go through the same reading and checks as
+  from a folder. The stage case runs `kento trace` on each curve case's original at 1 decimal and holds it to
+  that case's `trace-1.json`; it adds no hash, since the bytes are those of a file already hashed.
+- 2026-12-16, Stage 7 — `schema/trace.schema.json` is JSON Schema 2020-12, describing what kento writes: no
+  `version`, integer sides from 1 to 2^53, at least one layer, names as the settings allow them, fills in
+  capitals, and path data as `M` then `c`, `l`, `h` and `v` then `z`, a subpath at a time. Checked with comic-spec's
+  Python `jsonschema` (`Draft202012Validator`): the schema is valid, all 32 fixture traces and comic-spec's 108
+  committed traces pass, and a trace without `width`, with an extra member, a fill in small letters, an absolute
+  `L`, or no layers fails.
+- 2026-12-16, Stage 7 — The acceptance names the backlog's first-release item, which went when 0.1.0 was released;
+  nothing in the backlog waits on this stage.
+- 2026-12-16, Stage 7 — Checks on 7a49329's tree, with the schema beside it: `cargo build --release` passed;
+  `cargo test` passed (170 unit, 10 binary, 10 curve, 9 stage); `cargo clippy --all-targets -- -D warnings`,
+  natively and for `wasm32-wasip2`, clean; `cargo fmt --check` clean; the curve and stage tests with `KENTO_WASM`
+  on the `kento.wasm` built from it passed (10 and 9). The schema's own test is still to come.
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
