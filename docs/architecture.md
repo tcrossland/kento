@@ -235,6 +235,8 @@ which is pure Rust.
   wrote at 1 decimal. Their stage files and traces must also equal the ones comic-spec's Python
   made from the same grids, kept beside the case, and that is checked while blessing too, so the hashes can't
   drift from Python unnoticed. `tests/curves.rs` adds each case without and with a focus, and the refusals.
+- **The schema test**, `tests/schema.rs`, checks `schema/trace.schema.json` against JSON Schema 2020-12, every
+  fixture trace against the schema, and that the schema refuses what kento never writes.
 - **CI** (`.github/workflows/ci.yml`) runs format, lint, the release build, and the tests in debug and in
   release. It runs on Linux aarch64 and x86_64 for each pull request, and adds macOS aarch64 on each push to
   `main` and on a run started by hand. Every job compares against the same hash file, so the platforms that ran

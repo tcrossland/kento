@@ -226,7 +226,7 @@ Suggested model: Sonnet 5.5.
 - [x] `kento trace <settings.json> <original> -o <trace.json>`: both stages in one process, the grids never
       written — files: `src/main.rs`, `src/lib.rs`
 - [x] A stage case that `kento trace` writes the bytes `pixels` then `curves` write
-- [ ] The trace's JSON Schema, `schema/trace.schema.json` (ADR 0001), with a test that every fixture's trace is valid
+- [x] The trace's JSON Schema, `schema/trace.schema.json` (ADR 0001), with a test that every fixture's trace is valid
       against it
 - [x] `README.md` says how to trace a picture end to end; `docs/architecture.md` and `CLAUDE.md`'s opening
       describe both stages as built
@@ -640,6 +640,16 @@ Suggested model: Sonnet 5.5.
   `cargo test` passed (170 unit, 10 binary, 10 curve, 9 stage); `cargo clippy --all-targets -- -D warnings`,
   natively and for `wasm32-wasip2`, clean; `cargo fmt --check` clean; the curve and stage tests with `KENTO_WASM`
   on the `kento.wasm` built from it passed (10 and 9). The schema's own test is still to come.
+- 2026-12-16, Stage 7 — The schema's test, `tests/schema.rs`, uses the `jsonschema` crate 0.66.1 (MIT) as a
+  dev-dependency, its default features off, so with no HTTP or TLS. It adds 56 crates to `Cargo.lock`, each
+  licensed MIT, Apache-2.0, MIT-0, Zlib, BSD-2-Clause or Unlicense, or a choice including one (read from each
+  crate's own `Cargo.toml`), and moves no existing one. The test checks the schema against the 2020-12
+  meta-schema, the 32 fixture traces against the schema, and that ten traces kento never writes are refused; with
+  the fill's pattern changed to small letters, both tests fail. It builds for `wasm32-wasip2` as well, which CI's
+  Wasm lint and unit tests compile it for. Checks on the commit that adds it: `cargo build --locked --release`
+  passed; `cargo test --locked` passed (170 unit, 10 binary, 10 curve, 2 schema, 9 stage); `cargo clippy --locked
+  --all-targets -- -D warnings`, natively and for `wasm32-wasip2`, clean; `cargo fmt --check` clean; the unit tests
+  in Wasm under Wasmtime passed (170 and 8); the curve and stage tests with `KENTO_WASM` passed (10 and 9).
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
