@@ -1,6 +1,6 @@
 ---
 name: kento-search-notes
-description: The coarseness search (kento curves --budget, lib `search`) as verified at f81bce0, how to fuzz it against lone runs, the assert on tiny --finest, dated 2026-12-16
+description: The coarseness search (kento curves --budget, lib `search`) as verified at f81bce0, how to fuzz it against lone runs, the assert on tiny --finest (fixed in b682825), dated 2026-12-16
 metadata:
   type: project
 ---
@@ -19,7 +19,8 @@ src/lib.rs, `found`/`refitted` in src/trace.rs or `outlined_at`/`sharp` in src/f
 - The assert in `Kept::tried` (`coarseness >= floor`) rests on `sqrt(lo*lo) == lo`, false once `lo*lo` underflows
   (finest under about 1.5e-154, which `--finest` accepts). Unreachable in practice (a try at 1e-85 traces as the
   finest does, so `hi` never falls that far), but the comment says "at least" without that, and validation does
-  not ensure it. Fix: a lower bound on `finest` in `Kept::find`.
+  not ensure it. Fixed in b682825: `Kept::find` refuses a finest outside `FINEST` (0.001) to 8, and the re-run
+  confirmed it.
 - Kept per loop: `Found` is 72 bytes (an enum, so `Held` costs the same) plus a middles allocation; at most
   2^24/4 = 4,194,304 loops, so about 100 to 150 B a loop. The doc's "about 100 bytes a loop ... 150 MiB more" does
   not multiply out (4.19M x 100 B = 400 MB); the lone run's grid and edges are what the search frees.

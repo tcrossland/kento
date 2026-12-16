@@ -1,6 +1,6 @@
 # Plan: the coarseness search   (approved 2026-12-16)
 
-**Status:** in progress — Stage 4 of 4
+**Status:** done (2026-12-16), awaiting merge
 
 ## Goal
 
@@ -79,7 +79,7 @@ Suggested per stage; judgements, not from a measured run.
 - [x] `tests/curves.rs` runs each listed search and compares the trace and `by`
 - Acceptance: the curve tests pass natively and with `KENTO_WASM` on a fresh `kento.wasm`.
 
-## Stage 4 — Measure, document   [current]
+## Stage 4 — Measure, document   [done]
 
 - [x] Peak memory and time of a search on a 100-megapixel grid built to keep just under 2^24 points at the
       finest coarseness (many small patches; one long loop), against a plain run, natively and under `wasmtime`
@@ -159,6 +159,10 @@ Suggested per stage; judgements, not from a measured run.
   passed (188 unit, 11 binary, 13 curve, 2 schema, 9 stage), `stages.sha256` and the curve fixtures untouched;
   `cargo clippy --all-targets -- -D warnings` clean natively and for `wasm32-wasip2`; `cargo fmt --check` clean;
   the curve and stage tests with `KENTO_WASM` on the `kento.wasm` built from this tree passed (13 and 9).
+- 2026-12-16, Stage 4 — Re-run on the fixes, standard, of f81bce0..69ccb53: `/code-review medium` (inline, two
+  wrapping nits, fixed in 69ccb53), then `minnel:code-reviewer` (`sonnet`, `medium`): 56 s, 25,870 tokens, 3 tool
+  uses. No Critical or Warning; it confirmed the `FINEST` bound and the rewrapping. Its note on the assert is
+  marked fixed.
 
 ## Decisions
 
