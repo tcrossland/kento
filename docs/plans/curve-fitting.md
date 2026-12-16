@@ -597,6 +597,15 @@ Suggested model: Sonnet 5.5.
   architecture says so (the 27 artworks were measured without `--stages`); and `Work`'s derived equality takes in
   its times, so two fits of one loop compare unequal. Two it left as nits: the clock read on every loop whether or
   not `--work` was asked for, needing no action; and the work lines printed before the trace is written.
+- 2026-12-16, Stage 6 — After the review, all four fixed: the times move into `Times`, which isn't compared, and
+  `Outline`, `Traced`, `Effort` and `Curved` no longer derive equality; the clock is read only when `kento::curves`
+  is asked to time the fit (`outlined`, for `--work`); the work lines follow the trace's write, tested with a write
+  that fails; and the usage and the architecture say `--stages` adds the loops the trace leaves out. On
+  `yomei-gate`'s `high` grids the counts are the measurement's, and the trace is the same with and without
+  `--work`. All were Suggestions or nits, so no re-run is due. Checks on the fix's tree: `cargo build --release`
+  passed; `cargo test` passed (168 unit, 9 binary, 10 curve, 9 stage); `cargo clippy --all-targets -- -D
+  warnings`, natively and for `wasm32-wasip2`, clean; `cargo fmt --check` clean; the curve and stage tests with
+  `KENTO_WASM` passed (10 and 9).
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
