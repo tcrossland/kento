@@ -117,9 +117,14 @@ pub struct Loops<'a> {
     next: usize,
 }
 
+/// A loop with more corners than a caller allows, found before it was walked to its end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TooLong;
+
 impl Loops<'_> {
-    /// Walks the loop that starts at `start`, which must hold an edge, and takes its edges.
-    fn walk(&mut self, start: Corner) -> Vec<Corner> {
+    /// Walks the loop that starts at `start`, which must hold an edge, and takes its edges: `TooLong` as soon as it
+    /// has more than `most` corners, which leaves the edges not yet walked as they are, so the walk ends there.
+    fn walk(&mut self, start: Corner, most: u64) -> Result<Vec<Corner>, TooLong> {
         let at = self.mask.index(start);
         let held = self.held[at];
         // the edge met last
@@ -133,6 +138,9 @@ impl Loops<'_> {
         let mut corners = vec![start];
         let mut here = step(start, heading);
         while here != start {
+            if corners.len() as u64 >= most {
+                return Err(TooLong);
+            }
             corners.push(here);
             let at = self.mask.index(here);
             let held = self.held[at];
@@ -153,14 +161,12 @@ impl Loops<'_> {
             };
             here = step(here, heading);
         }
-        corners
+        Ok(corners)
     }
-}
 
-impl Iterator for Loops<'_> {
-    type Item = Vec<Corner>;
-
-    fn next(&mut self) -> Option<Vec<Corner>> {
+    /// The next loop, or `TooLong` if it has more than `most` corners, which is found holding no more than `most`
+    /// of them. After `TooLong` the loops are not to be asked for again.
+    pub fn next_within(&mut self, most: u64) -> Option<Result<Vec<Corner>, TooLong>> {
         let width = self.mask.grid.width as usize;
         let places = self.mask.grid.data.len() * 4;
         while self.next < places {
@@ -169,12 +175,21 @@ impl Iterator for Loops<'_> {
             match self.mask.edge(x, y, (self.next % 4) as u8) {
                 // a corner that holds two edges starts two loops, so it is looked at again
                 Some((corner, _)) if self.held[self.mask.index(corner)].count() > 0 => {
-                    return Some(self.walk(corner));
+                    return Some(self.walk(corner, most));
                 }
                 _ => self.next += 1,
             }
         }
         None
+    }
+}
+
+impl Iterator for Loops<'_> {
+    type Item = Vec<Corner>;
+
+    fn next(&mut self) -> Option<Vec<Corner>> {
+        self.next_within(u64::MAX)
+            .map(|found| found.expect("no loop has more than 2^64 corners"))
     }
 }
 
@@ -270,6 +285,19 @@ mod tests {
     }
 
     // The cases of comic-spec's tests/test_trace.py. Every area there is half the one here.
+
+    #[test]
+    fn a_loop_past_the_most_corners_is_refused_before_it_is_whole() {
+        // a patch of 2 x 2 pixels has 8 corners round it, and a lone pixel after it 4
+        let grid = mask(&["##.", "##.", "..#"]);
+        let all: Vec<Vec<Corner>> = loops(&grid, 1).collect();
+        assert_eq!(all.iter().map(Vec::len).collect::<Vec<_>>(), [8, 4]);
+        let mut within = loops(&grid, 1);
+        assert_eq!(within.next_within(8), Some(Ok(all[0].clone())));
+        assert_eq!(within.next_within(4), Some(Ok(all[1].clone())));
+        assert_eq!(within.next_within(0), None);
+        assert_eq!(loops(&grid, 1).next_within(7), Some(Err(TooLong)));
+    }
 
     #[test]
     fn a_pixel_square_is_one_clockwise_loop_round_its_corners() {

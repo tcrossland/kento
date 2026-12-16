@@ -189,14 +189,23 @@ is refused at the same place on every platform:
 | `MOST_TRACE_BYTES`, 256 MiB | path data written | 329,138 bytes in the largest trace |
 | `MOST_STAGE_BYTES`, 512 MiB | text written with `--stages` | not measured |
 
-Each is charged before the work it pays for (path data a segment at a time), and the first charge that doesn't fit
-ends the run with an `Error` naming the layer and the limit. A run within the limits is unchanged. 10^9 visits
-take about 4 s in `kento.wasm`. The points bound one loop's arrays (about 88 bytes a point: its middles, their
-parameters and at most a cubic a point, so about 1.5 GB), and the path data is held twice, once more as the
-trace's text, so by this count a run within every limit stays under 3 GiB, below `kento.wasm`'s 4 GiB, where an allocation
-traps rather than giving an `Error`. Grids built to pass each limit were refused within 5.2 s and 2.4 GB peak,
-natively and in `kento.wasm`; most of that peak is finding the corners of the longest loop a grid can hold, which
-comes before the first charge.
+Each is charged before the work it pays for (path data a segment at a time, stage text a line at a time), and the
+first charge that doesn't fit ends the run with an `Error` naming the layer and the limit. A run within the limits
+is unchanged. A loop is found whole before it can be charged, so finding one stops once it has more than
+`MOST_POINTS` corners, whatever its area: no run could hold it. 10^9 visits take about 4 s in `kento.wasm`.
+
+The limits are there to keep `kento.wasm` below 4 GiB, where an allocation traps rather than giving an `Error`.
+Measured on macOS aarch64 with the release binary and `kento.wasm` under Wasmtime, on grids built for each:
+
+| Run | Native | `kento.wasm` |
+|---|---|---|
+| Passes at 94% of the path-data limit (15 layers of small discs, tolerance 0) | 4.0 s, 522 MB | 8.0 s, 572 MB |
+| Passes at 95% of the stage-text limit (`--stages`, its cubics in one file) | 2.5 s, 797 MB | 4.8 s, 1,115 MB |
+| Refused for a loop over `MOST_POINTS` (a 100-megapixel comb, one loop of 133M corners) | 0.5 s, 338 MB | 0.8 s, 488 MB |
+| Refused at `MOST_VISITS` (a 2,048-wide comb, one loop under `MOST_POINTS`) | 1.4 s, 296 MB | 2.2 s, 313 MB |
+
+With `--stages`, the stage text grows faster than the path data (at least 136 bytes a cubic against about 50), so
+it reaches its limit first: the second row is the most a run that passes can hold.
 
 | Exit code | Meaning |
 |---|---|

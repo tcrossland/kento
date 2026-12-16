@@ -25,8 +25,8 @@ comic-spec's `trace_art.py`.
 - **The original is untrusted.** A file over 512 MiB is refused, and `kento` reads no further. One over 16,384
   pixels a side or 150 megapixels is refused from its header, before its pixels are decoded, and a truncated file
   is refused. A run of the curve stage is refused once it would pass its work limits (`fit::MOST_VISITS` points
-  visited, `MOST_POINTS` held, `MOST_TRACE_BYTES` of path data and `MOST_STAGE_BYTES` of stage text), counted the
-  same on every platform. Bad input or settings are refused with an `Error` and a message during validation; an
+  visited, `MOST_POINTS` held or in one loop, `MOST_TRACE_BYTES` of path data and `MOST_STAGE_BYTES` of stage
+  text), counted the same on every platform. Bad input or settings are refused with an `Error` and a message during validation; an
   `assert!` left in the code guards only a condition validation has already ensured.
 - **Strict settings.** Unknown keys are refused: every settings struct with named fields has
   `deny_unknown_fields`. Sizes are in pixels. A change that alters what existing settings mean raises `version`,

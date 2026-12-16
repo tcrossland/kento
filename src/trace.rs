@@ -78,7 +78,10 @@ pub fn traced(
     let mut d = String::new();
     let mut stages = keep_stages.then(<[String; 3]>::default);
     let mut effort = Effort::default();
-    for corners in loops::loops(grid, level) {
+    let mut found = loops::loops(grid, level);
+    // a loop longer than a run may hold at all is refused before it is walked whole, whatever its area
+    while let Some(corners) = found.next_within(left.loop_points) {
+        let corners = corners.map_err(|_| fit::Over::Loop)?;
         let twice = loops::twice_area(&corners);
         let large = loops::at_least(twice, how.min_area);
         let small = !large && !boxes.is_empty() && loops::at_least(twice, least);

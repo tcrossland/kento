@@ -9,7 +9,7 @@ pub enum Error {
     Decode(String),
     /// A grid the curve stage was given can't be read, or isn't the grid the settings describe.
     Grid(String),
-    /// Tracing the grids would take more work or hold more points than a run may.
+    /// Tracing the grids would pass one of a run's work limits (`fit::Allowance::run`).
     Work(String),
 }
 

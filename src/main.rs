@@ -34,8 +34,9 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             visited, the same on every machine, and the seconds spent finding corners and fitting,
             which are not. With --stages too, every loop is fitted, those the trace leaves out as
             well, and counted.
-            A run that would visit more than 10^9 points, hold more than 2^24, or write more than
-            256 MiB of path data or 512 MiB of stages, all its layers together, is refused
+            A run that would visit more than 10^9 points, hold more than 2^24 or find a loop of more,
+            or write more than 256 MiB of path data or 512 MiB of stages, all its layers together,
+            is refused
   trace     pixels then curves on an original, in one go, the grids kept in memory: the same trace
             as the two write";
 
@@ -257,6 +258,7 @@ fn curves(
     } else {
         Stages::Skipped
     };
+    // the whole trace is made before anything is written, so a run refused for its grids or its work writes no file
     let made = kento::curves(&settings, grid, keep, work).map_err(|e| e.to_string())?;
     if let Some(stages) = stages {
         written(stages, made.stages.iter())?;

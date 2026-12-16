@@ -12,7 +12,7 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ### Fixed
 
-- `kento curves` and `kento trace` refuse a run that would visit more than 10^9 points fitting, hold more than 2^24, or write more than 256 MiB of path data or 512 MiB of `--stages` text, rather than running for minutes or running out of memory.
+- `kento curves` and `kento trace` refuse a run past their work limits rather than running for minutes or out of memory; [docs/architecture.md](docs/architecture.md#errors-and-exit-codes) lists them.
 
 ### Changed
 

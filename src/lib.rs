@@ -174,8 +174,11 @@ fn curves_within(
             fit::Over::Points => ("hold more than {} points", allowed.points),
             fit::Over::Trace => ("write more than {} bytes of path data", allowed.trace_bytes),
             fit::Over::Stages => ("write more than {} bytes of stages", allowed.stage_bytes),
+            fit::Over::Loop => ("find a loop of more than {} points", allowed.loop_points),
         };
-        let every = if keep == Stages::Kept && over != fit::Over::Stages {
+        // the stages fit and hold every loop, the trace only those it keeps
+        let every = if keep == Stages::Kept && matches!(over, fit::Over::Visits | fit::Over::Points)
+        {
             ", with --stages counting every loop"
         } else {
             ""
@@ -607,6 +610,13 @@ mod tests {
                 .map(|l| l["d"].as_str().unwrap().len() as u64)
                 .sum(),
             stage_bytes: whole.stages.iter().map(|(_, t)| t.len() as u64).sum(),
+            // with the stages every loop is fitted, so the longest fitted is the longest found
+            loop_points: whole
+                .effort
+                .iter()
+                .map(|(_, e)| e.longest as u64)
+                .max()
+                .unwrap(),
         };
         assert!(
             spent.visits > 0 && spent.points > 0 && spent.trace_bytes > 0 && spent.stage_bytes > 0
@@ -651,13 +661,27 @@ mod tests {
                 "write more than {} bytes of stages",
                 spent.stage_bytes - 1,
             ),
+            (
+                fit::Allowance {
+                    loop_points: spent.loop_points - 1,
+                    ..spent
+                },
+                "find a loop of more than {} points",
+                spent.loop_points - 1,
+            ),
         ];
-        for (allowed, what, most) in less {
+        for (n, (allowed, what, most)) in less.into_iter().enumerate() {
             let said = refusal(Stages::Kept, allowed);
             let what = what.replace("{}", &most.to_string());
+            // only the visits and the points count the loops the trace leaves out
+            let every = if n < 2 {
+                ", with --stages counting every loop"
+            } else {
+                ""
+            };
             assert!(
                 said.starts_with("work: tracing ")
-                    && said.contains(&format!(" would {what}, the most a run may")),
+                    && said.ends_with(&format!(" would {what}, the most a run may{every}")),
                 "{said}"
             );
         }
@@ -677,6 +701,7 @@ mod tests {
             points: 0,
             trace_bytes: 0,
             stage_bytes: 0,
+            loop_points: u64::MAX,
         };
         assert_eq!(
             refusal(
@@ -691,6 +716,16 @@ mod tests {
         assert_eq!(
             refusal(Stages::Kept, nothing),
             "work: tracing night would write more than 0 bytes of stages, the most a run may"
+        );
+        assert_eq!(
+            refusal(
+                Stages::Skipped,
+                fit::Allowance {
+                    loop_points: 0,
+                    ..nothing
+                }
+            ),
+            "work: tracing night would find a loop of more than 0 points, the most a run may"
         );
     }
 

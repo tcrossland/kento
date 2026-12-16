@@ -79,9 +79,8 @@ fn visits(points: usize) -> u64 {
 /// skeleton's and the fit's, as `Work` counts them. The largest of comic-spec's runs needs 14,497,848.
 pub const MOST_VISITS: u64 = 1_000_000_000;
 
-/// The most points one run may take past the area test, across all its layers. It bounds one loop's arrays, about
-/// 88 bytes a point at most (its corners, middles, parameters and a cubic a point), so about 1.5 GB. The most any
-/// of comic-spec's runs holds is 733,512, and 2,476,424 with `--stages`, which takes every loop.
+/// The most points one run may take past the area test, across all its layers, and the most corners one loop may
+/// have. The most any of comic-spec's runs holds is 733,512, and 2,476,424 with `--stages`, which takes every loop.
 pub const MOST_POINTS: u64 = 1 << 24;
 
 /// The most bytes of path data one run may write, across all its layers. The trace's text is a copy of it, so the
@@ -100,6 +99,9 @@ pub struct Allowance {
     pub points: u64,
     pub trace_bytes: u64,
     pub stage_bytes: u64,
+    /// The most corners one loop may have, not spent: a loop is found whole before it can be charged, so it is
+    /// refused as soon as it has more, which bounds what finding it takes.
+    pub loop_points: u64,
 }
 
 /// The limit a run reached.
@@ -109,6 +111,7 @@ pub enum Over {
     Points,
     Trace,
     Stages,
+    Loop,
 }
 
 impl Allowance {
@@ -119,6 +122,7 @@ impl Allowance {
             points: MOST_POINTS,
             trace_bytes: MOST_TRACE_BYTES,
             stage_bytes: MOST_STAGE_BYTES,
+            loop_points: MOST_POINTS,
         }
     }
 
@@ -129,6 +133,7 @@ impl Allowance {
             points: u64::MAX,
             trace_bytes: u64::MAX,
             stage_bytes: u64::MAX,
+            loop_points: u64::MAX,
         }
     }
 
@@ -421,15 +426,16 @@ fn reparameterise(run: Run, c: &Cubic, u: &mut [f64]) {
 /// Cubics through a run of points, from its first to its last, leaving along `t1` and arriving against `t2`, none
 /// straying more than `tolerance` from the points: Python's `fit`. A run that strays further is split at its worst
 /// point, the two halves sharing a tangent there, and the earlier half is fitted first. With them, the points it
-/// visited, each pass charged to `left` before it is made.
+/// visited, each pass charged to `left` before it is made. The cubics are added to `out`, so a loop's runs share
+/// one list.
 fn fit(
+    out: &mut Vec<Cubic>,
     run: Run,
     t1: Point,
     t2: Point,
     tolerance: f64,
     left: &mut Allowance,
-) -> Result<(Vec<Cubic>, u64), Over> {
-    let mut out = Vec::new();
+) -> Result<u64, Over> {
     let mut visited = 0;
     let err = tolerance * tolerance;
     let mut stack = vec![(run, t1, t2)];
@@ -475,7 +481,7 @@ fn fit(
         stack.push((run.part(at, run.len - at), [-tc[0], -tc[1]], b));
         stack.push((run.part(0, at + 1), a, tc));
     }
-    Ok((out, visited))
+    Ok(visited)
 }
 
 /// The direction a run leaves its first point in, or arrives at its last against.
@@ -578,7 +584,8 @@ pub fn outlined(
     let started = now();
     let (at, skeleton) = corners(pts, left)?;
     let cornered = now();
-    let (cubics, fitted) = if at.is_empty() {
+    let mut cubics = Vec::new();
+    let fitted = if at.is_empty() {
         // smooth all the way round: one run from the first point back to it, with one tangent there
         let (p, q) = (whole.at(TANGENT), whole.at(n - TANGENT));
         let t = unit(p[0] - q[0], p[1] - q[1]);
@@ -586,23 +593,22 @@ pub fn outlined(
             len: n + 1,
             ..whole
         };
-        fit(round, t, [-t[0], -t[1]], close(whole), left)?
+        fit(&mut cubics, round, t, [-t[0], -t[1]], close(whole), left)?
     } else {
         let ends = at.iter().skip(1).copied().chain([at[0] + n]);
-        let (mut cubics, mut visited) = (Vec::new(), 0);
+        let mut visited = 0;
         for (&a, b) in at.iter().zip(ends) {
             let run = whole.part(a, b - a + 1);
-            let (some, v) = fit(
+            visited += fit(
+                &mut cubics,
                 run,
                 end_tangent(run, false),
                 end_tangent(run, true),
                 close(run),
                 left,
             )?;
-            cubics.extend(some);
-            visited += v;
         }
-        (cubics, visited)
+        visited
     };
     let times = match (started, cornered) {
         (Some(started), Some(cornered)) => Times {
@@ -913,7 +919,9 @@ mod tests {
             len: 12,
         };
         // a straight run is fitted on the first pass
-        let (cubics, visited) = fit(
+        let mut cubics = Vec::new();
+        let visited = fit(
+            &mut cubics,
             run,
             [1.0, 0.0],
             [-1.0, 0.0],
@@ -923,19 +931,17 @@ mod tests {
         .unwrap();
         assert_eq!(cubics.len(), 1);
         assert_eq!(visited, 3 * 12);
-        // two points are joined without a pass
-        assert_eq!(
-            fit(
-                run.part(0, 2),
-                [1.0, 0.0],
-                [-1.0, 0.0],
-                1.0,
-                &mut Allowance::unlimited()
-            )
-            .unwrap()
-            .1,
-            0
-        );
+        // two points are joined without a pass, after what is there
+        let visited = fit(
+            &mut cubics,
+            run.part(0, 2),
+            [1.0, 0.0],
+            [-1.0, 0.0],
+            1.0,
+            &mut Allowance::unlimited(),
+        )
+        .unwrap();
+        assert_eq!((visited, cubics.len()), (0, 2));
     }
 
     #[test]

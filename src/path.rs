@@ -75,10 +75,10 @@ pub fn path_data(curves: &[Cubic], scale: [f64; 2], decimals: u32) -> String {
     out
 }
 
-/// `path_data`, added to `whole` and charged to `left` as each segment is written, so `whole` passes what was left
-/// by at most one segment: `Over` once it does, and the run ends.
+/// `path_data`, added to `out`, each segment charged to `left` before it is written (the start with the first), so
+/// `out` grows by no more than was left: `Over` once a segment doesn't fit, and the run ends.
 pub fn write_path(
-    whole: &mut String,
+    out: &mut String,
     curves: &[Cubic],
     [sx, sy]: [f64; 2],
     decimals: u32,
@@ -86,13 +86,6 @@ pub fn write_path(
 ) -> Result<(), Over> {
     let Some(start) = curves.first().map(|c| c[0]) else {
         return Ok(());
-    };
-    let begun = whole.len();
-    let mut charged = begun;
-    let mut charge = |out: &String, left: &mut Allowance| {
-        let more = (out.len() - charged) as u64;
-        charged = out.len();
-        left.trace(more)
     };
     let one = 10u64.pow(decimals) as f64;
     let snap = |[x, y]: Point| {
@@ -102,9 +95,10 @@ pub fn write_path(
         ]
     };
     let [mut x, mut y] = snap(start);
-    let out = whole;
-    out.push('M');
-    joined(out, &[x, y], decimals);
+    // the start, written only once a segment leaves it
+    let mut head = String::from("M");
+    joined(&mut head, &[x, y], decimals);
+    let mut segment = String::new();
     let mut last = 'M';
     for c in curves {
         let [[x1, y1], [x2, y2], [x3, y3]] = [c[1], c[2], c[3]].map(snap);
@@ -122,23 +116,27 @@ pub fn write_path(
         } else {
             ('l', &units[4..])
         };
+        segment.clear();
         // a letter again only when the command changes; after `M` more numbers would be absolute line-tos
         if command != last {
-            out.push(command);
+            segment.push(command);
         } else if written[0] >= 0 {
-            out.push(' ');
+            segment.push(' ');
         }
-        joined(out, written, decimals);
-        charge(out, left)?;
+        joined(&mut segment, written, decimals);
+        left.trace((head.len() + segment.len()) as u64)?;
+        out.push_str(&head);
+        head.clear();
+        out.push_str(&segment);
         last = command;
     }
     if last == 'M' {
-        // nothing was charged: the start alone isn't written
-        out.truncate(begun);
+        // nothing left the start, so nothing is written
         return Ok(());
     }
+    left.trace(1)?;
     out.push('z');
-    charge(out, left)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -185,10 +183,13 @@ mod tests {
         };
         let all = text.len() as u64;
         assert_eq!(within(&square, all), (Ok(()), format!("M9 9z{text}"), 0));
-        // a segment at a time: the run ends within one of the limit
-        let (done, out, _) = within(&square, all - 1);
-        assert_eq!(done, Err(Over::Trace));
-        assert!(out.len() as u64 - 5 <= all, "{out}");
+        // a segment at a time, each charged before it is written, so what is written never passes the limit
+        for less in 0..all {
+            let (done, out, left) = within(&square, less);
+            assert_eq!(done, Err(Over::Trace));
+            assert!(text.starts_with(&out[5..]), "{out}");
+            assert_eq!(out.len() as u64 - 5 + left, less, "{out}");
+        }
         assert_eq!(within(&square, 0).0, Err(Over::Trace));
         // a subpath that goes nowhere is neither written nor charged
         let nowhere = [line((1.0, 1.0), (1.0, 1.0))];
