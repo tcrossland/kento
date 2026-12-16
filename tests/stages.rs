@@ -397,7 +397,9 @@ fn bad_settings_fail_with_the_reason() {
 #[test]
 fn a_command_line_mistake_exits_2() {
     let ran = kento(&[Path::new("pixels"), Path::new("settings.json")]);
-    assert_eq!(ran.status.code(), Some(2));
+    // WASI 0.2 carries only success or failure out of a program, and Wasmtime turns a failure into 1
+    let code = if common::in_wasm() { 1 } else { 2 };
+    assert_eq!(ran.status.code(), Some(code));
     assert!(String::from_utf8_lossy(&ran.stderr).starts_with("kento: pixels takes two paths"));
 }
 
@@ -439,6 +441,9 @@ fn without_stages_only_the_outputs_are_written() {
 fn a_path_that_is_not_utf8_is_read_as_a_path() {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
+    if common::in_wasm() {
+        return; // WASI 0.2's arguments are strings, so Wasmtime refuses the path before kento starts
+    }
     let dir = scratch("not-utf8");
     let settings_file = dir.join("settings.json");
     std::fs::write(&settings_file, settings("{}")).unwrap();

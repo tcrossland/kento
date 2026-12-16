@@ -227,7 +227,9 @@ which is pure Rust.
 - **The Wasm job** builds kento for `wasm32-wasip2`, a machine unlike the others: a 32-bit `usize`, no vector
   code in zune-jpeg, and no maths from a platform. It runs the unit tests under Wasmtime as Cargo's runner, then
   the stage and curve tests natively with `KENTO_WASM` naming `kento.wasm`, so they start it under `wasmtime`
-  in place of the native binary and hold it to the same hashes and expected files.
+  in place of the native binary and hold it to the same hashes and expected files. WASI 0.2 imposes two limits,
+  which those tests allow for: a program's exit is only success or failure, so under Wasmtime a command-line
+  mistake exits 1, not 2; and arguments are strings, so a path that isn't UTF-8 is refused before kento starts.
 
 The fixtures are public-domain scans, or files made for the tests; `tests/fixtures/README.md` gives each one's
 source and how it was made.
