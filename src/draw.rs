@@ -110,7 +110,8 @@ fn drawn_within(
     if text.len() as u64 > MOST_TRACE_FILE {
         return Err(Error::Trace(format!("it is over {MOST_TRACE_FILE} bytes")));
     }
-    let trace: Trace = serde_json::from_slice(text).map_err(|e| Error::Trace(e.to_string()))?;
+    let trace: Trace =
+        serde_json::from_slice(text).map_err(|e| Error::Trace(shown(&e.to_string(), 160)))?;
     for (what, side) in [("width", trace.width), ("height", trace.height)] {
         if !(1..=MOST_UNITS).contains(&side) {
             return Err(Error::Trace(format!(
@@ -126,8 +127,8 @@ fn drawn_within(
         let plain = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
         if !(1..=64).contains(&layer.name.len()) || !layer.name.bytes().all(plain) {
             return Err(Error::Trace(format!(
-                "a layer is named {:?}: a name is 1 to 64 letters, digits, - and _",
-                layer.name
+                "a layer is named \"{}\": a name is 1 to 64 letters, digits, - and _",
+                shown(&layer.name, 64)
             )));
         }
         let capital = |b: u8| b.is_ascii_digit() || (b'A'..=b'F').contains(&b);
@@ -139,8 +140,9 @@ fn drawn_within(
         };
         fills.push(fill.map_err(|_| {
             Error::Trace(format!(
-                "layer {}: its fill is {:?}: a fill is #RRGGBB, in capitals",
-                layer.name, layer.fill
+                "layer {}: its fill is \"{}\": a fill is #RRGGBB, in capitals",
+                layer.name,
+                shown(&layer.fill, 64)
             ))
         })?);
     }
@@ -176,6 +178,15 @@ fn drawn_within(
             }
             Ok(Picture::Colour(Rgb::new(size[0], size[1], picture)))
         }
+    }
+}
+
+/// The first `most` characters of `text`, escaped as Rust escapes a string's, and how long it is if that is not
+/// all of it: the trace's own text is untrusted, and may be as long as the file or hold control characters.
+fn shown(text: &str, most: usize) -> String {
+    match text.char_indices().nth(most) {
+        None => text.escape_debug().to_string(),
+        Some((end, _)) => format!("{}… ({} bytes)", text[..end].escape_debug(), text.len()),
     }
 }
 
@@ -688,8 +699,11 @@ impl Path<'_> {
             return Err(self.unexpected("a number in its shortest form"));
         }
         let part = part * 10u64.pow(DECIMALS - places);
-        let value = match whole.checked_mul(10u64.pow(DECIMALS)) {
-            Some(units) => i128::from(units + part),
+        let value = match whole
+            .checked_mul(10u64.pow(DECIMALS))
+            .and_then(|units| units.checked_add(part))
+        {
+            Some(units) => i128::from(units),
             None => i128::from(whole) * i128::from(10u64.pow(DECIMALS)) + i128::from(part),
         };
         if negative && value == 0 {
@@ -920,6 +934,44 @@ mod tests {
         // what the schema allows: a run of one command, negative numbers without a space, a lone 0
         let text = trace(4, 4, &[("#000000", "M0 0l1 0 1 1-.5 2-1.5-3z")]);
         drawn(text.as_bytes(), None, None).unwrap();
+    }
+
+    #[test]
+    fn a_number_reads_whole_up_to_64_bits_of_whole_part() {
+        let read = |text: &str| {
+            Path {
+                text: text.as_bytes(),
+                at: 0,
+            }
+            .number(true)
+        };
+        // around u64::MAX in 10^-4 units, 18446744073709551615: under, on, and past it, where the sum takes 128 bits
+        assert_eq!(read("1844674407370954.9999"), Ok(18446744073709549999));
+        assert_eq!(read("1844674407370955.1615"), Ok(18446744073709551615));
+        assert_eq!(read("1844674407370955.9999"), Ok(18446744073709559999));
+        assert_eq!(read("-1844674407370955.9999"), Ok(-18446744073709559999));
+        // a whole part past 64 bits
+        assert!(
+            read("18446744073709551616")
+                .unwrap_err()
+                .contains("is too long")
+        );
+    }
+
+    #[test]
+    fn a_refusal_quotes_no_more_than_a_line_of_the_trace() {
+        let long = "A".repeat(100_000);
+        for text in [
+            format!(
+                r##"{{"width":4,"height":4,"layers":[{{"name":"{long}","fill":"#000000","d":""}}]}}"##
+            ),
+            format!(r#"{{"width":4,"height":4,"layers":[{{"name":"a","fill":"{long}","d":""}}]}}"#),
+            format!(r#"{{"width":4,"height":4,"{long}":1,"layers":[]}}"#),
+        ] {
+            let said = refused(&text);
+            assert!(said.len() < 300, "{} bytes: {}", said.len(), &said[..300]);
+            assert!(said.contains("… (1000"), "{said}");
+        }
     }
 
     #[test]

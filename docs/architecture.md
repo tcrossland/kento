@@ -204,8 +204,9 @@ written once at the end.
 A run is held to `MOST_DRAW_STEPS`, 2^32 steps, counted the same on every platform: a step for each byte of path
 data and for each pixel of each layer emptied and again laid, 40 for each point read and scaled, 12 for each line
 and 6 for each piece of a line within a cell. Each step is about a nanosecond in `kento.wasm`, whatever the work,
-so the limit bounds a drawing's time. Reading the file and its JSON is left out of the count; at the longest it
-takes about 0.2 s. Measured on macOS aarch64 with the release binary and `kento.wasm` under Wasmtime:
+so the limit bounds a drawing's time. Reading the file and its JSON is left out of the count, and bounded by the
+file's length: 0.2 s for one long path, and 1.6 s in `kento.wasm` for the most layers a file can hold, 7.2 million
+empty ones. A refusal quotes at most 64 characters of the trace's own text, escaped. Measured on macOS aarch64 with the release binary and `kento.wasm` under Wasmtime:
 
 | Run | Steps | Native | `kento.wasm` |
 |---|---|---|---|
