@@ -1,0 +1,136 @@
+# Plan: the advisory measures   (approved 2026-12-16)
+
+**Status:** in progress — Stage 1 of 6
+
+## Goal
+
+kento makes the rectified reference, draws a trace, scores it, surveys a palette and measures a picture's kind,
+each the same bytes on every machine, so comic-spec's `scripts/trace_art.py` can drop ImageMagick and
+`rsvg-convert` ([ADR 0003](../design/0003-kento-takes-the-advisory-measures.md)).
+
+## Out of scope
+
+- Wavelet denoising (`denoise`): no artwork entry sets it. The backlog keeps it.
+- Matching ImageMagick's numbers: kento's are its own, and comic-spec rewrites its baseline.
+- comic-spec's switch-over: its own later work, once a kento release carries these commands. kento's side ends
+  with the hand-over list in Stage 6.
+- Writing PNG, putting panes side by side, and other picture handling comic-spec does with a stdlib PNG writer.
+- `far_apart` and `further`, which choose among the surveyed colours: they stay in Python.
+
+## The boundary
+
+Every new command reads the settings file the tracing commands read. `inks` and `blocks` are required only by
+`pixels`, `curves` and `trace`, which refuse settings without them before decoding; a survey runs before an
+artwork has inks. A call's own size, count or switch is a flag. `version` stays 1, since no existing setting
+changes meaning.
+
+Every new output is integers until the last step where it can be. Floats use only `+ − × ÷` and `sqrt`, and
+`libm`, summed in a fixed order, and are rounded or only compared before they touch a pixel. JSON numbers are
+written by `serde_json`, whose shortest round-trip formatting (`ryu`) is pure Rust and the same on every
+platform. Each command gets stage-test cases hashed in `tests/fixtures/stages.sha256`, and no existing hash
+moves.
+
+Suggested models are judgement, not measured runs.
+
+---
+
+## Stage 1 — The rectified picture at any size   [current]
+Suggested model: Sonnet 5.5 (a settled design on existing functions, easy to check). Opus 5.5 if making `inks`
+and `blocks` optional reaches past `settings.rs` and `lib.rs`.
+- [ ] `kento rectify <settings.json> <original> -o <picture.ppm> [--size WxH]`: decoded, rectified
+      (`rectify::rectified`) and resized (`resize::resized`) to `--size`, the frame's size by default, as binary
+      PPM — files: `src/lib.rs`, `src/main.rs`
+- [ ] The size refused at 0, or over 16,384 pixels a side or 100 megapixels, as the settings' sizes are
+- [ ] `inks` and `blocks` optional when parsed; `pixels`, `curves` and `trace` refuse settings without them
+      before decoding; the ink count and every ink index checked whenever inks are given or needed — files:
+      `src/settings.rs`, `src/lib.rs`
+- [ ] Tests: flag parsing and refusals; stage cases at the frame's size and at another; `rectify` at the blocks
+      size gives `pixels`' `3-blocks-sized.ppm`; settings without inks rectify and are refused by `pixels`
+- [ ] README, architecture and CHANGELOG
+- Acceptance: the Definition of Done; the new hashes the same on every CI platform and in Wasm; no existing hash
+  moved.
+
+## Stage 2 — Drawing a trace   [not started]
+Suggested model: Opus 5.5 (fixed-point coverage, flattening and the bounds on untrusted input are design
+choices). Sonnet 5.5 would do once the rasteriser's design is written down.
+- [ ] `kento draw <trace.json> -o <picture.ppm> --size WxH`: a trace kento writes (schema version 1; a `grade`
+      layer refused), each layer filled even-odd and laid bottom-up in sRGB
+- [ ] Path numbers read as exact integers in units of 10^-4, scaled to 1/256 pixel with integer rounding
+- [ ] Cubics flattened at t = i/n in exact integers, n from the control polygon's length and capped
+- [ ] Coverage by an accumulation rasteriser, signed area per cell in integers, folded even-odd; one rounding
+      per pixel when compositing
+- [ ] One layer alone, white on black (`--layer <name>`), for the line score
+- [ ] Bounded by `MOST_TRACE_BYTES` and the size limits; a test of the worst case's time and memory
+- Acceptance: a square, a hole and a disc drawn to hand-worked coverage; hashes the same everywhere; the fixture
+  traces drawn and looked at beside rsvg-convert's.
+
+## Stage 3 — Scores   [not started]
+Suggested model: Opus 5.5 (Lab and SSIM defined in floats every platform agrees on, and how they are written).
+- [ ] `kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>]`, JSON on standard output
+- [ ] The reference: Stage 1 at the frame's size. The trace: drawn by Stage 2
+- [ ] `colour`: RMSE in CIELAB (D65), normalised as ImageMagick documents, times 100; sRGB to linear by a table
+      made with `libm::pow`, `f(t)` by `libm::cbrt`
+- [ ] `structure`: DSSIM, (1 − SSIM)/2, with Gaussian 11 × 11 weights (σ 1.5) in fixed point, window sums in
+      integers, per channel then the mean
+- [ ] `accents`: `colour` over the reference's most saturated 1% after a 3 × 3 median, by Oklab chroma, the
+      earlier pixel first among equals
+- [ ] `focus`: over `curves.focus.boxes`, colour as the root mean square and structure as the mean, weighted by
+      area
+- [ ] `--line`: `kept` and `stray` against the trace's line drawn at the mask's size, each dilated by a disk of
+      radius 1.5 thousandths of the width (at least 1), tested in integers
+- [ ] Without a trace: the picture mapped to the inks at the blocks size against `3-blocks-sized.ppm`
+      (comic-spec's `mapped_colour` and `mapped_focus`)
+- Acceptance: identical pictures score 0; hand-worked cases for each score; the JSON's bytes hashed and the same
+  everywhere; the fixtures' scores set beside ImageMagick's in Deviations.
+
+## Stage 4 — Palette survey   [not started]
+Suggested model: Opus 5.5 (the quantiser's integer form and its ties). Sonnet 5.5 if Wu's quantiser ports
+directly.
+- [ ] `kento survey <settings.json> <original> --size WxH --colours N [--focus]`, JSON on standard output
+- [ ] A 3 × 3 median (`window::median`), then Wu's variance-minimising quantiser with integer moments, its
+      variances compared exactly in integers, ties broken in a fixed order
+- [ ] Each pixel counted to its nearest colour (integer sRGB distance, the first wins); colours with their counts,
+      lightest first
+- [ ] `--focus`: only the pixels in `curves.focus.boxes`, each counted once
+- Acceptance: a picture of N flat colours gives them back exactly; hashes the same everywhere; the fixtures'
+  palettes set beside ImageMagick's in Deviations.
+
+## Stage 5 — Kind measures   [not started]
+Suggested model: Sonnet 5.5 for the code; Opus 5.5 for the re-check if any artwork's kind moves.
+- [ ] `kento measure <settings.json> <original> --size WxH`, JSON on standard output, all five measures
+- [ ] `colour`: the median of HCL chroma, max − min of the channels, in integers
+- [ ] `line`: the share of pixels darker than their 9 × 9 median by over 9% (`key::grey`, `key::medianed`,
+      `key::darker`, `key::thresholded`)
+- [ ] `edge`, `texture`, `spread`: from squared gradients by central differences after a 3 × 3 median, integers
+      sorted exactly and square-rooted at the end; comic-spec's `gradient` goes
+- [ ] Re-check the kinds: kento's and ImageMagick's measures on comic-spec's sixteen traced artworks, read from
+      its cache without changing comic-spec, and each artwork's kind under both recorded in Deviations
+- Acceptance: hand-worked cases; hashes the same everywhere; the sixteen kinds unchanged, or new thresholds
+  proposed for comic-spec to take.
+
+## Stage 6 — Docs, memory and the hand-over   [not started]
+Suggested model: Sonnet 5.5 (documentation and measuring).
+- [ ] Each new command's worst case measured in `kento.wasm` with `max-memory-size` (ADR 0002)
+- [ ] Architecture and README describe every new command
+- [ ] A hand-over list for comic-spec: each ImageMagick and `rsvg-convert` call and the command that replaces
+      it, the stdlib PNG writer, rewriting the baseline, re-checking `STRUCTURE_BAR` and `COLOUR_BAR`, and
+      dropping `--pixels magick`
+- Acceptance: the Definition of Done; the release is cut when the maintainer says.
+
+---
+
+## Deviations
+
+## Decisions
+- 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
+  trace is half of every score, and `--levels` decides on the structure score; with rsvg's raster neither is the
+  same on every machine.
+- 2026-12-16 — `denoise` stays deferred — because no artwork entry sets it, and comic-spec can drop its
+  ImageMagick engine while refusing `denoise`.
+- 2026-12-16 — One settings file, with `inks` and `blocks` required only for sorting, and each call's own size or
+  count as a flag — because the survey runs before an artwork has inks, and a size that changes from call to
+  call isn't a property of the artwork.
+- 2026-12-16 — kento computes all five kind measures, the gradient ones included — because their squared
+  gradients are integers, so the sort is exact, and comic-spec then hands over no picture to measure.
+
+## Corrections

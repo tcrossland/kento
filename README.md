@@ -34,7 +34,17 @@ The operations that decide a trace's bytes:
 | Pixel work | crop, perspective correction, levels, saturation, resize, median and mode filters, mapping to the nearest ink, greyscale, thresholding |
 | Curve fitting | tracing outlines, finding corners, fitting cubic Bézier curves, writing path data |
 
-Scoring a trace against its original, or surveying a scan's palette, informs a person's choice rather than the output, so it stays out.
+It also makes the measures that guide a person's choice of settings, so that they too are the same on every machine ([ADR 0003](docs/design/0003-kento-takes-the-advisory-measures.md)):
+
+| Measure | Operations |
+|---|---|
+| Reference | the rectified original at any size |
+| Drawing | a trace drawn as a picture, each layer filled and laid in turn |
+| Scores | a drawn trace, or the picture mapped to the inks, against the reference: colour, structure, the most saturated pixels, the line and the focus boxes |
+| Palette survey | the picture reduced to a few colours, as a first palette |
+| Kind | the colour, line and gradients that suggest what kind of picture an artwork is |
+
+These are being added a command at a time.
 
 It is not a general image library, and it does not use the GPU: floating-point results on a GPU vary by driver and hardware, which is the drift this program exists to remove.
 
