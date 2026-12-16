@@ -4,7 +4,8 @@ kento traces a scanned artwork into flat vector shapes, and gives the same bytes
 settings on every machine. This page describes how the code is laid out and how each step keeps its output the
 same across platforms. For what kento does and how to run it, see the [README](../README.md). The rules every
 change must keep are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larger choices are in
-the Decisions section of the [pixel-stage plan](plans/archive/pixel-stage.md).
+the Decisions sections of the [pixel-stage plan](plans/archive/pixel-stage.md) and the
+[curve-fitting plan](plans/archive/curve-fitting.md).
 
 Last updated 2026-12-16, with both stages and `kento trace` complete, hashed, and checked in Wasm too.
 
