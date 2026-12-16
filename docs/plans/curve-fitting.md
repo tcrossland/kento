@@ -432,6 +432,18 @@ Suggested model: Sonnet 5.5.
   Wasm job hasn't run in Actions yet. Suggestions: under Wasm, test that a non-UTF-8 path is refused rather than
   skip; clippy for `wasm32-wasip2`; Wasmtime's download has no checksum pin; a `debug_assert!` that the cubics
   written are finite; the shared `scratch` helper.
+- 2026-12-16, Stage 5 — After the review (83d8675, 4799dcb): the curve cases' stage file names must equal the `.txt`
+  files in the case's Python folder, blessing or not (with a stray `3-cubics-3-line.txt` added to `png-discs`,
+  `KENTO_BLESS=1` fails on it); under Wasm the non-UTF-8 path test checks that Wasmtime refuses the path, exit 1 and
+  nothing written; the Wasm job lints for `wasm32-wasip2`; and Wasmtime is fetched from its release and checked
+  against the SHA-256 GitHub records for the asset, in place of the setup action (the step run here with `shasum`
+  standing in for `sha256sum` unpacks the Linux binary, and a wrong hash fails it; Wasmtime's own LICENSE in the
+  tarball is Apache 2.0). Left: the `debug_assert!` on finite cubics and the shared `scratch`. The Warning that the
+  Wasm job hasn't run in Actions closes with the pull request's CI.
+- 2026-12-16, Stage 5 — Definition of Done commands run on macOS aarch64 on 4799dcb's tree: `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings` (and for `wasm32-wasip2`), `cargo build --release`, `cargo test` and
+  `cargo test --release` passed (164, 8, 8, 9); the Wasm job's tests passed too (164 and 6 in Wasm, then 8 and 9
+  starting `kento.wasm`). No stage hash moved.
 
 ## Decisions
 - 2026-12-16 — A `curves.focus` box with no area (`x0 >= x1` or `y0 >= y1`) is refused — because comic-spec's
