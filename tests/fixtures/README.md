@@ -51,14 +51,14 @@ must find the same ones, in the same order. `loops/cases.txt` names each case an
 `loops/<case>/settings.json` holds its settings, and the files beside it are its layers' loops, a loop a line.
 The originals' works, sources and licences are as above.
 
-- **Made with:** `loops` and `read_pgm` of `scripts/trace_art.py` in
-  [comic-spec](https://github.com/tcrossland/comic-spec) at 15e0d665853ab7b4cf95c2f61089f5d00a84a2a3, imported by
+- **Made with:** `loops` of `scripts/trace_art.py` in
+  [comic-spec](https://github.com/tcrossland/comic-spec) at 3b6d1150ae3eeaac70c870f336a117526c906fd3, imported by
   `loops/make.py`, on Python 3.15.3.
 - **Command,** from this repository, with comic-spec checked out beside it:
 
   ```sh
   cargo build --release
   mkdir -p target/comic-spec
-  git -C ../comic-spec show 15e0d66:scripts/trace_art.py > target/comic-spec/trace_art.py
+  git -C ../comic-spec show 3b6d115:scripts/trace_art.py > target/comic-spec/trace_art.py
   python3 -I -B tests/fixtures/loops/make.py target/comic-spec/trace_art.py target/release/kento
   ```

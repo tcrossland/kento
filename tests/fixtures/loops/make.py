@@ -30,7 +30,9 @@ for line in (HERE / "cases.txt").read_text().splitlines():
     with tempfile.TemporaryDirectory() as grids:
         subprocess.run([sys.argv[2], "pixels", settings_file, HERE.parent / original, "-o", grids], check=True)
         for place, name, grid, level in layers:
-            width, height, pixels = tracer.read_pgm(Path(grids, f"{grid}.pgm").read_bytes())
+            # kento's own header: `P5`, the width and height, and the largest value, a line each
+            _, size, _, pixels = Path(grids, f"{grid}.pgm").read_bytes().split(b"\n", 3)
+            width, height = map(int, size.split())
             rows = [pixels[y*width:(y + 1)*width] for y in range(height)]
             text = "".join(" ".join(f"{x},{y}" for x, y in loop) + "\n" for loop in tracer.loops(rows, level))
             (HERE / case / f"1-loops-{place}-{name}.txt").write_text(text)
