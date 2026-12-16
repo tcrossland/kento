@@ -4,6 +4,8 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-16
+
 ### Added
 
 - `kento pixels <settings.json> <original> -o <dir> --stages`: decodes a JPEG or PNG original and crops its `region`, writing each stage as a netpbm file. A truncated JPEG, a file over 512 MiB, or an original over 16,384 pixels a side or 150 megapixels, is refused.
@@ -17,3 +19,6 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - Floats in the settings are read as the exact double their text names (`serde_json`'s `float_roundtrip`).
 - A `curves.focus` box with no area, its left not left of its right or its top not above its bottom, is refused.
 - Each release carries `kento.wasm`, kento built for WebAssembly (`wasm32-wasip2`), and its SHA-256 in `kento.wasm.sha256`.
+
+[Unreleased]: https://github.com/tcrossland/kento/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/tcrossland/kento/releases/tag/v0.1.0
