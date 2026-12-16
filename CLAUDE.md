@@ -1,15 +1,3 @@
-<!--
-  CLAUDE.md — starter template.
-  Drop in at the project root as `CLAUDE.md`, then fill the < > placeholders.
-
-  KEEP THIS LEAN. This file loads on EVERY turn. If something applies to only part
-  of the codebase, or only sometimes, it does NOT belong here:
-    - conditional / path-specific rules  -> .claude/rules/
-    - explanatory architecture           -> docs/architecture.md (linked below)
-    - detailed specs and plans           -> docs/plans/
-  A good ceiling is roughly one screen. If it grows past that, move things out.
--->
-
 # kento
 
 A command-line tracer that turns a scanned artwork into flat vector shapes, byte-identical on every machine. It
@@ -58,10 +46,12 @@ the whole document into every turn).
 ## Conventions
 
 - British English, direct and terse, in comments, docs and CLI messages. Dates as ISO `YYYY-MM-DD`.
-- <Code style: point at the formatter rather than restating its rules.>
+- Code style: `cargo fmt` and clippy decide it; `clippy.toml` lists the float methods allowed.
 - Commit style: Conventional Commits, imperative mood, one concern per commit.
 - Changelog: Keep a Changelog with SemVer and ISO dates, `CHANGELOG.md` at the root.
-- <Anything non-obvious about how the project is laid out.>
+- Layout: `src/lib.rs` runs the two stages, a module a step: `decode`, `rectify`, `resize`, `blocks` and `key`
+  for the pixels, `loops`, `fit`, `path` and `trace` for the curves. Integration tests are in `tests/`, their
+  pictures and expected output in `tests/fixtures/`.
 
 ## Active plan
 
@@ -104,12 +94,6 @@ other, so keep them consistent.
 - Backlog: `docs/backlog.md`
 - Changelog (user-facing, curated): `CHANGELOG.md` (repo root)
 - Conditional rules + Definition of Done: `.claude/rules/`
-- Subagents: `.claude/agents/` (`code-reviewer`, `test-writer`), or the plugin's
-  `minnel:code-reviewer` and `minnel:test-writer`
-- Skills (procedures and rituals): `.claude/skills/`, or the plugin's `/minnel:<name>`;
-  older-format commands in `.claude/commands/`
-
-<!--
-  Maintenance: treat this file as a living spec. When a rule goes stale, delete it —
-  a contradicted instruction is worse than a missing one.
--->
+- Subagents: Minnel's `minnel:code-reviewer` and `minnel:test-writer`; the reviewer's notes are in
+  `.claude/agent-memory/`
+- Skills (procedures and rituals): Minnel's `/minnel:<name>`
