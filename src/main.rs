@@ -3,11 +3,13 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use kento::Stages;
 use kento::decode::MOST_BYTES;
+use kento::netpbm::MOST_GRID_BYTES;
+use kento::{Grids, Stages};
 
 const USAGE: &str = "\
 usage: kento pixels <settings.json> <original> -o <dir> [--stages]
+       kento curves <settings.json> <dir> -o <trace.json>
        kento --help | --version
 
   pixels    decode an original, rectify it (its region, corners, levels and saturation), resize it
@@ -18,7 +20,11 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             line.pgm (the pixels darker than it) and spray.pgm (those lighter, over the spray's inks
             only), each 0 or 1 at the key's size
   --stages  write every intermediate picture, numbered in the order they are made; two made from
-            the same picture share a number";
+            the same picture share a number
+  curves    trace the grids `pixels` wrote in <dir> as the settings' curves say, and write the
+            trace as JSON: its width and height and its layers from the bottom up, each a name, a
+            fill and SVG path data. It reads blocks.pgm, and line.pgm and spray.pgm when curves
+            has a line or a spray. So far it checks the grids and writes the paper's layer alone";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq, Eq)]
@@ -31,6 +37,40 @@ enum Asked {
         out: PathBuf,
         stages: bool,
     },
+    Curves {
+        settings: PathBuf,
+        grids: PathBuf,
+        out: PathBuf,
+    },
+}
+
+/// A command's arguments: its paths in order, what follows `-o`, and whether `--stages` was given. `flags` are
+/// the options the command takes beside `-o`, and `kind` what `-o` names.
+fn parsed(
+    args: &[OsString],
+    flags: &[&str],
+    kind: &str,
+) -> Result<(Vec<PathBuf>, Option<PathBuf>, bool), String> {
+    let (mut positional, mut out, mut stages) = (Vec::new(), None, false);
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        match arg.to_str() {
+            Some("-o" | "--out") => {
+                let given = rest
+                    .next()
+                    .filter(|d| !d.as_encoded_bytes().starts_with(b"-"));
+                out = Some(PathBuf::from(given.ok_or_else(|| {
+                    format!("-o needs a {kind} (write ./-name for one whose name starts with -)")
+                })?));
+            }
+            Some("--stages") if flags.contains(&"--stages") => stages = true,
+            _ if is_option(arg) => {
+                return Err(format!("unknown option {}", arg.to_string_lossy()));
+            }
+            _ => positional.push(PathBuf::from(arg)),
+        }
+    }
+    Ok((positional, out, stages))
 }
 
 /// What the arguments ask for. They are read as the system gives them, so a path that isn't UTF-8 is still a
@@ -40,25 +80,7 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
         None | Some("--help" | "-h") => Ok(Asked::Help),
         Some("--version" | "-V") => Ok(Asked::Version),
         Some("pixels") => {
-            let (mut positional, mut out, mut stages) = (Vec::new(), None, false);
-            let mut rest = args[1..].iter();
-            while let Some(arg) = rest.next() {
-                match arg.to_str() {
-                    Some("-o" | "--out") => {
-                        let dir = rest
-                            .next()
-                            .filter(|d| !d.as_encoded_bytes().starts_with(b"-"));
-                        out = Some(PathBuf::from(dir.ok_or(
-                            "-o needs a directory (write ./-name for one whose name starts with -)",
-                        )?));
-                    }
-                    Some("--stages") => stages = true,
-                    _ if is_option(arg) => {
-                        return Err(format!("unknown option {}", arg.to_string_lossy()));
-                    }
-                    _ => positional.push(PathBuf::from(arg)),
-                }
-            }
+            let (positional, out, stages) = parsed(&args[1..], &["--stages"], "directory")?;
             let [settings, original] = <[PathBuf; 2]>::try_from(positional).map_err(|given| {
                 format!(
                     "pixels takes two paths, a settings file and an original; {} given",
@@ -71,6 +93,21 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 original,
                 out,
                 stages,
+            })
+        }
+        Some("curves") => {
+            let (positional, out, _) = parsed(&args[1..], &[], "file")?;
+            let [settings, grids] = <[PathBuf; 2]>::try_from(positional).map_err(|given| {
+                format!(
+                    "curves takes two paths, a settings file and the directory `pixels` wrote; {} given",
+                    given.len()
+                )
+            })?;
+            let out = out.ok_or("curves needs -o <trace.json>")?;
+            Ok(Asked::Curves {
+                settings,
+                grids,
+                out,
             })
         }
         Some(_) => Err(format!("unknown command {}", args[0].to_string_lossy())),
@@ -100,10 +137,15 @@ fn read_at_most(path: &Path, most: u64) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// The settings in the file at `path`.
+fn settings_at(path: &Path) -> Result<kento::Settings, String> {
+    let text = String::from_utf8(read(path)?)
+        .map_err(|_| format!("{}: not UTF-8 text", path.display()))?;
+    kento::settings::parse(&text).map_err(|e| e.to_string())
+}
+
 fn pixels(settings: &Path, original: &Path, out: &Path, stages: bool) -> Result<(), String> {
-    let text = String::from_utf8(read(settings)?)
-        .map_err(|_| format!("{}: not UTF-8 text", settings.display()))?;
-    let settings = kento::settings::parse(&text).map_err(|e| e.to_string())?;
+    let settings = settings_at(settings)?;
     let original = read_at_most(original, MOST_BYTES)?;
     let keep = if stages {
         Stages::Kept
@@ -117,6 +159,22 @@ fn pixels(settings: &Path, original: &Path, out: &Path, stages: bool) -> Result<
         std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     Ok(())
+}
+
+/// The curve stage on the grids in `dir`. A mask is read only when the settings trace it, and no grid is read
+/// past the longest the settings allow.
+fn curves(settings: &Path, dir: &Path, out: &Path) -> Result<(), String> {
+    let settings = settings_at(settings)?;
+    let traced = settings.curves.as_ref();
+    let grid = |name: &str| read_at_most(&dir.join(name), MOST_GRID_BYTES);
+    let mask = |asked: bool, name: &str| asked.then(|| grid(name)).transpose();
+    let grids = Grids {
+        blocks: grid("blocks.pgm")?,
+        line: mask(traced.is_some_and(|c| c.line.is_some()), "line.pgm")?,
+        spray: mask(traced.is_some_and(|c| c.spray.is_some()), "spray.pgm")?,
+    };
+    let text = kento::curves(&grids, &settings).map_err(|e| e.to_string())?;
+    std::fs::write(out, text).map_err(|e| format!("{}: {e}", out.display()))
 }
 
 fn main() -> ExitCode {
@@ -135,16 +193,26 @@ fn main() -> ExitCode {
             original,
             out,
             stages,
-        }) => match pixels(&settings, &original, &out, stages) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(why) => {
-                eprintln!("kento: {why}");
-                ExitCode::FAILURE
-            }
-        },
+        }) => finished(pixels(&settings, &original, &out, stages)),
+        Ok(Asked::Curves {
+            settings,
+            grids,
+            out,
+        }) => finished(curves(&settings, &grids, &out)),
         Err(why) => {
             eprintln!("kento: {why}\n\n{USAGE}");
             ExitCode::from(2)
+        }
+    }
+}
+
+/// The exit code for a command that ran: its failure printed, if it had one.
+fn finished(ran: Result<(), String>) -> ExitCode {
+    match ran {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("kento: {why}");
+            ExitCode::FAILURE
         }
     }
 }
@@ -173,6 +241,36 @@ mod tests {
             asked(&args("pixels -o out s.json o.jpg")),
             Ok(Asked::Pixels { stages: false, .. })
         ));
+    }
+
+    #[test]
+    fn curves_takes_two_paths_and_a_file() {
+        let expected = Asked::Curves {
+            settings: "s.json".into(),
+            grids: "dir".into(),
+            out: "trace.json".into(),
+        };
+        assert_eq!(
+            asked(&args("curves s.json dir -o trace.json")),
+            Ok(expected)
+        );
+        assert_eq!(
+            asked(&args("curves s.json dir")),
+            Err("curves needs -o <trace.json>".into())
+        );
+        assert_eq!(
+            asked(&args("curves s.json -o trace.json")).unwrap_err(),
+            "curves takes two paths, a settings file and the directory `pixels` wrote; 1 given"
+        );
+        assert_eq!(
+            asked(&args("curves s.json dir -o")),
+            Err("-o needs a file (write ./-name for one whose name starts with -)".into())
+        );
+        // `--stages` is the pixel stage's alone, so far
+        assert_eq!(
+            asked(&args("curves s.json dir -o trace.json --stages")),
+            Err("unknown option --stages".into())
+        );
     }
 
     #[test]

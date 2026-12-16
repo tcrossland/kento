@@ -1,6 +1,9 @@
 //! What to do to one original: kento's own settings, version 1. Every size is in pixels, and every height is
 //! given rather than worked out, so kento rounds nothing the caller has already rounded. A key kento doesn't
 //! know is refused, so a misspelt setting can't pass unnoticed.
+//!
+//! One file serves both stages. The pixel stage reads all but `names` and `curves`, which it checks and then
+//! ignores; the curve stage reads those two, the frame, the inks and the sizes of the grids.
 
 use serde::Deserialize;
 
@@ -42,6 +45,12 @@ pub struct Settings {
     /// The spray: the pixels lighter than their neighbourhood, on some inks only.
     #[serde(default)]
     pub spray: Option<Spray>,
+    /// Each ink's name, in the order of `inks`: its layer's name in a trace. Needed by `curves`.
+    #[serde(default)]
+    pub names: Option<Vec<String>>,
+    /// How the ink grid and the masks are traced.
+    #[serde(default)]
+    pub curves: Option<Curves>,
 }
 
 /// An ink's colour.
@@ -60,6 +69,14 @@ impl TryFrom<String> for Ink {
         let channel =
             |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).expect("checked hex digits");
         Ok(Ink([channel(0), channel(2), channel(4)]))
+    }
+}
+
+impl Ink {
+    /// The ink as a trace writes it: `#RRGGBB`, in capitals however the settings spelt it.
+    pub fn hex(self) -> String {
+        let [r, g, b] = self.0;
+        format!("#{r:02X}{g:02X}{b:02X}")
     }
 }
 
@@ -168,6 +185,57 @@ pub struct Spray {
     pub over: Vec<usize>,
 }
 
+/// How the grids become a trace. A tolerance or an area is in pixels of the grid it is used on: the blocks' for
+/// the inks, the key's for the line and the spray.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Curves {
+    /// How many of the trace's units one of the frame's is drawn as: the trace is the frame times this.
+    pub grid: u32,
+    /// The decimal places a coordinate is written to.
+    #[serde(default)]
+    pub decimals: u32,
+    /// How far a curve may stray from the edge of an ink.
+    pub tolerance: f64,
+    /// The area under which a patch of an ink, or a hole in one, is left out.
+    pub min_area: f64,
+    /// Where the trace is finer.
+    #[serde(default)]
+    pub focus: Option<Focus>,
+    /// The line's layer, traced from `line.pgm`; the settings must have a `line`.
+    #[serde(default)]
+    pub line: Option<Over>,
+    /// The spray's layer, traced from `spray.pgm`; the settings must have a `spray`.
+    #[serde(default)]
+    pub spray: Option<Over>,
+}
+
+/// Boxes traced finer than the rest. A run of an edge with a point in one is fitted `detail` times as closely,
+/// and a patch with a point in one is kept from a smaller area: an ink's from `min_area` over `detail` squared,
+/// the line's and the spray's from their `least`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Focus {
+    /// `[x0, y0, x1, y1]` in the frame.
+    pub boxes: Vec<[f64; 4]>,
+    /// How many times finer: 1 is no finer.
+    pub detail: f64,
+}
+
+/// A layer laid over the inks, traced from a mask.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Over {
+    /// The colour it is drawn in.
+    pub fill: Ink,
+    pub tolerance: f64,
+    pub min_area: f64,
+    /// The area a patch in the focus is kept from, `min_area` if that is smaller. Without it, `min_area` over
+    /// the focus's `detail` squared.
+    #[serde(default)]
+    pub least: Option<f64>,
+}
+
 /// The settings in a JSON text, refused unless every one is valid.
 pub fn parse(text: &str) -> Result<Settings, Error> {
     let settings: Settings =
@@ -268,7 +336,137 @@ fn checked(s: Settings) -> Result<Settings, Error> {
             ink(i, "spray.over")?;
         }
     }
+    if let Some(names) = &s.names {
+        named(names, s.inks.len())?;
+    }
+    if let Some(c) = &s.curves {
+        if s.names.is_none() {
+            return fail("curves needs names, one for each ink".into());
+        }
+        curves(c, &s)?;
+    }
     Ok(s)
+}
+
+/// The most of the trace's units to one of the frame's.
+pub const MOST_GRID: u32 = 256;
+
+/// The most decimal places a coordinate is written to.
+pub const MOST_DECIMALS: u32 = 4;
+
+/// The longest side a trace may have, in the units its numbers are written in (the frame times the grid, times
+/// ten for each decimal place): 2 to the 53rd, so every coordinate is a whole number a float holds exactly.
+pub const MOST_UNITS: u64 = 1 << 53;
+
+/// The loosest a curve may be fitted, in pixels: beyond any grid's side.
+pub const MOST_TOLERANCE: f64 = 1e6;
+
+/// The largest area a patch may be asked to have, in pixels: beyond any grid's.
+pub const MOST_AREA: f64 = 1e12;
+
+/// The most times finer a focus may be traced.
+pub const MOST_DETAIL: f64 = 16.0;
+
+/// The longest name an ink may have, in characters.
+pub const MOST_NAME: usize = 64;
+
+/// The layers a trace names itself: no ink may take one of these.
+pub const OVERS: [&str; 2] = ["line", "spray"];
+
+/// A name for each ink, each plain enough to be written into JSON as it stands, and no two layers alike.
+fn named(names: &[String], inks: usize) -> Result<(), Error> {
+    let fail = |why: String| Err(Error::Settings(why));
+    if names.len() != inks {
+        return fail(format!(
+            "there are {} names and {inks} inks: each ink has one name",
+            names.len()
+        ));
+    }
+    for (n, name) in names.iter().enumerate() {
+        let plain = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
+        if name.is_empty() || name.len() > MOST_NAME || !name.bytes().all(plain) {
+            return fail(format!(
+                "the name {name:?} isn't 1 to {MOST_NAME} letters, digits, - or _"
+            ));
+        }
+        if OVERS.contains(&name.as_str()) {
+            return fail(format!(
+                "an ink is named {name}, which is a layer over the inks"
+            ));
+        }
+        if names[..n].contains(name) {
+            return fail(format!("two inks are named {name}"));
+        }
+    }
+    Ok(())
+}
+
+fn curves(c: &Curves, s: &Settings) -> Result<(), Error> {
+    let fail = |why: String| Err(Error::Settings(why));
+    if !(1..=MOST_GRID).contains(&c.grid) {
+        return fail(format!(
+            "curves.grid is {}: it must be 1 to {MOST_GRID}",
+            c.grid
+        ));
+    }
+    if c.decimals > MOST_DECIMALS {
+        return fail(format!(
+            "curves.decimals is {}: it must be at most {MOST_DECIMALS}",
+            c.decimals
+        ));
+    }
+    let side = u64::from(s.frame[0].max(s.frame[1]));
+    if side * u64::from(c.grid) * 10u64.pow(c.decimals) > MOST_UNITS {
+        return fail(format!(
+            "a frame of {} × {} at a grid of {} to {} decimal places is over {MOST_UNITS} units a side",
+            s.frame[0], s.frame[1], c.grid, c.decimals
+        ));
+    }
+    let within = |what: &str, value: f64, most: f64| {
+        if (0.0..=most).contains(&value) {
+            Ok(())
+        } else {
+            Err(Error::Settings(format!(
+                "{what} is {value}: it must be 0 to {most}"
+            )))
+        }
+    };
+    within("curves.tolerance", c.tolerance, MOST_TOLERANCE)?;
+    within("curves.min_area", c.min_area, MOST_AREA)?;
+    if let Some(focus) = &c.focus {
+        if !(1.0..=MOST_DETAIL).contains(&focus.detail) {
+            return fail(format!(
+                "curves.focus.detail is {}: it must be 1 to {MOST_DETAIL}",
+                focus.detail
+            ));
+        }
+        if focus.boxes.iter().flatten().any(|v| v.abs() > MOST_REACH) {
+            return fail(format!(
+                "curves.focus.boxes reach more than {MOST_REACH} from the origin"
+            ));
+        }
+    }
+    for (what, over, found) in [
+        ("line", &c.line, s.line.is_some()),
+        ("spray", &c.spray, s.spray.is_some()),
+    ] {
+        let Some(over) = over else { continue };
+        if !found {
+            return fail(format!(
+                "curves.{what} traces the {what}, which the settings don't ask for"
+            ));
+        }
+        within(
+            &format!("curves.{what}.tolerance"),
+            over.tolerance,
+            MOST_TOLERANCE,
+        )?;
+        within(&format!("curves.{what}.min_area"), over.min_area, MOST_AREA)?;
+        if let Some(least) = over.least {
+            within(&format!("curves.{what}.least"), least, MOST_AREA)?;
+        }
+    }
+    Ok(())
 }
 
 /// How far from the origin a corner may lie, in pixels, a side: far beyond any picture kento reads, so a corner
@@ -390,6 +588,180 @@ mod tests {
         assert_eq!(s.blocks.only[0].boxes[0][3], 50.5);
         assert_eq!(s.key.as_ref().unwrap().smooth, 3);
         assert_eq!(s.spray.as_ref().unwrap().over, [2]);
+    }
+
+    /// The least settings with names, a key, a line and a spray, and `curves` as given.
+    fn traced(curves: serde_json::Value) -> String {
+        with(|v| {
+            v["names"] = serde_json::json!(["paper", "ink"]);
+            v["key"] = serde_json::json!({"width": 60, "height": 40, "window": 5});
+            v["line"] = serde_json::json!({"threshold": 9});
+            v["spray"] = serde_json::json!({"threshold": 9, "over": [1]});
+            v["curves"] = curves;
+        })
+    }
+
+    fn least_curves() -> serde_json::Value {
+        serde_json::json!({"grid": 2, "tolerance": 1.3, "min_area": 12})
+    }
+
+    #[test]
+    fn curves_are_read_with_defaults() {
+        let s = parse(&traced(least_curves())).unwrap();
+        let c = s.curves.unwrap();
+        assert_eq!((c.grid, c.decimals), (2, 0));
+        assert_eq!((c.tolerance, c.min_area), (1.3, 12.0));
+        assert!(c.focus.is_none() && c.line.is_none() && c.spray.is_none());
+        assert_eq!(s.names.unwrap(), ["paper", "ink"]);
+    }
+
+    #[test]
+    fn every_part_of_curves_is_read() {
+        let mut curves = least_curves();
+        curves["decimals"] = 1.into();
+        curves["focus"] = serde_json::json!({"boxes": [[64, 11.5, 79, 45]], "detail": 3});
+        curves["line"] =
+            serde_json::json!({"fill": "#1b2a4a", "tolerance": 0.9, "min_area": 4, "least": 1.2});
+        curves["spray"] = serde_json::json!({"fill": "#F7E8D0", "tolerance": 0.9, "min_area": 2});
+        let c = parse(&traced(curves)).unwrap().curves.unwrap();
+        assert_eq!(c.decimals, 1);
+        let focus = c.focus.unwrap();
+        assert_eq!((focus.boxes[0][1], focus.detail), (11.5, 3.0));
+        let line = c.line.unwrap();
+        assert_eq!(line.fill.hex(), "#1B2A4A");
+        assert_eq!(line.least, Some(1.2));
+        assert_eq!(c.spray.unwrap().least, None);
+    }
+
+    #[test]
+    fn the_pixel_stage_takes_settings_with_names_alone() {
+        assert!(parse(&with(|v| v["names"] = serde_json::json!(["paper", "ink"]))).is_ok());
+    }
+
+    #[test]
+    fn curves_need_a_name_for_each_ink() {
+        let unnamed = with(|v| v["curves"] = least_curves());
+        assert!(refused(&unnamed).contains("curves needs names"));
+        let short = with(|v| v["names"] = serde_json::json!(["paper"]));
+        assert!(refused(&short).contains("1 names and 2 inks"));
+    }
+
+    #[test]
+    fn a_name_is_plain_and_its_own() {
+        let names = |a: &str, b: &str| with(|v| v["names"] = serde_json::json!([a, b]));
+        assert!(refused(&names("paper", "paper")).contains("two inks are named paper"));
+        assert!(refused(&names("paper", "line")).contains("named line"));
+        assert!(refused(&names("paper", "")).contains("isn't 1 to 64"));
+        assert!(refused(&names("paper", "deep sea")).contains("isn't 1 to 64"));
+        assert!(refused(&names("paper", "a\"b")).contains("isn't 1 to 64"));
+        assert!(refused(&names("paper", "blå")).contains("isn't 1 to 64"));
+        assert!(refused(&names("paper", &"a".repeat(65))).contains("isn't 1 to 64"));
+        assert!(parse(&names("paper", &"a".repeat(64))).is_ok());
+        assert!(parse(&names("Paper_2", "deep-sea")).is_ok());
+    }
+
+    #[test]
+    fn an_unknown_key_in_curves_is_refused() {
+        let mut curves = least_curves();
+        curves["tolerence"] = 1.into();
+        assert!(refused(&traced(curves)).contains("unknown field `tolerence`"));
+        let mut curves = least_curves();
+        curves["focus"] = serde_json::json!({"boxes": [], "detail": 2, "least": 1});
+        assert!(refused(&traced(curves)).contains("unknown field `least`"));
+        let mut curves = least_curves();
+        curves["line"] =
+            serde_json::json!({"fill": "#000000", "tolerance": 1, "min_area": 1, "ink": 1});
+        assert!(refused(&traced(curves)).contains("unknown field `ink`"));
+    }
+
+    #[test]
+    fn the_curves_numbers_are_bounded() {
+        let set = |key: &str, value: serde_json::Value| {
+            let mut curves = least_curves();
+            curves[key] = value;
+            traced(curves)
+        };
+        assert!(refused(&set("grid", 0.into())).contains("curves.grid is 0"));
+        assert!(refused(&set("grid", 257.into())).contains("curves.grid is 257"));
+        assert!(parse(&set("grid", 256.into())).is_ok());
+        assert!(refused(&set("decimals", 5.into())).contains("curves.decimals is 5"));
+        assert!(parse(&set("decimals", 4.into())).is_ok());
+        assert!(refused(&set("tolerance", (-0.1).into())).contains("curves.tolerance is -0.1"));
+        assert!(refused(&set("tolerance", 1e7.into())).contains("curves.tolerance is 10000000"));
+        assert!(parse(&set("tolerance", 0.into())).is_ok());
+        assert!(refused(&set("min_area", (-1).into())).contains("curves.min_area is -1"));
+        assert!(refused(&set("min_area", 1e13.into())).contains("curves.min_area"));
+        // a number JSON can't hold as a float is refused by the parser
+        let huge = traced(least_curves()).replace("1.3", "1e999");
+        assert!(refused(&huge).contains("out of range"));
+    }
+
+    #[test]
+    fn a_trace_stays_within_whole_floats() {
+        let wide = with(|v| {
+            v["names"] = serde_json::json!(["paper", "ink"]);
+            v["frame"] = serde_json::json!([4_000_000_000u32, 400]);
+            v["curves"] =
+                serde_json::json!({"grid": 256, "decimals": 4, "tolerance": 1, "min_area": 1});
+        });
+        assert!(refused(&wide).contains("units a side"));
+    }
+
+    #[test]
+    fn a_focus_is_1_to_16_times_finer_and_within_reach() {
+        let focus = |boxes: serde_json::Value, detail: f64| {
+            let mut curves = least_curves();
+            curves["focus"] = serde_json::json!({"boxes": boxes, "detail": detail});
+            traced(curves)
+        };
+        let boxes = serde_json::json!([[0, 0, 10, 10]]);
+        assert!(parse(&focus(boxes.clone(), 1.0)).is_ok());
+        assert!(parse(&focus(boxes.clone(), 16.0)).is_ok());
+        assert!(refused(&focus(boxes.clone(), 0.5)).contains("detail is 0.5"));
+        assert!(refused(&focus(boxes, 16.5)).contains("detail is 16.5"));
+        let far = serde_json::json!([[0, 0, 2e6, 10]]);
+        assert!(refused(&focus(far, 2.0)).contains("reach more than"));
+    }
+
+    #[test]
+    fn an_over_layer_needs_its_mask_and_bounded_numbers() {
+        let over = serde_json::json!({"fill": "#000000", "tolerance": 1, "min_area": 1});
+        let unasked = with(|v| {
+            v["names"] = serde_json::json!(["paper", "ink"]);
+            v["curves"] = least_curves();
+            v["curves"]["line"] = over.clone();
+        });
+        assert!(refused(&unasked).contains("curves.line traces the line"));
+        let set = |layer: &str, key: &str, value: serde_json::Value| {
+            let mut curves = least_curves();
+            curves[layer] = over.clone();
+            curves[layer][key] = value;
+            traced(curves)
+        };
+        assert!(refused(&set("line", "tolerance", (-1).into())).contains("curves.line.tolerance"));
+        assert!(refused(&set("spray", "min_area", 1e13.into())).contains("curves.spray.min_area"));
+        assert!(refused(&set("spray", "least", (-1).into())).contains("curves.spray.least"));
+        assert!(refused(&set("line", "fill", "black".into())).contains("#RRGGBB"));
+        assert!(parse(&set("line", "least", 0.into())).is_ok());
+    }
+
+    #[test]
+    fn a_float_is_read_as_the_double_its_text_names() {
+        // Each of the first four is read a unit in the last place off without serde_json's `float_roundtrip`;
+        // the rest are floats as Python's `json.dumps` writes them.
+        for (text, bits) in [
+            ("15.756888081485073", 15.756888081485073_f64.to_bits()),
+            ("19.360968037342534", 19.360968037342534_f64.to_bits()),
+            ("26.248666599717282", 26.248666599717282_f64.to_bits()),
+            ("14.339388634127399", 14.339388634127399_f64.to_bits()),
+            ("1.95", 0x3fff333333333333),
+            ("0.30000000000000004", 0x3fd3333333333334),
+            ("1e-06", 0x3eb0c6f7a0b5ed8d),
+            ("11.99952", 0x4027ffc115df6556),
+        ] {
+            let read = parse(&traced(least_curves()).replace("1.3", text)).unwrap();
+            assert_eq!(read.curves.unwrap().tolerance.to_bits(), bits, "{text}");
+        }
     }
 
     #[test]

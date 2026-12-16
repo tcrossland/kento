@@ -7,6 +7,8 @@ pub enum Error {
     Settings(String),
     /// The original couldn't be decoded.
     Decode(String),
+    /// A grid the curve stage was given can't be read, or isn't the grid the settings describe.
+    Grid(String),
 }
 
 impl fmt::Display for Error {
@@ -14,6 +16,7 @@ impl fmt::Display for Error {
         match self {
             Error::Settings(why) => write!(f, "settings: {why}"),
             Error::Decode(why) => write!(f, "original: {why}"),
+            Error::Grid(why) => write!(f, "{why}"),
         }
     }
 }

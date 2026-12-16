@@ -1,6 +1,6 @@
 # Plan: curve fitting   (approved 2026-12-16)
 
-**Status:** in progress — Stage 1 of 7
+**Status:** in progress — Stage 2 of 7
 
 ## Goal
 
@@ -28,7 +28,7 @@ platform. `kento trace` then runs both stages in one go.
 
 ## The boundary
 
-A sketch for Stage 1 to settle:
+As sketched before Stage 1; what Stage 1 settled, and where it differs, is under Decisions:
 
 ```
 kento curves <settings.json> <dir> -o <trace.json> [--stages <dir>]
@@ -95,27 +95,28 @@ Suggestions by judgement, not from measured runs. A reviewer keeps the model the
 
 ---
 
-## Stage 1 — The boundary, the settings and the trace format   [current]
+## Stage 1 — The boundary, the settings and the trace format   [done]
 Suggested model: Fable 5.2.
-- [ ] Decide which repository owns the trace format and its JSON Schema. Recommended: kento, as the writer, with
-      the schema at `schema/trace.schema.json` and comic-spec testing its reader against a copy. Record it in
-      `docs/design/` as an ADR, since both repositories build on it — files: `docs/design/`
-- [ ] Settle the `curves` settings and the commands sketched above, and record the choices under Decisions:
+- [x] Decide which repository owns the trace format and its JSON Schema: kento, as the writer, with the schema
+      at `schema/trace.schema.json` and comic-spec testing its reader against a copy —
+      files: `docs/design/0001-kento-owns-the-trace-format.md`
+- [x] Settle the `curves` settings and the commands sketched above, and record the choices under Decisions:
       one settings file or two, where `tolerance/detail` and the focus's least area are worked out, what
       `--stages` writes
-- [ ] The settings parsed and checked: `names`, `curves` and its parts, unknown keys refused, every float finite
+- [x] The settings parsed and checked: `names`, `curves` and its parts, unknown keys refused, every float finite
       and within stated bounds, `decimals` and `grid` bounded; `kento pixels` accepts and ignores the section —
       files: `src/settings.rs`
-- [ ] `serde_json`'s `float_roundtrip` feature on, with a test that floats as Python writes them (`1.95`,
+- [x] `serde_json`'s `float_roundtrip` feature on, with a test that floats as Python writes them (`1.95`,
       `0.30000000000000004`, `1e-06`) parse to the same doubles — files: `Cargo.toml`, `src/settings.rs`
-- [ ] Reading a binary PGM, with its refusals — files: `src/netpbm.rs`
-- [ ] `kento curves` parses its arguments, reads the settings and the grids, and writes a trace holding the
+- [x] Reading a binary PGM, with its refusals — files: `src/netpbm.rs`
+- [x] `kento curves` parses its arguments, reads the settings and the grids, and writes a trace holding the
       paper's layer alone — files: `src/main.rs`, `src/lib.rs`
 - Acceptance: the decisions are recorded; bad settings and bad grids are refused with messages, each with a test;
   no pixel-stage hash moves.
 
-## Stage 2 — Loops   [not started]
+## Stage 2 — Loops   [current]
 Suggested model: Sonnet 5.5.
+- [ ] `--stages <dir>` on `kento curves`, writing each layer's loops as text (left from Stage 1, see Deviations)
 - [ ] `loops`: the closed boundaries of the pixels at or above a level, as pixel corners, patches clockwise and
       holes anticlockwise, turning right where two patches meet at a corner, in Python's order — files:
       `src/loops.rs`
@@ -196,7 +197,7 @@ Suggested model: Sonnet 5.5.
 - [ ] `kento trace <settings.json> <original> -o <trace.json>`: both stages in one process, the grids never
       written — files: `src/main.rs`, `src/lib.rs`
 - [ ] A stage case that `kento trace` writes the bytes `pixels` then `curves` write
-- [ ] The trace's JSON Schema, in the repository Stage 1 chose, with a test that every fixture's trace is valid
+- [ ] The trace's JSON Schema, `schema/trace.schema.json` (ADR 0001), with a test that every fixture's trace is valid
       against it
 - [ ] `README.md` says how to trace a picture end to end; `docs/architecture.md` and `CLAUDE.md`'s opening
       describe both stages as built
@@ -208,10 +209,45 @@ Suggested model: Sonnet 5.5.
 ---
 
 ## Deviations
-- (none yet)
+- 2026-12-16, Stage 1 — `--stages` is decided but not yet an option of `kento curves`: Stage 1 has nothing between
+  the grids and the trace to write. Stage 2 adds it with the loops.
+- 2026-12-16, Stage 1 — A missing float bound in the plan: "finite" needs no check of its own, since JSON has no
+  text for a float that isn't, and `serde_json` refuses a number too large for one (`1e999`), which a test holds.
+- 2026-12-16, Stage 1 — Definition of Done commands run on macOS aarch64 on the stage's tree before its commit:
+  `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo build --release`, `cargo test` and
+  `cargo test --release` passed (121 unit tests, 8 of the command line, 7 of `kento curves` through the binary,
+  9 stage cases). No stage hash moved, with `float_roundtrip` on.
 
 ## Decisions
-- (none yet)
+- 2026-12-16 — kento owns the trace format and its JSON Schema: [ADR 0001](../design/0001-kento-owns-the-trace-format.md).
+- 2026-12-16 — One settings file, still version 1, for both commands: `names` and `curves` are optional members
+  that `kento pixels` checks and ignores, and `kento curves` needs — because the curve stage must know the frame,
+  the inks and the grids' sizes anyway, and a caller searching for a coarseness rewrites one small file a try.
+  Adding optional members changes no existing setting's meaning, so the version stays.
+- 2026-12-16 — `curves` holds `grid` (1 to 256), `decimals` (0 to 4, 0 if absent), `tolerance` and `min_area` for
+  the inks, an optional `focus` (`boxes` in the frame's units, `detail` 1 to 16), and optional `line` and `spray`,
+  each a `fill`, a `tolerance`, a `min_area` and an optional `least`. A tolerance is 0 to 1,000,000 pixels and an
+  area 0 to 10^12, and the frame times the grid times ten to the `decimals` is at most 2^53 a side, so every
+  coordinate is a whole number a float holds exactly.
+- 2026-12-16 — kento works out what Python's `trace` works out, and the caller what `layers` does: a run in the
+  focus is fitted to `tolerance / detail`, and an ink's patch there kept from `min_area / detail²`, both in kento;
+  the line's and the spray's `least` come from the caller — because Python's `layers` takes them from the
+  artwork's finest level, which kento never sees.
+- 2026-12-16 — A layer's fill is written `#RRGGBB` in capitals, however the settings spell it — because an ink is
+  held as three bytes, and every fill in comic-spec's 108 committed traces is in capitals already (checked
+  2026-12-16), so their text is unchanged.
+- 2026-12-16 — An ink's name is 1 to 64 ASCII letters, digits, `-` or `_`, no two alike, and never `line` or
+  `spray` — because such a name is the same bytes in JSON from Python and from kento, with nothing to escape, and
+  all 98 layer names in the committed traces fit.
+- 2026-12-16 — The grids are read as general binary PGMs (comments and any white space in the header), not only
+  the header kento writes, and then held to the settings: the blocks' or the key's size exactly, every pixel an
+  ink or, in a mask, 0 or 1 — because Stage 6 hands kento grids ImageMagick sorted, written by `trace_art.py`. A
+  mask is read only when `curves` traces it, and a file over 100,001,024 bytes is not read further.
+- 2026-12-16 — `--stages <dir>` on `kento curves` will write text files, numbered as the pixel stage's are: each
+  layer's loops as corners, its sharp corners' indices, and its cubics with each float as 16 hexadecimal digits.
+- 2026-12-16 — `float_roundtrip` is on for every setting, the pixel stage's included: without it `serde_json` read
+  220,082 of 2,000,000 floats written to 17 digits a unit in the last place off (measured with serde_json 1.0.157
+  on macOS aarch64), and four of those are in the test.
 
 ## Corrections
 - (none yet)

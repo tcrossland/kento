@@ -6,7 +6,7 @@ same across platforms. For what kento does and how to run it, see the [README](.
 change must keep are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larger choices are in
 the Decisions section of the [pixel-stage plan](plans/archive/pixel-stage.md).
 
-Last updated 2026-12-16, with the pixel stage complete.
+Last updated 2026-12-16, with the pixel stage complete and the curve stage begun.
 
 ## Two stages
 
@@ -15,9 +15,10 @@ Tracing runs in two stages, and each can be run on its own:
 1. **Pixel work** turns the original into an **ink grid**, each pixel one of a few flat colours (the
    **inks**), and masks for the key line and the spray. This is `kento pixels`.
 2. **Curve fitting** follows the edges of each ink and mask and fits them with Bézier curves, giving SVG path
-   data. It isn't built yet.
+   data. This is `kento curves`, which so far reads and checks the grids and writes the paper's layer; the
+   [curve-fitting plan](plans/curve-fitting.md) has the rest.
 
-Everything below describes the pixel stage.
+Most of what follows describes the pixel stage.
 
 ## The pixel stage
 
@@ -102,9 +103,9 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 
 | Module | What it holds |
 |---|---|
-| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes |
+| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; and `curves`, which checks the grids against the settings and returns the trace's text |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
-| `settings.rs` | The settings schema and `parse`, which refuses an unknown key and checks every value before any pixel work |
+| `settings.rs` | The settings schema for both stages and `parse`, which refuses an unknown key and checks every value before any pixel work |
 | `decode.rs` | JPEG and PNG to 8-bit RGB, with the size limits |
 | `rectify.rs` | The crop, the corners pulled square, the levels and the saturation |
 | `resize.rs` | Lanczos3 resizing in fixed point |
@@ -112,8 +113,9 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 | `blocks.rs` | Sorting into inks: calls the median and the mode, finds the nearest ink in sRGB or Oklab, and keeps inks to boxes |
 | `key.rs` | The line and the spray: the key's grey, its neighbourhood, the thresholds, and the spray kept over its inks |
 | `raster.rs` | The two picture types: `Rgb`, three bytes a pixel, and `Grey`, one byte a pixel |
-| `netpbm.rs` | Writing pictures as binary PPM and PGM |
-| `error.rs` | `Error`: bad settings, or an original that can't be read |
+| `netpbm.rs` | Writing pictures as binary PPM and PGM, and reading a PGM back as a grid |
+| `trace.rs` | The trace: its layers written as compact JSON |
+| `error.rs` | `Error`: bad settings, an original that can't be read, or a grid that can't be |
 
 The library does no input or output of its own: `pixels` takes the original's bytes and the parsed settings, and
 returns named files. The command line writes them. That keeps the library testable without a file system, and
@@ -127,10 +129,14 @@ pixels a side or 150 megapixels, and refused when decoding finds it cut short. A
 too, and the command line reads no more of it than it takes to know that. Each of these ends in an `Error`. The
 command line adds failures to read or write a file, and prints every one as a message.
 
+The curve stage trusts its grids no more than an original. A PGM that is over 100,001,024 bytes, cut short, of
+another size than the settings give, or holding a pixel that is no ink (in a mask, anything but 0 or 1) is refused
+before anything is traced.
+
 | Exit code | Meaning |
 |---|---|
 | 0 | Success: the files were written, or the help or the version was printed |
-| 1 | Bad settings, an original that can't be read or decoded, or a file that can't be written |
+| 1 | Bad settings, an original or a grid that can't be read, or a file that can't be written |
 | 2 | A mistake on the command line |
 
 ## How each step stays the same everywhere
@@ -179,4 +185,5 @@ source and how it was made.
 
 ## Still to come
 
-Curve fitting isn't built yet, and will have a plan of its own.
+The curve stage's outlines, fit and path data, and `kento trace` for both stages in one run: see the
+[curve-fitting plan](plans/curve-fitting.md).
