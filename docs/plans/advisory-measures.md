@@ -133,6 +133,10 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   codes. Suggestions taken: a dead value in `rectify_hashed`, `null` read as absent said in `settings.rs`, a
   refused default size named as the frame, and this plan moved on to Stage 2. Left: `CLAUDE.md`'s two-stage
   overview.
+- 2026-12-16, Stage 1 — review re-run of 271ad72..2c58b1a, light (`low`), `minnel:code-reviewer` on `sonnet` (8 s,
+  21,246 tokens): no Critical, no Warning; both earlier Warnings confirmed fixed. Checks for these commits, on the
+  tree of e93fa68: `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` clean; `cargo test` 218
+  passed (13 curves now); the stage and curve tests on `kento.wasm` passed.
 
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
