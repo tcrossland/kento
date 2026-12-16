@@ -17,9 +17,9 @@ use crate::raster::Rgb;
 
 /// The widest and tallest original read, in pixels.
 pub const MOST_SIDE: u32 = 16_384;
-/// The most pixels an original may have: 100 megapixels, 300 MB once decoded. A run's peak memory is several
-/// times that: about 1.2 to 2 GB at the limit with `--stages`, depending on the format.
-pub const MOST_PIXELS: u64 = 100_000_000;
+/// The most pixels an original may have: 150 megapixels, 450 MB once decoded. A run's peak memory is several
+/// times that. The sizes the settings resize to are held to less (`settings::MOST_SIZE_PIXELS`).
+pub const MOST_PIXELS: u64 = 150_000_000;
 
 /// Whether the JPEG decoder may use the platform's vector instructions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -190,9 +190,19 @@ mod tests {
     }
 
     #[test]
+    fn an_original_at_the_limit_is_read() {
+        let picture = decode(&grey_png(12_000, 12_500)).unwrap();
+        assert_eq!((picture.width, picture.height), (12_000, 12_500));
+    }
+
+    #[test]
     fn an_original_too_large_is_refused_before_it_is_decoded() {
-        let refused = decode(&png_header(12_000, 9_000));
-        assert!(matches!(refused, Err(Error::Decode(why)) if why.contains("12000 × 9000")));
+        let refused = decode(&png_header(12_000, 12_501));
+        assert!(
+            matches!(&refused, Err(Error::Decode(why))
+                if why.contains("12000 × 12501") && why.contains("150 megapixels")),
+            "{refused:?}"
+        );
         let too_wide = decode(&png_header(MOST_SIDE + 1, 1));
         assert!(matches!(too_wide, Err(Error::Decode(why)) if why.contains("16385 × 1")));
     }

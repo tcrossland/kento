@@ -32,7 +32,7 @@ curve fitting follows once that stage is byte-identical across platforms. Its fi
   `sqrt`, `abs`, `floor`, `round` and `mul_add`, as `clippy.toml` lists) and `libm`, and each result is rounded
   to an integer, or only compared, before it touches a pixel.
   Transcendental functions come from the `libm` crate, never `f64::sin` and kin; `clippy.toml` refuses them.
-- **The original is untrusted.** One over 16,384 pixels a side or 100 megapixels is refused from its header,
+- **The original is untrusted.** One over 16,384 pixels a side or 150 megapixels is refused from its header,
   before its pixels are decoded, and a truncated file is refused. Bad input or settings are refused with an
   `Error` and a message during validation; an `assert!` left in the code guards only a condition validation has
   already ensured.

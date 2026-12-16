@@ -11,12 +11,14 @@ outcome to CHANGELOG.md (Unreleased), then delete the line here. Now names the
 active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- [ ] The pixel stage: `kento pixels`, comic-spec's pixel work with our own image operations — plan: docs/plans/pixel-stage.md — feat — value: H, effort: H — why now: comic-spec's trace check fails on drift between two ImageMagick builds
+(none — no active plan)
 
 ## Next
 
 ### Unscheduled
-- (none)
+- [ ] Make the stage pictures only when `--stages` asks for them — debt — value: M, effort: M — why now: every run holds a copy of the decoded original, up to 450 MB
+- [ ] Borrow the original in `rectified` when there is no `region`, rather than copying it — debt — value: M, effort: L — why now: the copy is up to 450 MB
+- [ ] Bound the original file's length before reading it — fix — value: M, effort: L — why now: the whole file is held in memory, however long it is
 
 ## Later / maybe
 - (none)

@@ -45,3 +45,12 @@ Stage 2 (rectify) facts verified 2026-12-15 on the uncommitted tree over 7f632f0
 - Convexity check is a bare `> 0.0` on float cross products, so near-collinear decimal points (for example 0.1 and
   0.2 with 0.3 scaled) can pass; the map then returns flat garbage without an error.
 - sed on macOS needs `sed -i ''`.
+
+Stage 7 (150 MP original, sizes 100 MP) facts, 2026-12-16, uncommitted tree over 4508866:
+- Peak RSS with `--stages`, 12,000 x 12,500 16-bit RGBA PNG, 256 inks, `only`, windows at most: 5.8 GiB (flat
+  file), 7.4 GiB / 8.4 footprint (noise, 1.2 GB file). Worst shape is output of the original's aspect (9,798 x
+  10,206), which makes the between-passes buffer largest; 16,384 x 6,103 is not the worst.
+- main.rs holds the whole file for the whole run, and nothing bounds its length: a small PNG padded to 3 GB
+  decodes and peaks at 3 GB. Any "most an untrusted file can take" claim has to add the file's length.
+- Memory ceilings written in the plan have been understated at both reviews that measured (Stage 3, Stage 7):
+  re-measure them, with `/usr/bin/time -l`, rather than accept them.

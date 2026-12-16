@@ -4,9 +4,9 @@ kento traces a scanned artwork into flat vector shapes, and gives the same bytes
 settings on every machine. This page describes how the code is laid out and how each step keeps its output the
 same across platforms. For what kento does and how to run it, see the [README](../README.md). The rules every
 change must keep are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larger choices are in
-the Decisions section of the [pixel-stage plan](plans/pixel-stage.md).
+the Decisions section of the [pixel-stage plan](plans/archive/pixel-stage.md).
 
-Last updated 2026-12-15, with the pixel stage built (Stage 5 of the plan).
+Last updated 2026-12-16, with the pixel stage complete.
 
 ## Two stages
 
@@ -121,10 +121,10 @@ lets the hashes cover exactly what a caller gets.
 
 ## Errors and exit codes
 
-Settings are checked in full by `settings::parse` before any pixel is decoded. An original is refused from its
-header if it is over 16,384 pixels a side or 100 megapixels, and refused when decoding finds it cut short. Each
-of these ends in an `Error`. The command line adds failures to read or write a file, and prints every one as a
-message.
+Settings are checked in full by `settings::parse` before any pixel is decoded, and the sizes they resize to are
+held to 16,384 pixels a side and 100 megapixels. An original is refused from its header if it is over 16,384
+pixels a side or 150 megapixels, and refused when decoding finds it cut short. Each of these ends in an `Error`.
+The command line adds failures to read or write a file, and prints every one as a message.
 
 | Exit code | Meaning |
 |---|---|
@@ -178,5 +178,4 @@ source and how it was made.
 
 ## Still to come
 
-The [pixel-stage plan](plans/pixel-stage.md) has one stage left: comic-spec's tracer calls kento in place of
-ImageMagick. Curve fitting will have a plan of its own.
+Curve fitting isn't built yet, and will have a plan of its own.

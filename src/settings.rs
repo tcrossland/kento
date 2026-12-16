@@ -4,12 +4,16 @@
 
 use serde::Deserialize;
 
-use crate::decode::{MOST_PIXELS, MOST_SIDE};
+use crate::decode::MOST_SIDE;
 use crate::error::Error;
 use crate::window::MOST_WINDOW;
 
 /// The one version of the settings kento reads.
 pub const VERSION: u32 = 1;
+
+/// The most pixels `blocks`, `key` or the corners' size may have: 100 megapixels. It is below what an original may
+/// have (`decode::MOST_PIXELS`), as the pixel work holds several pictures of these sizes at once.
+pub const MOST_SIZE_PIXELS: u64 = 100_000_000;
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -279,7 +283,7 @@ pub const MOST_FLAT: f64 = 1e-3;
 pub const MOST_SATURATION: f64 = 1000.0;
 
 /// Corners within reach, convex and clockwise, so the map from the square onto them is defined over the whole
-/// square, and a size no larger than an original may be.
+/// square, and a size no larger than kento works at.
 fn corners(c: &Corners) -> Result<(), Error> {
     let [width, height] = c.size;
     sized("the corners' size", width, height)?;
@@ -308,16 +312,16 @@ fn corners(c: &Corners) -> Result<(), Error> {
     Ok(())
 }
 
-/// A size with area, no larger than an original may be.
+/// A size with area, at most `MOST_SIDE` a side and `MOST_SIZE_PIXELS` in all.
 fn sized(what: &str, width: u32, height: u32) -> Result<(), Error> {
     if width == 0 || height == 0 {
         return Err(Error::Settings(format!(
             "{what} is {width} × {height}: it has no area"
         )));
     }
-    if width.max(height) > MOST_SIDE || u64::from(width) * u64::from(height) > MOST_PIXELS {
+    if width.max(height) > MOST_SIDE || u64::from(width) * u64::from(height) > MOST_SIZE_PIXELS {
         return Err(Error::Settings(format!(
-            "{what} is {width} × {height}: it must be at most {MOST_SIDE} a side and {MOST_PIXELS} pixels in all"
+            "{what} is {width} × {height}: it must be at most {MOST_SIDE} a side and {MOST_SIZE_PIXELS} pixels in all"
         )));
     }
     Ok(())
@@ -433,14 +437,17 @@ mod tests {
     }
 
     #[test]
-    fn the_sizes_worked_at_are_no_larger_than_an_original() {
+    fn the_sizes_worked_at_stop_at_100_megapixels() {
         assert!(
             refused(&with(|v| v["blocks"]["width"] = 16_385.into()))
                 .contains("blocks is 16385 × 200")
         );
-        let key =
-            with(|v| v["key"] = serde_json::json!({"width": 12_000, "height": 9_000, "window": 5}));
-        assert!(refused(&key).contains("100000000 pixels in all"));
+        let key = |width: u32| {
+            with(|v| v["key"] = serde_json::json!({"width": width, "height": 10_000, "window": 5}))
+        };
+        assert!(parse(&key(10_000)).is_ok());
+        // an original that size is read: the sizes worked at have their own, lower limit
+        assert!(refused(&key(10_001)).contains("100000000 pixels in all"));
     }
 
     #[test]
@@ -535,10 +542,11 @@ mod tests {
     }
 
     #[test]
-    fn the_corners_size_is_no_larger_than_an_original() {
+    fn the_corners_size_stops_at_100_megapixels() {
         let square = serde_json::json!([[0, 0], [10, 0], [10, 10], [0, 10]]);
         assert!(refused(&with_corners(square.clone(), [16_385, 10])).contains("at most 16384"));
-        assert!(refused(&with_corners(square.clone(), [12_000, 9_000])).contains("at most 16384"));
+        assert!(parse(&with_corners(square.clone(), [10_000, 10_000])).is_ok());
+        assert!(refused(&with_corners(square.clone(), [10_001, 10_000])).contains("at most 16384"));
         assert!(refused(&with_corners(square, [0, 10])).contains("has no area"));
     }
 }
