@@ -304,9 +304,10 @@ Suggested model: Sonnet 5.5.
   `detail` 3, the second's boxes at sides that 140/600 doesn't scale exactly; a first choice of boxes reached no
   loop, so it was moved, and now changes three of the four layers' cubics.
 - 2026-12-16, Stage 3 — The fit on one long loop, through the release binary on macOS aarch64, in a build not
-  committed that fits without `--stages` and counts what it made. The grid is the review's comb at 16,384 × 6,103:
-  the top row, a tooth every third column, and a leaf of one pixel every other row, on alternate sides, so the
-  holes between leaves touch at corners and join the outside. One loop of 133,326,140 points, 16,387 corners and
+  committed that fits without `--stages` and counts what it made. The grid is a comb built to the review's
+  description, not its own grid, at 16,384 × 6,103: the top row, a tooth at every column `x` with `x mod 3 = 0`, and
+  a leaf of one pixel to its right on even rows and to its left on odd rows, so the holes between leaves touch at
+  corners and join the outside. One loop of 133,326,140 points, 16,387 corners and
   111,268 cubics took 931 s, 2.34 GB peak. Nearly all of it is the Douglas-Peucker in `corners` (a sample of the
   running process showed nothing else), which is quadratic here, since each split peels off about one tooth: the
   same comb 1,024, 2,048 and 4,096 wide took 4.1 s, 15.4 s and 59.2 s (150 MB, 297 MB and 590 MB peak). The fit's
@@ -325,10 +326,19 @@ Suggested model: Sonnet 5.5.
   `--stages` at the limit takes about 4.5 GB, not 2.34 (34 bytes a corner measured on a 4,096-wide comb,
   extrapolated); and the reason given for refusing a box with no area is wrong for `x0 == x1`, whose edges hold
   points. Linux awaits CI.
+- 2026-12-16, Stage 3 — After the review: `boxed`'s edges are tested with boxes that hold one loop point on an edge
+  or a corner and boxes that stop short of it, and the test fails if the edges are made strict; a new case,
+  `png-discs`, holds three loops with no corner, compared with Python, and fails if the smooth run's tangent is off
+  by one; the refusal's reason is corrected (the commit that added it gives the wrong one); `Box` is `FocusBox`;
+  the doc on `hypot`, `x**2` and `acos` says what was tested. `--stages` memory, through the release binary on the
+  4,096-wide comb (33,334,588 corners): 1.22 GB peak as reviewed, 913 MB once each loop's text is written in place
+  and its corners dropped before its fit, about 27 bytes a corner, so about 3.7 GB at 133 million (extrapolated, not
+  run). The work budget in the backlog is to bound memory as well as time.
 
 ## Decisions
-- 2026-12-16 — A `curves.focus` box with no area (`x0 >= x1` or `y0 >= y1`) is refused — because no point is ever
-  in one, so it would trace nothing finer, and comic-spec's `entered` refuses one already. A box past the frame is
+- 2026-12-16 — A `curves.focus` box with no area (`x0 >= x1` or `y0 >= y1`) is refused — because comic-spec's
+  `entered` refuses one already, asking for `x0 < x1` and `y0 < y1`, so no artwork has one. (A reversed box holds
+  no point, but one with `x0 == x1` holds the points on its edge.) A box past the frame is
   still allowed, as far as `MOST_REACH`.
 - 2026-12-16 — The fit's stage files are `2-corners-<place>-<name>.txt` and `3-cubics-<place>-<name>.txt`, a line
   for each loop in `1-loops-`, so line n of each is the same loop, every loop fitted before any `min_area`. A

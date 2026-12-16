@@ -16,7 +16,7 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 ## Next
 
 ### Unscheduled
-- A work budget for the fit: count the point visits in `fit.rs`'s Douglas-Peucker and least-squares splits, and refuse a grid past a fixed count with an `Error` — fix — value: H, effort: L — why now: both are quadratic in the worst case, so a crafted 100-megapixel grid runs for tens of minutes (Stage 3's comb); a count, unlike a timeout, is the same on every platform. Set it from the largest count comic-spec's artworks need, measured in Stage 6
+- A work budget for the fit: count the point visits in `fit.rs`'s Douglas-Peucker and least-squares splits, and refuse a grid past a fixed count with an `Error`, sized for memory as well as time (`--stages` at the limit takes about 3.7 GB) — fix — value: H, effort: L — why now: both are quadratic in the worst case, so a crafted 100-megapixel grid runs for tens of minutes (Stage 3's comb); a count, unlike a timeout, is the same on every platform. Set it from the largest count comic-spec's artworks need, measured in Stage 6
 - A first release, v0.1.0, once the README says how to try it — chore — value: M, effort: L — why now: gives visitors a version to cite and download once the repository is public
 
 ## Later / maybe
