@@ -338,6 +338,11 @@ Suggested model: Sonnet 5.5.
   `cargo clippy --all-targets -- -D warnings`, `cargo build --release`, `cargo test` and `cargo test --release`
   passed (145 unit tests, 8 of the command line, 8 of `kento curves` through the binary, 9 stage cases). No stage
   hash moved.
+- 2026-12-16, Stage 3 — Re-run on `f43e57b..5e063aa`, standard: `/code-review medium` (one nit, the record above,
+  fixed in 5e063aa), then the reviewer on Sonnet at medium effort (20 s, 36,062 tokens): no Critical, no Warning. It
+  ran `cargo test --release`, clippy and fmt again (the same counts) and confirmed each earlier finding fixed. One
+  Suggestion, left: the `pow` claim is untested in the repository, though the count behind it is recorded above. No
+  further run is due; later work is checked against the Definition of Done. Linux awaits CI.
 
 ## Decisions
 - 2026-12-16 — A `curves.focus` box with no area (`x0 >= x1` or `y0 >= y1`) is refused — because comic-spec's
