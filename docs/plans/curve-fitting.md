@@ -650,6 +650,16 @@ Suggested model: Sonnet 5.5.
   passed; `cargo test --locked` passed (170 unit, 10 binary, 10 curve, 2 schema, 9 stage); `cargo clippy --locked
   --all-targets -- -D warnings`, natively and for `wasm32-wasip2`, clean; `cargo fmt --check` clean; the unit tests
   in Wasm under Wasmtime passed (170 and 8); the curve and stage tests with `KENTO_WASM` passed (10 and 9).
+- 2026-12-16, Stage 7 — Pre-merge review of `3b03c26..0301c0e`, standard: `/code-review medium` (four nits and one
+  pre-existing), then `minnel:code-reviewer` on Sonnet at medium effort (25 s, 32,723 tokens):
+  no Critical, no Warning. It cited the record of checks on 0301c0e and ran the schema test itself. It rated as
+  Suggestions: `curves`' doc says no two grids are held together, which `trace` doesn't keep, since `pixels` has
+  made them all; the CLI reads the original before the settings are checked for `curves`; the refusal says "trace
+  the grids" when `trace` was given an original; the schema's `d` pattern checks the alphabet and the `M…z` shape,
+  not the numbers, and doesn't say so; the refusal test slices the settings text; and the CLI's `trace` has no
+  test of a failure. It agreed the missing work budget is pre-existing, now reached from an original, and that the
+  backlog's item should name `trace`. Every licence the dev-dependency brings is permissive or offers a permissive
+  choice.
 
 ## Decisions
 - 2026-12-16 — comic-spec runs `kento.wasm` in process through the `wasmtime` Python package, for both stages, from
