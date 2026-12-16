@@ -137,6 +137,12 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   21,246 tokens): no Critical, no Warning; both earlier Warnings confirmed fixed. Checks for these commits, on the
   tree of e93fa68: `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` clean; `cargo test` 218
   passed (13 curves now); the stage and curve tests on `kento.wasm` passed.
+- 2026-12-16, Stage 1 — merged main (the coarseness search) in a6e0d02. Its `search` and the merged curve stage ask
+  for `sortable` before reading the paper's ink, and a library test checks that `search` refuses settings without
+  blocks. Checked by hand against the Definition of Done, as the review's one re-run was spent, on the tree of
+  a6e0d02: `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` clean; `cargo test` 229 passed
+  (192 unit, 12 command line, 14 curves, 2 schema, 9 stages), no stage hash moved; Wasm clippy clean, and the
+  stage and curve tests on `kento.wasm` passed.
 
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
