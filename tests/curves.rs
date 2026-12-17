@@ -346,10 +346,30 @@ fn a_search_finds_what_comic_specs_within_finds() {
                 assert_eq!(ran.status.code(), Some(1), "{case} {n}");
                 assert!(!out.exists(), "a refused search wrote a trace");
                 assert!(ran.stdout.is_empty());
+                let message = format!(
+                    "budget: the coarsest trace, 8 times as coarse, is {} bytes, over the budget of {}",
+                    search["coarsest"], search["budget"]
+                );
+                assert_eq!(said, format!("kento: {message}\n"));
+                // and as a line of JSON, the two sizes beside the same words
+                let ran = kento(&[
+                    "curves".as_ref(),
+                    file.as_path(),
+                    &grids,
+                    "-o".as_ref(),
+                    &out,
+                    "--budget".as_ref(),
+                    budget.as_ref(),
+                    "--finest".as_ref(),
+                    finest.as_ref(),
+                    "--errors".as_ref(),
+                    "json".as_ref(),
+                ]);
+                assert_eq!(ran.status.code(), Some(1), "{case} {n}");
                 assert_eq!(
-                    said,
+                    String::from_utf8(ran.stderr).unwrap(),
                     format!(
-                        "kento: budget: the coarsest trace, 8 times as coarse, is {} bytes, over the budget of {}\n",
+                        "{{\"refused\":\"budget\",\"message\":\"{message}\",\"coarsest\":{},\"budget\":{}}}\n",
                         search["coarsest"], search["budget"]
                     )
                 );
@@ -547,6 +567,69 @@ fn svg_refuses_a_trace_out_of_form_and_one_too_long_unread() {
     );
     assert!(!out.exists());
     std::fs::remove_file(&long).unwrap();
+}
+
+#[test]
+fn errors_json_writes_each_refusal_as_one_line_of_json() {
+    let dir = scratch("errors-json");
+    let run = |args: &[&str]| {
+        let args: Vec<&Path> = args.iter().map(Path::new).collect();
+        let ran = kento(&args);
+        (ran.status.code(), String::from_utf8(ran.stderr).unwrap())
+    };
+    let bad = dir.join("bad.json");
+    std::fs::write(
+        &bad,
+        r##"{"width":4,"height":4,"layers":[{"name":"sea","fill":"#000000","d":"M0 0H1z"}]}"##,
+    )
+    .unwrap();
+    let (bad, out) = (
+        bad.to_str().unwrap(),
+        dir.join("out").to_str().unwrap().to_string(),
+    );
+    let missing = dir.join("none.json");
+    let missing = missing.to_str().unwrap();
+    // a layer's refusal, for draw and svg, the flag before the command or after it
+    let sea =
+        r#"{"refused":"trace","message":"trace: layer sea: 'H' is no command here","layer":"sea"}"#;
+    for args in [
+        vec!["--errors", "json", "svg", bad, "-o", &out],
+        vec!["svg", bad, "-o", &out, "--errors", "json"],
+        vec!["draw", bad, "-o", &out, "--errors", "json"],
+    ] {
+        assert_eq!(run(&args), (Some(1), format!("{sea}\n")), "{args:?}");
+    }
+    // a file it can't read, named as the text form names it
+    let (code, said) = run(&["svg", missing, "-o", &out, "--errors", "json"]);
+    assert_eq!(code, Some(1));
+    let line: serde_json::Value = serde_json::from_str(said.trim_end()).unwrap();
+    assert_eq!(line["refused"], "file");
+    let (_, text) = run(&["svg", missing, "-o", &out]);
+    assert_eq!(
+        format!("kento: {}\n", line["message"].as_str().unwrap()),
+        text
+    );
+    assert_eq!(said.lines().count(), 1);
+    // arguments it can't parse: the reason alone, without the usage
+    assert_eq!(
+        run(&["svg", bad, "--errors", "json"]),
+        (
+            Some(2),
+            "{\"refused\":\"usage\",\"message\":\"svg needs -o <picture.svg>\"}\n".into()
+        )
+    );
+    // --errors text is the default, and a bad form is refused as text, with the usage
+    assert_eq!(
+        run(&["svg", bad, "-o", &out, "--errors", "text"]),
+        run(&["svg", bad, "-o", &out])
+    );
+    let (code, said) = run(&["svg", bad, "-o", &out, "--errors", "yaml"]);
+    assert_eq!(code, Some(2));
+    assert!(
+        said.starts_with("kento: --errors is text or json, not yaml\n\nusage: kento"),
+        "{said}"
+    );
+    assert!(!dir.join("out").exists());
 }
 
 #[test]
