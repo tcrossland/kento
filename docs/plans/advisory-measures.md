@@ -258,6 +258,15 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   - Checks on the tree of e147ecc: `cargo build --release` clean; `cargo test` 264 passed (223 unit, 14 command line,
     16 curves, 2 schema, 9 stages); clippy native and `wasm32-wasip2`, and `cargo fmt --check`, clean; the Wasm
     unit tests (223 and 12) and the stage and curve tests on `kento.wasm` passed.
+- 2026-12-17, Stage 3 — review re-run of 445d1a8..d9937ea, thorough (`high`): `/code-review` at `high` (in this
+  session, four nits), then `minnel:code-reviewer` on `sonnet` (830 s, 73,147 tokens). No Critical findings; the
+  first review's fixes confirmed, ten mutants killed, the reach equal to Python's at every width, and the table's
+  native JPEG rows measured again within 0.4 s. One Warning: the focus bound counts area, but a box's SSIM costs
+  per row whatever its width, so 40,000 boxes 1 pixel wide and 10,000 tall, within the bound, took 185 s
+  natively against the table's 62 s. Suggestions: the 25 s a box adds holds for the trace rows only; the
+  `--line` mask's size is checked after the colour drawing, not before anything is drawn as CLAUDE.md says;
+  CLAUDE.md's edited lines unwrapped; a mutant counted twice in the plan; "which" ambiguous in the README; and
+  the finiteness comment wider than its check.
 
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
