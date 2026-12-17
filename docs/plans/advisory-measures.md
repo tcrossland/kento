@@ -255,7 +255,7 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   - Unit tests for the ink grid's box scaling, `stray`'s direction and a box under a pixel; each of the
     reviewer's three surviving mutants, and a box's least pixel, now fails one. `score` checks in debug builds
     that each score is finite, and the `expect` on the JSON says what it guards.
-  - Checks on the final tree: `cargo build --release` clean; `cargo test` 264 passed (223 unit, 14 command line,
+  - Checks on the tree of e147ecc: `cargo build --release` clean; `cargo test` 264 passed (223 unit, 14 command line,
     16 curves, 2 schema, 9 stages); clippy native and `wasm32-wasip2`, and `cargo fmt --check`, clean; the Wasm
     unit tests (223 and 12) and the stage and curve tests on `kento.wasm` passed.
 
