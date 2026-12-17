@@ -636,11 +636,12 @@ fn errors_json_writes_each_refusal_as_one_line_of_json() {
     assert_eq!(code, Some(1));
     let line: serde_json::Value = serde_json::from_str(said.trim_end()).unwrap();
     assert_eq!(line["refused"], "grid", "{said}");
-    // arguments it can't parse: the reason alone, without the usage
+    // arguments it can't parse: the reason alone, without the usage, with exit 2 (under WASI only failure)
+    let usage = Some(if common::in_wasm() { 1 } else { 2 });
     assert_eq!(
         run(&["svg", bad, "--errors", "json"]),
         (
-            Some(2),
+            usage,
             "{\"refused\":\"usage\",\"message\":\"svg needs -o <picture.svg>\"}\n".into()
         )
     );
@@ -650,7 +651,7 @@ fn errors_json_writes_each_refusal_as_one_line_of_json() {
         run(&["svg", bad, "-o", &out])
     );
     let (code, said) = run(&["svg", bad, "-o", &out, "--errors", "yaml"]);
-    assert_eq!(code, Some(2));
+    assert_eq!(code, usage);
     assert!(
         said.starts_with("kento: --errors is text or json, not yaml\n\nusage: kento"),
         "{said}"
