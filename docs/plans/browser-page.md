@@ -186,6 +186,11 @@ Suggested model: Sonnet 5.5 (workflow and docs, checked once deployed).
   string that isn't JSON is posted as a crash. Taken: a run with fewer than two inks says why; the architecture
   says the browser reads the picture for its size before kento's limits apply. Left: a note on surveyed inks
   overwriting a swatch edit made during the survey, which `open()` replacing the worker keeps to one picture.
+- 2026-12-17 — Stage 3 re-run, 105fb15..fad775d, standard (Sonnet, medium effort, 16 s, 25,271 tokens): no
+  Critical or Warning, both Warnings fixed as described, three Suggestions. Taken in the next commit: once the page
+  gives up on a worker it runs nothing until a picture is opened, which resets the count and starts afresh. Left:
+  counting a worker script that fails to load, which nothing restarts, so it doesn't loop. Checked after: the
+  page loads and traces, and opening the discs traces them.
 
 ## Decisions
 - 2026-12-17 — The diff's white point, `score::DIFFERENCE_AT`, is 0.5 in Lab on `colour`'s scale: half of black
