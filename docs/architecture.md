@@ -192,6 +192,18 @@ it touches a focus box, and its sharp corners, which no tolerance changes; of a 
 which no try keeps, only its area and its count of points. The best try so far is kept as layers, and the trace
 written once at the end.
 
+## Making the reference
+
+`kento rectify` runs the pixel stage's first steps, decoding, rectifying and resizing, and writes the picture.
+Its time and memory grow with the original and the size asked for, each held to its bounds. At the largest,
+measured as the scores are below:
+
+| Run | Native | `kento.wasm` |
+|---|---|---|
+| A 100-megapixel JPEG of noise at 10,000 × 10,000 | 4.5 s, 1.97 GB | 5.7 s, 1,920 MiB |
+| The same at 16,384 × 6,103, the widest size allowed | 4.0 s, 1.50 GB | 5.1 s, 1,472 MiB |
+| A flat 16-bit RGBA PNG of 150 megapixels at 10,000 × 10,000 | 3.2 s, 2.53 GB | 4.2 s, 3,008 MiB |
+
 ## Drawing a trace
 
 `src/draw.rs` draws a trace in five steps, each in integers:
