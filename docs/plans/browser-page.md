@@ -1,0 +1,128 @@
+# Plan: a browser page for kento   (approved 2026-12-17)
+
+**Status:** in progress — Stage 1 of 4
+
+## Goal
+
+A page in the browser where anyone can open an image, move kento's settings and watch three pictures change:
+the rectified original (before), the drawn trace (after), and where they differ (diff). The trace can be pinned
+and compared with the next. The page offers the SVG and the settings that made it. kento runs in the visitor's
+browser, so their image never leaves their machine. It is served by GitHub Pages from this repository, and it
+gives the bytes CI makes ([ADR 0004](../design/0004-a-browser-page-runs-kento-through-wasm-bindgen.md)).
+
+## Out of scope
+
+- A server: everything runs in the browser.
+- Settings the page doesn't show as controls (`rectify`, `key`, `line`, `spray`, `only`). They can still be
+  pasted as JSON, but the page draws no control for them.
+- comic-spec's move to `kento compare` for its `--diffs`: a line for comic-spec's backlog, not done here.
+- A framework or a bundler for the page.
+
+---
+
+## Stage 0 — The plan and ADR 0004   [done]
+Suggested model: Sonnet 5.5 (prose from settled decisions).
+- [x] This plan, named under "Now (this plan)" in `docs/backlog.md` — files: `docs/plans/browser-page.md`,
+  `docs/backlog.md`
+- [x] ADR 0004, the engine, with its alternatives — files: `docs/design/0004-*.md`
+- Acceptance: a light review finds nothing Critical.
+
+## Stage 1 — Difference pictures: `kento score --diff` and `kento compare`   [current]
+Suggested model: Opus 5.5. The diff's scale is a judgement, the command reads untrusted input, and its output is
+held to an invariant.
+
+Two comparisons, each kento's own bytes: a trace against its original, graded, and a trace against another
+trace, exact.
+
+- [ ] `score::difference(reference, drawn) -> Grey`: each pixel's Lab distance, as `colour` measures it
+  (`lab`, `squared` in `src/score.rs`), as `round(255 · min(1, d / D))`, white the most different. `D` is a
+  constant, chosen by measuring the fixtures' traces so a typical trace uses the range, and recorded here. Floats
+  only through `sqrt` and `+ − × ÷`, rounded once before they touch a pixel — files: `src/score.rs`
+- [ ] `kento score <settings> <original> <trace> --diff <picture.pgm>`, built on `lib::traced` and `lib::score`,
+  its refusals checked before the original is read — files: `src/lib.rs`, `src/main.rs`
+- [ ] `draw::compare(a, b, size) -> (Rgb, u64)`, and `kento compare <a.json> <b.json> -o <picture.ppm> [--size
+  WxH]`, which prints the pixels that differ and their share as a line of JSON. The picture is `a` faded toward
+  white where the two are the same, marked where they differ, with comic-spec's `difference_pixels`
+  (`scripts/trace_art.py:1952`) fade (0.7, rounded half to even as Python's `round` is) and mark (`#E0102F`).
+  comic-spec draws at its frame times `DIFF_SCALE`, which it passes as `--size`. Frames that differ are refused
+  without `--size`. Both traces are read as `draw` reads one, and `MOST_DRAW_STEPS` covers both drawings — files:
+  `src/draw.rs`, `src/main.rs`
+- [ ] Tests:
+  - the diff: the same pictures give 0, black against white gives 255;
+  - compare: a trace against itself, and two traces differing in one layer;
+  - compare against comic-spec's `difference_pixels` on the fixture traces, byte for byte;
+  - stage hashes for the diffs and for one compared pair;
+  - command-line refusals.
+- [ ] Docs: README, architecture ("Scoring a trace", "Drawing a trace"), CHANGELOG
+- Acceptance: the Definition of Done. The stage hashes only gain the new outputs. A thorough review finds nothing
+  Critical. If the two halves prove large, they go on two branches, the comparison of traces first.
+
+## Stage 2 — The `web/` crate   [not started]
+Suggested model: Sonnet 5.5. The pattern (`fuzz/`, the stage hashes) is settled, and the hashes check it. Moves
+up to Opus if the build's output differs from a stage hash.
+- [ ] A crate of its own, as `fuzz/` is, with `kento = { path = ".." }` and `wasm-bindgen` pinned exactly, at the
+  version kento's lock already holds for a test dependency (0.2.130 today); its own workspace and `Cargo.lock`,
+  held to kento's lock by CI's lock-agreement step; built for `wasm32-unknown-unknown` with `+simd128` and never
+  relaxed SIMD — files: `web/`, `.cargo/config.toml`, `.github/workflows/ci.yml`
+- [ ] Bindings, thin over `src/lib.rs`, each taking bytes and the settings as JSON text. They cover:
+  - `rectified`, as RGBA, and `drawn`, as RGBA;
+  - `survey`;
+  - `trace`, with the search when a budget is given;
+  - `svg`;
+  - `scores`, `diff` and `compare`.
+
+  A refusal reaches JavaScript as its `--errors json` line.
+- [ ] A Node test that loads the `--target nodejs` build, runs the stage fixtures and compares each output with
+  `tests/fixtures/stages.sha256`, run by a `web` job in CI with `wasm-bindgen-cli` at the version read from
+  `web/Cargo.lock` — files: `web/test/stages.mjs`, `.github/workflows/ci.yml`
+- Acceptance: the Node test passes on the same hashes as the native builds and `kento.wasm`. A standard review
+  finds nothing Critical.
+
+## Stage 3 — The page   [not started]
+Suggested model: Opus 5.5 (interaction and visual judgement).
+- [ ] Plain HTML, CSS and JavaScript modules, with kento in a Web Worker — files: `web/page/`
+- [ ] Open an image by picker or drop, or one of kento's fixture pictures
+- [ ] Controls:
+  - the number of inks, with `survey` suggesting a palette and each swatch editable;
+  - detail (the blocks' size);
+  - smoothing (median, mode);
+  - coarseness (tolerance, least area);
+  - optionally a size budget.
+
+  Changes are debounced, and a newer trace supersedes one still running.
+- [ ] Panes:
+  - before, after and diff;
+  - a wipe between before and after;
+  - the scores;
+  - pin a trace and compare the current one with it (`compare`), with both traces' scores;
+  - the stage pictures on request.
+- [ ] Take away the SVG, the settings JSON, and the `kento trace` command that makes the same trace
+- [ ] A frame cap, set from a measurement, so a trace takes seconds
+- Acceptance: checked in the browser at desktop width and 375 px, in light and dark. The SVG and settings it
+  offers make the same SVG through `kento trace`. A standard review finds nothing Critical.
+
+## Stage 4 — Publish   [not started]
+Suggested model: Sonnet 5.5 (workflow and docs, checked once deployed).
+- [ ] A workflow that builds `web/` and the page and deploys to GitHub Pages, on each release and on demand,
+  never on a pull request. The page names the kento version it was built from — files:
+  `.github/workflows/page.yml`
+- [ ] Pages enabled for the repository with the source "GitHub Actions", a step in the repository's settings
+  that the maintainer takes
+- [ ] README: a link near the top and a line in "Try it". CHANGELOG Added. The backlog item goes.
+- Acceptance: the live page traces a fixture. A standard review of the workflow, which holds deploy permissions,
+  finds nothing Critical.
+
+---
+
+## Deviations
+
+## Decisions
+- 2026-12-17 — The page runs kento through a wasm-bindgen crate, held to the stage hashes — see ADR 0004.
+- 2026-12-17 — GitHub Pages from this repository, deployed by CI — no server to run, and the page is public
+  beside the code it shows.
+- 2026-12-17 — The diff picture is kento's own (`score --diff`), not the page's — the same bytes everywhere, and
+  of use on the command line and to comic-spec.
+- 2026-12-17 — Comparing two traces (`kento compare`) is part of this plan, not a later item — pinning a trace
+  and seeing what a change did is what the page most needs, and comic-spec's `--diffs` does the same in Python.
+
+## Corrections
