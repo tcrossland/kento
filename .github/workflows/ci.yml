@@ -153,9 +153,11 @@ jobs:
           key: cargo-wasm32-unknown-unknown-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'web/Cargo.lock') }}
           restore-keys: cargo-wasm32-unknown-unknown-
       - name: Install wasm-bindgen-cli ${{ steps.bindgen.outputs.version }}
+        env:
+          VERSION: ${{ steps.bindgen.outputs.version }}
         run: |
-          if ! wasm-bindgen --version 2>/dev/null | grep -qx "wasm-bindgen ${{ steps.bindgen.outputs.version }}"; then
-            cargo install wasm-bindgen-cli --version "${{ steps.bindgen.outputs.version }}" --locked --force
+          if ! wasm-bindgen --version 2>/dev/null | grep -qx "wasm-bindgen $VERSION"; then
+            cargo install wasm-bindgen-cli --version "$VERSION" --locked --force
           fi
           wasm-bindgen --version
           node --version

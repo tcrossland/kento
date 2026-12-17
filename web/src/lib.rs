@@ -262,6 +262,17 @@ pub fn score(
 ) -> Result<Made, JsValue> {
     let run = || {
         let settings = settings(settings_text)?;
+        // the command line's refusals, so a line or a diff is never dropped unseen
+        if trace.is_none() && line.is_some() {
+            return Err(Error::Asked(
+                "--line scores a trace's line: give the trace".into(),
+            ));
+        }
+        if trace.is_none() && diff {
+            return Err(Error::Asked(
+                "--diff shows where a trace differs: give the trace".into(),
+            ));
+        }
         let Some(trace) = trace else {
             kento::sortable(&settings)?;
             let mapped = kento::mapped(original, &settings)?;

@@ -701,20 +701,21 @@ which is pure Rust.
   WASI 0.2 imposes two limits, which those tests allow for: a program's exit is only success or failure, so under
   Wasmtime a command-line mistake exits 1, not 2; and arguments are strings, so a path that isn't UTF-8 is refused
   before kento starts.
-- **The web job** builds the browser page's crate, `web/` ([ADR 0004](design/0004-a-browser-page-runs-kento-through-wasm-bindgen.md)),
-  for `wasm32-unknown-unknown` with the same `simd128` and never relaxed SIMD, and makes its Node bindings with
-  `wasm-bindgen-cli` at the version `web/Cargo.lock` pins for `wasm-bindgen`. The crate is a binding a command,
-  thin over the library: each takes bytes and the settings' text and gives back the bytes the command line would
-  write, its folder's files and the line it would print, or throws the line `--errors json` writes. Its lock is
-  held to kento's, as the fuzz crate's is. `web/test/kento.mjs` stands in for the command line over it under Node,
-  reading and writing the files, and with `KENTO_WEB` naming it the stage and curve tests start it in place of the
-  binary, so the page's build is held to the same hashes and expected files. The tests of the command line's own
-  behaviour are skipped, its exit codes, what it reads before what, its messages about files and `--work`: the
-  page has none of them, and `std::time` has no clock on `wasm32-unknown-unknown`, so the fit is never timed
-  there. To run it locally, from the repository's root, with Node and the target installed:
+- **The web job** builds the browser page's crate, `web/` ([ADR
+  0004](design/0004-a-browser-page-runs-kento-through-wasm-bindgen.md)), for `wasm32-unknown-unknown` with the same
+  `simd128` and never relaxed SIMD, and makes its Node bindings with `wasm-bindgen-cli` at the version
+  `web/Cargo.lock` pins for `wasm-bindgen`. The crate has a binding for each command, thin over the library: each
+  takes bytes and the settings' text and gives back the bytes the command line would write, its folder's files and
+  the line it would print, or throws the line `--errors json` writes. Its lock is held to kento's, as the fuzz
+  crate's is. `web/test/kento.mjs` stands in for the command line over it under Node, reading and writing the files,
+  and with `KENTO_WEB` naming it the stage and curve tests start it in place of the binary, so the page's build is
+  held to the same hashes and expected files. The tests of the command line's own behaviour are skipped, its exit
+  codes, what it reads before what, its messages about files and `--work`: the page has none of them, and `std::time`
+  has no clock on `wasm32-unknown-unknown`, so the fit is never timed there. To run it locally, from the repository's
+  root, with Node and the target installed:
 
   ```bash
-  cargo install wasm-bindgen-cli --version 0.2.130 --locked && cargo build --locked --release --manifest-path web/Cargo.toml --target wasm32-unknown-unknown --target-dir target && wasm-bindgen --target nodejs --out-dir web/pkg target/wasm32-unknown-unknown/release/kento_web.wasm && KENTO_WEB="$PWD/web/test/kento.mjs" cargo test --locked --release --test stages every_stage
+  cargo install wasm-bindgen-cli --locked --version "$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/"/, "", $3); print $3 }' web/Cargo.lock)" && cargo build --locked --release --manifest-path web/Cargo.toml --target wasm32-unknown-unknown --target-dir target && wasm-bindgen --target nodejs --out-dir web/pkg target/wasm32-unknown-unknown/release/kento_web.wasm && KENTO_WEB="$PWD/web/test/kento.mjs" cargo test --locked --release --test stages every_stage
   ```
 - **A release**, once published, builds `kento.wasm` from its tag with no cache (`.github/workflows/release.yml`),
   checks that the tag names the version it reports, and runs the stage and curve tests on that file, with a
