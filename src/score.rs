@@ -130,6 +130,45 @@ pub fn scored(reference: &Rgb, drawn: &Rgb, boxes: &[[f64; 4]]) -> Scores {
     scores
 }
 
+/// The distance in Lab, on `lab`'s scale, at which `difference` shows a pixel white: half of black from white. On
+/// the curve fixtures' traces against their references, half the pixels are under 0.03, nine in ten under 0.2 and
+/// 99 in 100 under 0.56, so the typical error shows dark grey to mid-grey and about one pixel in a hundred is white.
+pub const DIFFERENCE_AT: f64 = 0.5;
+
+/// Where a trace drawn at the reference's size differs from it: each pixel the distance in Lab between the two,
+/// `round(255 × d / DIFFERENCE_AT)`, and 255 from `DIFFERENCE_AT` on, so black is the same colour. The scale is
+/// fixed, not stretched to each picture, so two differences can be compared.
+pub fn difference(reference: &Rgb, drawn: &Rgb) -> Grey {
+    assert_eq!(
+        (reference.width, reference.height),
+        (drawn.width, drawn.height)
+    );
+    let linear = linear_table();
+    let (mut la, mut lb) = (
+        Labs {
+            linear: &linear,
+            last: None,
+        },
+        Labs {
+            linear: &linear,
+            last: None,
+        },
+    );
+    let pixels = reference.data.as_chunks::<3>().0.iter();
+    let data = pixels
+        .zip(drawn.data.as_chunks::<3>().0)
+        .map(|(&a, &b)| {
+            let d = squared(la.of(a), lb.of(b)).sqrt();
+            // rounded once, from under 255.5 since d is under DIFFERENCE_AT, before it is a pixel
+            match d < DIFFERENCE_AT {
+                true => (255.0 * d / DIFFERENCE_AT).round() as u8,
+                false => 255,
+            }
+        })
+        .collect();
+    Grey::new(reference.width, reference.height, data)
+}
+
 /// The ink grid's picture, `mapped`, scored against `picture`, the two the same size. `boxes` are the focus
 /// boxes in the frame, `frame` its size: they are scaled to the picture's.
 pub fn mapped(picture: &Rgb, mapped: &Rgb, boxes: &[[f64; 4]], frame: [u32; 2]) -> Mapped {
@@ -607,6 +646,27 @@ mod tests {
 
     fn flat(width: u32, height: u32, rgb: [u8; 3]) -> Rgb {
         Rgb::new(width, height, rgb.repeat((width * height) as usize))
+    }
+
+    #[test]
+    fn the_same_picture_differs_nowhere_and_black_from_white_everywhere() {
+        let white = flat(3, 2, [255, 255, 255]);
+        let same = difference(&white, &white);
+        assert_eq!((same.width, same.height), (3, 2));
+        assert_eq!(same.data, [0; 6]);
+        assert_eq!(difference(&flat(3, 2, [0, 0, 0]), &white).data, [255; 6]);
+    }
+
+    #[test]
+    fn a_difference_is_its_distance_in_lab_on_a_fixed_scale() {
+        // black against greys whose L* is 16.1, 25.3, 49.6 and 50.03: 255 × L / 50, rounded, and white from
+        // half of black to white on, as an independent CIE formula in Python gives them
+        let black = flat(1, 1, [0, 0, 0]);
+        let against = |v: u8| difference(&black, &flat(1, 1, [v, v, v])).data[0];
+        assert_eq!([40, 60, 118, 119].map(against), [82, 129, 253, 255]);
+        // it is a distance: the same either way round
+        let grey = flat(1, 1, [60, 60, 60]);
+        assert_eq!(difference(&grey, &black).data[0], 129);
     }
 
     /// A pseudo-random byte stream, the same on every run.

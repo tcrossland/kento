@@ -18,7 +18,7 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
        kento draw <trace.json> -o <picture.ppm> [--size WxH] [--mask <layer>]
        kento svg <trace.json> -o <picture.svg>
        kento compare <a.json> <b.json> -o <picture.ppm> [--size WxH]
-       kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>]
+       kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>] [--diff <picture.pgm>]
        kento survey <settings.json> <original> --colours N [--size WxH] [--focus]
                     [--accents N | --more N]
        kento measure <settings.json> <original> [--size WxH]
@@ -89,6 +89,9 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             covers (kept) and how much of the trace's lies off it (stray), within 1.5 thousandths of
             its width rounded to hundredths, as comic-spec gives ImageMagick. The trace is drawn a
             second time for its line
+  --diff    write where the trace differs from the original as a PGM at the frame's size: each pixel
+            the distance in CIELAB between the two, black where they are the same, white from half of
+            black to white on
   survey    a first palette for an original, as a line of JSON on standard output: the picture
             rectify makes at WxH, the frame's size if --size is not given, smoothed by a 3 x 3
             median, its colours reduced to at most N by Wu's quantiser and each pixel counted to the
@@ -162,6 +165,7 @@ enum Asked {
         original: PathBuf,
         trace: Option<PathBuf>,
         line: Option<PathBuf>,
+        diff: Option<PathBuf>,
     },
     Survey {
         settings: PathBuf,
@@ -204,6 +208,8 @@ struct Parsed {
     mask: Option<String>,
     /// The mask that followed `--line`.
     line: Option<PathBuf>,
+    /// The picture that followed `--diff`.
+    diff: Option<PathBuf>,
     /// The number that followed `--colours`.
     colours: Option<u32>,
     /// The number that followed `--accents`.
@@ -225,7 +231,7 @@ struct Takes {
     size: bool,
     /// Whether the command takes `--mask`.
     mask: bool,
-    /// Whether the command takes `--line`.
+    /// Whether the command takes `--line` and `--diff`.
     line: bool,
     /// Whether the command takes `--colours` and `--focus`.
     survey: bool,
@@ -246,6 +252,7 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
     let (mut paths, mut out, mut stages, mut work, mut size) =
         (Vec::new(), None, None, false, None);
     let (mut budget, mut finest, mut mask, mut line) = (None, None, None, None);
+    let mut diff = None;
     let (mut colours, mut accents, mut more, mut focus) = (None, None, None, false);
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
@@ -300,6 +307,7 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
                 mask = Some(name.to_string());
             }
             Some("--line") if takes.line => line = Some(value("--line", "mask")?),
+            Some("--diff") if takes.line => diff = Some(value("--diff", "file")?),
             Some(option @ ("--colours" | "--accents" | "--more")) if takes.survey => {
                 let given = rest
                     .next()
@@ -338,6 +346,7 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
         finest,
         mask,
         line,
+        diff,
         colours,
         accents,
         more,
@@ -558,6 +567,7 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 out,
                 stages,
                 line,
+                diff,
                 ..
             } = parsed(
                 &args[1..],
@@ -585,11 +595,15 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
             if trace.is_none() && line.is_some() {
                 return Err("--line scores a trace's line: give the trace".into());
             }
+            if trace.is_none() && diff.is_some() {
+                return Err("--diff shows where a trace differs: give the trace".into());
+            }
             Ok(Asked::Score {
                 settings,
                 original,
                 trace,
                 line,
+                diff,
             })
         }
         Some("survey") => {
@@ -931,11 +945,12 @@ fn svg(trace: &Path, out: &Path) -> Result<(), Failed> {
 }
 
 /// A trace scored against its original, or without one the ink grid against its picture, as a line of JSON on
-/// standard output.
+/// standard output; with `diff`, where the trace differs from its original, written there as a PGM.
 fn score(
     settings: &Path,
     original: &Path,
     trace: Option<&Path>,
+    diff: Option<&Path>,
     line: Option<&Path>,
 ) -> Result<(), Failed> {
     let settings = settings_at(settings)?;
@@ -966,7 +981,16 @@ fn score(
             let traced = kento::traced(&settings, &text, line.as_ref())?;
             drop(text);
             let original = read_at_most(original, MOST_BYTES)?;
-            let scores = kento::score(original, &settings, traced)?;
+            let scores = match diff {
+                Some(out) => {
+                    let (scores, difference) =
+                        kento::score_and_difference(original, &settings, traced)?;
+                    let bytes = kento::netpbm::pgm(&difference, 255);
+                    std::fs::write(out, bytes).map_err(|e| Failed::file(out, e))?;
+                    scores
+                }
+                None => kento::score(original, &settings, traced)?,
+            };
             serde_json::to_string(&scores)
         }
         None => {
@@ -1099,10 +1123,12 @@ fn main() -> ExitCode {
             original,
             trace,
             line,
+            diff,
         }) => finished(score(
             &settings,
             &original,
             trace.as_deref(),
+            diff.as_deref(),
             line.as_deref(),
         )),
         Ok(Asked::Survey {
@@ -1468,6 +1494,7 @@ mod tests {
                 original: "o.jpg".into(),
                 trace: Some("t.json".into()),
                 line: Some("l.pgm".into()),
+                diff: None,
             })
         );
         assert_eq!(
@@ -1477,6 +1504,17 @@ mod tests {
                 original: "o.jpg".into(),
                 trace: None,
                 line: None,
+                diff: None,
+            })
+        );
+        assert_eq!(
+            asked(&args("score s.json o.jpg t.json --diff d.pgm")),
+            Ok(Asked::Score {
+                settings: "s.json".into(),
+                original: "o.jpg".into(),
+                trace: Some("t.json".into()),
+                line: None,
+                diff: Some("d.pgm".into()),
             })
         );
         for (line, said) in [
@@ -1491,6 +1529,14 @@ mod tests {
             (
                 "score s.json o.jpg --line l.pgm",
                 "--line scores a trace's line: give the trace",
+            ),
+            (
+                "score s.json o.jpg --diff d.pgm",
+                "--diff shows where a trace differs: give the trace",
+            ),
+            (
+                "score s.json o.jpg t.json --diff",
+                "--diff needs a file (write ./-name for one whose name starts with -)",
             ),
             (
                 "score s.json o.jpg t.json -o out.json",
@@ -1510,6 +1556,7 @@ mod tests {
             ),
             // only score takes a line
             ("draw t.json -o d.ppm --line l.pgm", "unknown option --line"),
+            ("draw t.json -o d.ppm --diff d.pgm", "unknown option --diff"),
         ] {
             assert_eq!(asked(&args(line)).unwrap_err(), said, "{line}");
         }

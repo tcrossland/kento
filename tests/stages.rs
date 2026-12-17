@@ -434,6 +434,26 @@ fn score_hashed(case: &str, original: &str) -> Vec<(String, String)> {
             (file.to_string(), sha256(&ran.stdout))
         })
         .collect();
+    // the trace again with --diff: the same scores, and the difference picture
+    let diff = dir.join("diff.pgm");
+    let mut args = vec![Path::new("score"), &settings, &original, &trace];
+    if line.exists() {
+        args.extend([Path::new("--line"), &line]);
+    }
+    args.extend([Path::new("--diff"), &diff]);
+    let ran = kento(&args);
+    assert!(
+        ran.status.success(),
+        "score-{case} diff.pgm: {}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    let without = found.iter().find(|(file, _)| file == "trace.json").unwrap();
+    assert_eq!(
+        sha256(&ran.stdout),
+        without.1,
+        "score-{case}: --diff moved the scores"
+    );
+    found.push(("diff.pgm".into(), sha256(&std::fs::read(&diff).unwrap())));
     found.sort();
     found
 }

@@ -69,9 +69,10 @@ XML would need escaped, and names aren't written. It draws nothing, so the bound
 a pixel at a time, as comic-spec's `--diffs` pictures do: what a change of settings did to a trace. See
 [Comparing two traces](#comparing-two-traces).
 
-`kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>]` scores a trace against the original it
-was traced from, as a line of JSON on standard output: the trace drawn at the frame's size against the reference
-at it. The trace is drawn, and its line compared, before the original is read. Without a trace it scores the ink
+`kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>] [--diff <picture.pgm>]` scores a trace
+against the original it was traced from, as a line of JSON on standard output: the trace drawn at the frame's size
+against the reference at it. The trace is drawn, and its line compared, before the original is read. With
+`--diff` it also writes where the two differ, as a picture. Without a trace it scores the ink
 grid `pixels` sorts, painted in its inks, against the picture it was sorted from: what the inks and the smoothing
 cost before anything is traced. See [Scoring a trace](#scoring-a-trace).
 
@@ -332,6 +333,13 @@ two are the same. Floats use `+ − × ÷`, `sqrt` and `libm`, in the order of t
   what ImageMagick's disk keeps, `d² ≤ ⌊r²⌋`. `d²` comes from an exact squared Euclidean distance transform in
   integers, Felzenszwalb and Huttenlocher's two passes, so its time doesn't grow with r. `kept` is the share of the
   original's line near the trace's, and `stray` the share of the trace's far from the original's.
+
+With `--diff`, `score::difference` writes where the trace differs from the reference, a PGM at the frame's size:
+each pixel the distance in Lab between the two, on `colour`'s scale, as `round(255 × d / 0.5)`, and 255 from 0.5
+on (`score::DIFFERENCE_AT`, half of black from white). The scale is fixed rather than stretched to each picture,
+so two differences can be compared. On the curve fixtures' 16 traces against their references, half the pixels
+are under 0.03, nine in ten under 0.2 and 99 in 100 under 0.56: the typical error shows dark grey to mid-grey,
+and about one pixel in a hundred is white. The picture adds a byte a pixel to the score's memory.
 
 On the curve fixtures kento's scores match ImageMagick's `compare` (RMSE in Lab, DSSIM, and comic-spec's accents
 and line sums) on the same two pictures to the precision comic-spec prints, but for two that differ by 0.01.

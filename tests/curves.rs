@@ -918,8 +918,12 @@ fn score_refuses_what_it_can_before_it_reads_the_original() {
         refused(&[&ok, &none, &trace, Path::new("--line"), &line]),
         "kento: the line's size is 16385 × 1: it must be at most 16384 a side and 100000000 pixels in all\n"
     );
-    // and then the original, which isn't there
+    // and then the original, which isn't there, with no difference picture written
     assert!(refused(&[&ok, &none, &trace]).starts_with(&format!("kento: {}", none.display())));
+    let diff = dir.join("diff.pgm");
+    let said = refused(&[&ok, &none, &trace, Path::new("--diff"), &diff]);
+    assert!(said.starts_with(&format!("kento: {}", none.display())));
+    assert!(!diff.exists());
 }
 
 #[test]

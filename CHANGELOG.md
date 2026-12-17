@@ -6,6 +6,7 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ### Added
 
+- `kento score --diff <picture.pgm>` writes where a trace differs from its original, as distances in CIELAB on a fixed scale.
 - `kento compare <a.json> <b.json> -o <picture.ppm>` shows where two traces differ, as comic-spec's `--diffs` pictures do, and prints the pixels that differ and their share.
 
 ## [0.3.0] - 2026-12-17

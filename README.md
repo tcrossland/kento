@@ -41,7 +41,7 @@ It also makes the measures that guide a person's choice of settings, so that the
 | Reference | the rectified original at any size |
 | Drawing | a trace drawn as a picture, each layer filled and laid in turn |
 | Comparison | two traces drawn and compared a pixel at a time, as a picture and a count of the pixels that differ |
-| Scores | a drawn trace, or the picture mapped to the inks, against the reference: colour, structure, the most saturated pixels, the line and the focus boxes |
+| Scores | a drawn trace, or the picture mapped to the inks, against the reference: colour, structure, the most saturated pixels, the line and the focus boxes, and a picture of where the trace differs |
 | Palette survey | the picture reduced to a few colours, as a first palette |
 | Kind | the colour, line and gradients that suggest what kind of picture an artwork is |
 
@@ -114,6 +114,12 @@ wasmtime run --dir . kento.wasm score tests/fixtures/curves/jpeg-line-spray/sett
 ```
 
 Each prints a line of JSON, every score 0 for the same picture but `kept`, which is 1: `colour`, the root mean square difference in CIELAB times 100; `structure`, the structural dissimilarity, (1 − SSIM)/2; `accents`, `colour` over the original's most saturated hundredth; `focus`, over the settings' focus boxes, each scored on its own (the boxes together may cover at most four times the frame, each box and the frame counted with 5 pixels more every way); and `line`, how much of the original's line the trace's covers (`kept`) and how much of the trace's lies off it (`stray`).
+
+**Where the trace differs.** The same score, also writing a picture at the frame's size of where the trace differs from its original: black where they are the same, and lighter as the colours grow apart in CIELAB, white from half of black from white on. The scale is the same for every picture, so two can be compared:
+
+```bash
+wasmtime run --dir . kento.wasm score tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg great-wave.json --diff great-wave-diff.pgm
+```
 
 **A palette survey.** The original's colours at 400 pixels wide, smoothed by a 3 × 3 median and reduced to at most 8, as a first palette to choose inks from; then 8 of 64 colours chosen for being far apart as well as common, so that a small shape in a colour of its own keeps an ink; then 2 colours to add to the settings' inks, chosen the same way from 64 over its focus boxes alone:
 
