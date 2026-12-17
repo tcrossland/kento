@@ -327,6 +327,19 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   colour" overstates it, as one cell's pixels can go to two palette colours; the `median3` test still in
   `score.rs`; and a clearer message for `--focus` with no boxes. An independent Python port of Wu's quantiser
   matched the JSON on 210 cases.
+- 2026-12-17, Stage 4 — the review's findings, all fixed in 951a171:
+  - `--focus` boxes are refused once they cover more than four times the picture at its size (see Decisions);
+    a refusal test covers whole-frame boxes and boxes that round away in a frame of one pixel. Settings with no
+    focus boxes get their own message.
+  - Unit tests for the green-before-blue cut tie (it fails on the reviewer's mutant) and for overflow at 10⁸
+    pixels in a test build.
+  - `surveyed` and `within` are `pub(crate)`; the `median3` test moved to `window.rs`; the architecture page says
+    both comparisons are in 192 bits; README, `--help` and the architecture page say colours alike in the top
+    six bits share a box, as a cell's pixels may still be counted under two colours.
+- 2026-12-17, Stage 4 — checks on 951a171: `cargo build --release` clean; `cargo test` 279 passed (236 unit,
+  15 command line, 17 curves, 2 schema, 9 stages), no hash moved; clippy native and `wasm32-wasip2`, and
+  `cargo fmt --check`, clean; the Wasm unit tests (236 and 13) and the stage and curve tests on `kento.wasm`
+  passed. The fixes are checked against the findings by hand: no Critical finding, so no re-run is due.
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
   trace is half of every score, and `--levels` decides on the structure score; with rsvg's raster neither is the
@@ -359,5 +372,10 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   drawing is held to `MOST_DRAW_STEPS` as `kento draw`'s is (at 100 megapixels, 21 layers), twice with `--line`,
   which draws the line layer again. (Amended after the review: it said the trace's content set none of the work.)
   At 100 megapixels, with four boxes over the whole frame, it takes 62 s natively and 145 s in `kento.wasm`.
+- 2026-12-17 — A survey's focus boxes may cover the picture four times in all, overlaps counted each time, counted
+  at the size asked for and with no margin — because the mask is made there, a row's fill for each row of each
+  box, and a box that rounds away in the frame may still cover the picture at a larger size, so the score's bound
+  in the frame would not hold it. A fill is at least a pixel wide, so area alone bounds the work. (Added after the
+  review.)
 
 ## Corrections
