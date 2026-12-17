@@ -116,7 +116,7 @@ Each prints a line of JSON: `pixels`, how many were counted, and `colours`, ligh
 wasmtime run --dir . kento.wasm measure tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --size 600x400
 ```
 
-It prints a line of JSON, each measure from 0 to 1: `colour`, the middle pixel's chroma (max − min of its channels); `line`, the share of pixels darker than the median of their 9 × 9 neighbourhood by over 9%; and from the gradients by central differences after a 3 × 3 median, `edge`, the one a tenth of pixels exceed, `texture`, the middle one, and `spread`, the steepest tenth's share of them all.
+It prints a line of JSON: `colour`, the middle pixel's chroma (max − min of its channels), over 255; `line`, the share of pixels darker than the median of their 9 × 9 neighbourhood by over 9%; and from the gradients by central differences after a 3 × 3 median, `edge`, the one a tenth of pixels exceed, and `texture`, the middle one, each over 510 as comic-spec scales them, so at most about 0.71; and `spread`, the steepest tenth's share of them all. The picture is rectified as the settings say, levels and saturation included: to measure an original as comic-spec does, give settings with no `rectify.levelled` and a `rectify.saturation` of 100, its default.
 
 **Settings.** A JSON object, with every size in pixels:
 

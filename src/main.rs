@@ -83,11 +83,12 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
   --colours how many colours at most, 1 to 256
   --focus   count only the pixels in the settings' focus boxes, scaled from the frame, each once
   measure   what kind of picture an original is, as a line of JSON on standard output, of the
-            picture rectify makes at WxH, the frame's size if --size is not given: colour, the
-            middle pixel's chroma; line, the share of pixels darker than their 9 x 9 median by over
-            9%; and of the gradients by central differences after a 3 x 3 median, edge, the one a
-            tenth of pixels exceed, texture, the middle one, and spread, the steepest tenth's share
-            of them all. Each is 0 to 1. Its settings need no inks or blocks";
+            picture rectify makes at WxH, the frame's size if --size is not given, its levels and
+            saturation included: colour, the middle pixel's chroma; line, the share of pixels
+            darker than their 9 x 9 median by over 9%; and of the gradients by central differences
+            after a 3 x 3 median, edge, the one a tenth of pixels exceed, texture, the middle one,
+            and spread, the steepest tenth's share of them all. Each is 0 to 1, but edge and
+            texture are over 510 and at most about 0.71. Its settings need no inks or blocks";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq)]

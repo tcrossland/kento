@@ -1,5 +1,7 @@
-//! What kind of picture an artwork is (`kento measure`): five numbers, each from 0 to 1, that comic-spec's
-//! `suggested` sorts into a kind. Every per-pixel step is an integer, the medians and ranks are found from
+//! What kind of picture an artwork is (`kento measure`): five numbers that comic-spec's `suggested` sorts into a
+//! kind, each 0 or more, `colour`, `line` and `spread` at most 1, and `edge` and `texture` at most √2 / 2.
+//! The picture is rectified as its settings say, its levels and saturation included: comic-spec measures an
+//! original with neither. Every per-pixel step is an integer, the medians and ranks are found from
 //! histograms, and each measure becomes a float only at its last division, or for `spread` in a sum of square roots
 //! taken in a fixed order, so the same picture gives the same numbers on every platform.
 
@@ -17,10 +19,10 @@ pub struct Measures {
     /// The share of pixels darker than the median of their 9 × 9 neighbourhood by over 9% of full scale: a key
     /// block's line, a woodcut's strokes.
     pub line: f64,
-    /// The gradient that one pixel in ten exceeds, over its full scale of 510: high where flat inks meet at hard
-    /// edges.
+    /// The gradient that one pixel in ten exceeds, over 510 as comic-spec scales it, so at most √2 / 2, about
+    /// 0.71: high where flat inks meet at hard edges.
     pub edge: f64,
-    /// The middle pixel's gradient, over 510: high where paint stands in ridges or dots all over.
+    /// The middle pixel's gradient, over 510 as `edge` is: high where paint stands in ridges or dots all over.
     pub texture: f64,
     /// The steepest tenth of pixels' share of all gradient: low where texture is everywhere.
     pub spread: f64,
@@ -192,6 +194,18 @@ mod tests {
         // with 8, the steepest tenth is the one at rank 7, half the gradient
         let step = plane(10, 3, |x, _| if x >= 5 { 255 } else { 0 });
         assert_eq!(gradient(&step), (0.5, 0.0, 0.5));
+    }
+
+    #[test]
+    fn the_gradients_are_taken_after_a_3_by_3_median_and_the_line_before_it() {
+        // one dark pixel in a flat field: the line finds it, and the median clears it before the gradients
+        let m = measured(&greys(
+            11,
+            11,
+            |x, y| if (x, y) == (5, 5) { 0 } else { 200 },
+        ));
+        assert_eq!(m.line, 1.0 / 121.0);
+        assert_eq!((m.edge, m.texture, m.spread), (0.0, 0.0, 0.0));
     }
 
     #[test]

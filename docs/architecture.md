@@ -53,8 +53,8 @@ only the pixels in the settings' focus boxes are counted. Its settings need no i
 [Surveying a palette](#surveying-a-palette).
 
 `kento measure <settings.json> <original> [--size WxH]` measures what kind of picture an original is, as a line of
-JSON on standard output: five numbers from 0 to 1 of the reference at the size asked for, the frame's if none is.
-Its settings need no inks or blocks. See [Measuring a picture](#measuring-a-picture).
+JSON on standard output: five numbers of the reference at the size asked for, the frame's if none is, its levels
+and saturation included. Its settings need no inks or blocks. See [Measuring a picture](#measuring-a-picture).
 
 The trace's format is kento's ([ADR 0001](design/0001-kento-owns-the-trace-format.md)), and
 [`schema/trace.schema.json`](../schema/trace.schema.json) defines it: a width and a height, and layers from the
@@ -339,14 +339,15 @@ ImageMagick and its own `gradient`.
   neighbourhood by over 9% (`key::grey`, `medianed`, `darker` and `thresholded`).
 - **`edge`, `texture` and `spread`** come from each interior pixel's gradient by central differences on the grey
   of the 3 × 3 median: the gradient at rank n · 9 / 10 and at n / 2, over 510, and the steepest tenth's share of
-  their sum. A picture under 3 pixels a side has none, and these are 0.
+  their sum. 510 is comic-spec's divisor, so `edge` and `texture` are at most √2 / 2. A picture under 3 pixels a
+  side has no interior, and these are 0.
 
 Every per-pixel step is an integer. The gradients' squares are counted in a histogram, so the ranks are exact and
 the root is taken once, at the end. `spread` adds each square's count times its root in ascending order, so its
 sums take the same steps everywhere. Each measure becomes a float at its last division.
 
-On comic-spec's 24 artworks whose originals are to hand, each of kento's measures is within 0.005 of
-ImageMagick's, and 23 of the 24 suggest the same kind. The plan's Deviations have the table.
+On 24 of comic-spec's artworks, each of kento's measures is within 0.005 of ImageMagick's, and 23 of the 24
+suggest the same kind. The plan's Deviations have the table.
 
 A measure's time and memory grow with its size, at most the frame's bounds. At the largest, measured as the scores
 are:
