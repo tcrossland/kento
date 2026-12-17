@@ -718,12 +718,12 @@ pub enum Choice {
     More(u32),
 }
 
-/// The pixels a survey counts, refused before the original is read if the size, `colours` or the count `choice`
-/// asks for is out of bounds, or it asks for more inks and the settings have none, or with `focus` if there are no focus boxes, none has a pixel in the picture, or they cover more than
+/// The pixels a survey counts. Refused before the original is read if the size, `colours` or the count `choice`
+/// asks for is out of bounds, or `choice` asks for more inks and the settings have none. With `focus`, refused
+/// too if there are no focus boxes, none has a pixel in the picture, or they cover more than
 /// `score::MOST_FOCUS_FRAMES` times the picture in all, overlaps counted each time. With `focus`, the settings'
-/// focus boxes scaled from
-/// the frame to the picture's size and made whole pixels as comic-spec's `box_pixels` makes them; without it,
-/// none, for every pixel.
+/// focus boxes scaled from the frame to the picture's size and made whole pixels as comic-spec's `box_pixels`
+/// makes them; without it, none, for every pixel.
 pub fn survey_checked(
     settings: &Settings,
     size: Option<[u32; 2]>,
