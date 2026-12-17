@@ -25,6 +25,7 @@ pub mod path;
 pub mod raster;
 pub mod rectify;
 pub mod resize;
+pub mod score;
 pub mod settings;
 pub mod trace;
 pub mod window;
@@ -611,6 +612,95 @@ pub fn picture(
     drop(original);
     let flat = rectify::rectified(decoded, &settings.rectify)?;
     Ok(resize::resized(&flat, width, height))
+}
+
+/// The settings' focus boxes, in the frame, or none.
+pub fn focus_boxes(settings: &Settings) -> &[[f64; 4]] {
+    settings
+        .curves
+        .as_ref()
+        .and_then(|c| c.focus.as_ref())
+        .map_or(&[], |f| &f.boxes)
+}
+
+/// A trace drawn to be scored (`traced`), before the original is read.
+#[derive(Debug, Clone)]
+pub struct Traced {
+    drawn: raster::Rgb,
+    line: Option<score::Line>,
+}
+
+/// The first half of a trace's score: the trace drawn at the frame's size, and with `line`, the original's line as a
+/// mask of 0 and 1, the trace's `line` layer drawn at its size and the two compared. It needs no original, so a
+/// trace that can't be drawn is refused before one is read.
+pub fn traced(
+    settings: &Settings,
+    trace: &[u8],
+    line: Option<&raster::Grey>,
+) -> Result<Traced, Error> {
+    let frame = picture_size(settings, None)?;
+    score::focus_checked(focus_boxes(settings), frame)?;
+    let drawn = match draw::drawn(trace, Some(frame), None)? {
+        draw::Picture::Colour(drawn) => drawn,
+        draw::Picture::Mask(_) => unreachable!("a trace without a mask is drawn in colour"),
+    };
+    let line = match line {
+        Some(there) => {
+            let size = [there.width, there.height];
+            draw::size_checked("the line's size", size)?;
+            let traced = match draw::drawn_layer(trace, size, settings::OVERS[0])? {
+                // a pixel is the line's where the layer covers at least half of it
+                Some(coverage) => {
+                    let bits = coverage.data.iter().map(|&c| u8::from(c >= 128)).collect();
+                    raster::Grey::new(size[0], size[1], bits)
+                }
+                None => raster::Grey::new(size[0], size[1], vec![0; there.data.len()]),
+            };
+            Some(score::line(there, &traced))
+        }
+        None => None,
+    };
+    Ok(Traced { drawn, line })
+}
+
+/// A trace scored against the original it was traced from (`score::Scores`): the trace `traced` drew against the
+/// original rectified at the frame's size, as `picture` makes it. The bytes of the original are taken.
+pub fn score(
+    original: Vec<u8>,
+    settings: &Settings,
+    traced: Traced,
+) -> Result<score::Scores, Error> {
+    let reference = picture(original, settings, None)?;
+    Ok(score::Scores {
+        line: traced.line,
+        ..score::scored(&reference, &traced.drawn, focus_boxes(settings))
+    })
+}
+
+/// The ink grid scored against the picture it was sorted from (`score::Mapped`), as `pixels` sorts it at the
+/// blocks' size: what the inks and the smoothing cost before anything is traced. The settings need inks and
+/// blocks, and are looked at before the original is decoded.
+pub fn mapped(original: Vec<u8>, settings: &Settings) -> Result<score::Mapped, Error> {
+    let b = sortable(settings)?;
+    score::focus_checked(focus_boxes(settings), settings.frame)?;
+    let decoded = decode::decode(&original)?;
+    drop(original);
+    let flat = rectify::rectified(decoded, &settings.rectify)?;
+    let sized = resize::resized(&flat, b.width, b.height);
+    drop(flat);
+    let grid = blocks::sorted(sized.clone(), b, settings).grid;
+    let painted = grid
+        .data
+        .iter()
+        .flat_map(|&ink| settings.inks[usize::from(ink)].0)
+        .collect();
+    let painted = raster::Rgb::new(grid.width, grid.height, painted);
+    Ok(score::mapped(
+        &sized,
+        &painted,
+        focus_boxes(settings),
+        settings.frame,
+    ))
 }
 
 /// Both stages on one original: the trace `curves` makes of the grids `pixels` makes, which are handed over in

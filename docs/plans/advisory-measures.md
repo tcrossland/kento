@@ -70,19 +70,19 @@ choices). Sonnet 5.5 would do once the rasteriser's design is written down.
 
 ## Stage 3 — Scores   [current]
 Suggested model: Opus 5.5 (Lab and SSIM defined in floats every platform agrees on, and how they are written).
-- [ ] `kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>]`, JSON on standard output
-- [ ] The reference: Stage 1 at the frame's size. The trace: drawn by Stage 2
-- [ ] `colour`: RMSE in CIELAB (D65), normalised as ImageMagick documents, times 100; sRGB to linear by a table
+- [x] `kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>]`, JSON on standard output
+- [x] The reference: Stage 1 at the frame's size. The trace: drawn by Stage 2
+- [x] `colour`: RMSE in CIELAB (D65), normalised as ImageMagick documents, times 100; sRGB to linear by a table
       made with `libm::pow`, `f(t)` by `libm::cbrt`
-- [ ] `structure`: DSSIM, (1 − SSIM)/2, with Gaussian 11 × 11 weights (σ 1.5) in fixed point, window sums in
+- [x] `structure`: DSSIM, (1 − SSIM)/2, with Gaussian 11 × 11 weights (σ 1.5) in fixed point, window sums in
       integers, per channel then the mean
-- [ ] `accents`: `colour` over the reference's most saturated 1% after a 3 × 3 median, by Oklab chroma, the
+- [x] `accents`: `colour` over the reference's most saturated 1% after a 3 × 3 median, by Oklab chroma, the
       earlier pixel first among equals
-- [ ] `focus`: over `curves.focus.boxes`, colour as the root mean square and structure as the mean, weighted by
+- [x] `focus`: over `curves.focus.boxes`, colour as the root mean square and structure as the mean, weighted by
       area
-- [ ] `--line`: `kept` and `stray` against the trace's line drawn at the mask's size, each dilated by a disk of
+- [x] `--line`: `kept` and `stray` against the trace's line drawn at the mask's size, each dilated by a disk of
       radius 1.5 thousandths of the width (at least 1), tested in integers
-- [ ] Without a trace: the picture mapped to the inks at the blocks size against `3-blocks-sized.ppm`
+- [x] Without a trace: the picture mapped to the inks at the blocks size against `3-blocks-sized.ppm`
       (comic-spec's `mapped_colour` and `mapped_focus`)
 - Acceptance: identical pictures score 0; hand-worked cases for each score; the JSON's bytes hashed and the same
   everywhere; the fixtures' scores set beside ImageMagick's in Deviations.
@@ -204,6 +204,29 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   51.0.1 passed (211 and 11), and the stage and curve tests on `kento.wasm` passed against the same hashes.
 - 2026-12-17, Stage 2 — merged as PR #25 (23c3c0f) once CI passed on 44f9790: Linux x86_64 and aarch64 and
   Wasm, so the 20 `draw-` hashes are the same on every platform.
+- 2026-12-17, Stage 3 — SSIM's four factors are made in `f64` from exact `u64` pieces (the window sums' products
+  and differences), each converted once, rather than each factor an exact `i128` made `f64` once, as planned:
+  converting 128-bit integers took 3.6 s of a 100-megapixel score. Identical windows still give exactly 1, as
+  each pair of factors is made by the same steps.
+- 2026-12-17, Stage 3 — the accents' 3 × 3 median is a network of 19 exchanges (`score::median3`), not
+  `window::median`, whose histogram took 4.6 s at 100 megapixels. A test checks the two give the same bytes.
+- 2026-12-17, Stage 3 — added: settings whose focus boxes cover more than the frame's area in all are refused
+  before the original is read, by `score` with or without a trace. Nothing bounded the boxes' count, and each is
+  scored as a picture of its own.
+- 2026-12-17, Stage 3 — `kento score` scored beside ImageMagick 7: the same two pictures (kento's reference and
+  drawing at the frame's size) through comic-spec's own `difference` and `line_difference`, ImageMagick's in
+  brackets. Every score matches to the digits comic-spec prints, but for two that differ by 0.01:
+
+  | Case | colour | structure | accents | line kept, stray |
+  |---|---|---|---|---|
+  | jpeg-line-spray | 9.75 (9.75) | 0.2229 (0.2229) | 14.20 (14.20) | 0.914, 0.000 (0.914, 0.000) |
+  | jpeg-only | 10.58 (10.58) | 0.2586 (0.2586) | 15.59 (15.59) | |
+  | progressive | 8.93 (8.93) | 0.2411 (0.2411) | 11.70 (11.70) | |
+  | jpeg-444 | 8.06 (8.06) | 0.2182 (0.2182) | 12.74 (12.74) | |
+  | jpeg-grey | 8.66 (8.66) | 0.2156 (0.2156) | 6.37 (6.37) | |
+  | png-line-spray | 6.54 (6.53) | 0.0771 (0.0771) | 1.58 (1.59) | 0.868, 0.000 (0.868, 0.000) |
+  | png-no-windows | 5.27 (5.27) | 0.0710 (0.0710) | 1.58 (1.59) | |
+  | png-discs | 2.93 (2.93) | 0.0225 (0.0225) | 10.84 (10.84) | |
 
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
@@ -223,5 +246,13 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   and a pixel laid or emptied, 40 a point read and scaled, 12 a line and 6 a cell piece — because one count then
   bounds the time whichever work a trace asks for: 2^32 steps take at most 4.8 s there, as `MOST_VISITS` does for
   the curve stage. (Amended after the review: the first weights left out reading and scaling the points.)
+- 2026-12-17 — A score's windows are centred on every pixel, the picture's edge pixels repeated beyond it, as
+  ImageMagick's edge virtual pixels do — because a focus box may be smaller than a window, and every box must have
+  a score.
+- 2026-12-17 — A score's focus boxes may cover the frame once in all — because each is scored as a picture of its
+  own, and a bound on their total area bounds the work they add; an artwork's boxes are a face or a head.
+- 2026-12-17 — `kento score` has no work limit beyond the frame's size, as `pixels` has none — because its work
+  is set by the frame and the focus boxes, both bounded by the settings, not by the original's or the trace's
+  content. At 100 megapixels it takes 31 s natively and 71 s in `kento.wasm`.
 
 ## Corrections

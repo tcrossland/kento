@@ -4,7 +4,7 @@ A command-line program that traces a scanned artwork into flat vector shapes, an
 
 The name is from Japanese woodblock printing: *kentō* are the registration marks cut into every block, so that each colour prints in exactly the same place.
 
-**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data, and `kento trace` runs both stages in one go. `kento rectify` writes the rectified original at any size, and `kento draw` draws a trace.
+**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data, and `kento trace` runs both stages in one go. `kento rectify` writes the rectified original at any size, `kento draw` draws a trace, and `kento score` scores it against its original.
 
 ## What it does
 
@@ -44,7 +44,7 @@ It also makes the measures that guide a person's choice of settings, so that the
 | Palette survey | the picture reduced to a few colours, as a first palette |
 | Kind | the colour, line and gradients that suggest what kind of picture an artwork is |
 
-The reference and the drawing are available now, as `kento rectify` and `kento draw`; the others are being added a command at a time.
+The reference, the drawing and the scores are available now, as `kento rectify`, `kento draw` and `kento score`; the others are being added a command at a time.
 
 It is not a general image library, and it does not use the GPU: floating-point results on a GPU vary by driver and hardware, which is the drift this program exists to remove.
 
@@ -93,6 +93,14 @@ wasmtime run --dir . kento.wasm rectify tests/fixtures/curves/jpeg-line-spray/se
 ```bash
 wasmtime run --dir . kento.wasm draw great-wave.json -o great-wave-drawn.ppm --size 400x269 && wasmtime run --dir . kento.wasm draw great-wave.json -o great-wave-line.pgm --size 400x269 --mask line
 ```
+
+**The scores.** The trace from the steps above scored against its original, with its line against the line `pixels` wrote to `out/`; then, with no trace, the ink grid against the picture it was sorted from:
+
+```bash
+wasmtime run --dir . kento.wasm score tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg great-wave.json --line out/line.pgm && wasmtime run --dir . kento.wasm score tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg
+```
+
+Each prints a line of JSON, every score 0 for the same picture: `colour`, the root mean square difference in CIELAB times 100; `structure`, the structural dissimilarity, (1 − SSIM)/2; `accents`, `colour` over the original's most saturated hundredth; `focus`, over the settings' focus boxes; and `line`, how much of the original's line the trace's covers (`kept`) and how much of the trace's lies off it (`stray`).
 
 **Settings.** A JSON object, with every size in pixels:
 
