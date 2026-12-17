@@ -702,11 +702,17 @@ enum Form {
 }
 
 /// The arguments without `--errors` and its value, which any command takes anywhere, and the form it asks for.
+/// `--mask`'s value is a layer's name, which may be `--errors`, so it is passed on as it is.
 fn errors_form(args: &[OsString]) -> Result<(Vec<OsString>, Form), String> {
     let mut rest = Vec::with_capacity(args.len());
     let mut form = Form::Text;
     let mut given = args.iter();
     while let Some(arg) = given.next() {
+        if arg == "--mask" {
+            rest.push(arg.clone());
+            rest.extend(given.next().cloned());
+            continue;
+        }
         if arg != "--errors" {
             rest.push(arg.clone());
             continue;
@@ -1685,6 +1691,28 @@ mod tests {
         assert_eq!(
             form("svg t.json -o t.svg --errors xml").unwrap_err(),
             "--errors is text or json, not xml"
+        );
+        // a value that isn't UTF-8 is named, not taken for no value (made as Unix makes one; WASI has no such
+        // constructor)
+        #[cfg(unix)]
+        {
+            let mut given = args("svg t.json -o t.svg --errors");
+            given.push(std::os::unix::ffi::OsStringExt::from_vec(
+                b"\xffjson".to_vec(),
+            ));
+            assert_eq!(
+                errors_form(&given).unwrap_err(),
+                "--errors is text or json, not \u{fffd}json"
+            );
+        }
+        // a layer named --errors, given to --mask, stays the mask's
+        assert_eq!(
+            form("draw t.json -o d.pgm --mask --errors --errors json"),
+            Ok((args("draw t.json -o d.pgm --mask --errors"), Form::Json))
+        );
+        assert_eq!(
+            form("draw t.json -o d.pgm --mask --errors"),
+            Ok((args("draw t.json -o d.pgm --mask --errors"), Form::Text))
         );
     }
 

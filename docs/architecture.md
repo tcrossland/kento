@@ -516,9 +516,10 @@ one try frees for the next.
 
 With `--errors json`, given anywhere among a command's arguments, a refusal's line on standard error is one JSON
 object in place of `kento: ` and its message. Under WASI 0.2 a program's exit is only success or failure, so the
-line is how a caller running `kento.wasm` tells one refusal from another without reading the words. Lines a run
-writes before it is refused, such as `--work`'s, come first, and a refusal is always the last line. The exit codes
-are as above. Without the flag, or with `--errors text`, the messages are unchanged.
+line is how a caller running `kento.wasm` tells one refusal from another without reading the words. A refusal is
+always the last line: `--work`'s lines are written only by a run that succeeds. The exit codes are as above.
+Without the flag, or with `--errors text`, the messages are unchanged. `--mask`'s value is a layer's name, so
+`--mask --errors` masks a layer named `--errors`.
 
 Each line has `refused`, the kind, and `message`, the text `kento: ` is followed by in the text form; for `usage`,
 the reason without the usage. The keys come in the order below, and those a refusal hasn't are left out.
