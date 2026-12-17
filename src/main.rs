@@ -711,9 +711,9 @@ fn errors_form(args: &[OsString]) -> Result<(Vec<OsString>, Form), String> {
             rest.push(arg.clone());
             continue;
         }
-        form = match given.next().and_then(|v| v.to_str()) {
-            Some("text") => Form::Text,
-            Some("json") => Form::Json,
+        form = match given.next().map(|v| v.to_string_lossy()) {
+            Some(v) if v == "text" => Form::Text,
+            Some(v) if v == "json" => Form::Json,
             Some(other) => return Err(format!("--errors is text or json, not {other}")),
             None => return Err("--errors needs text or json".into()),
         };
@@ -763,7 +763,7 @@ fn pixels(settings: &Path, original: &Path, out: &Path, stages: bool) -> Result<
 
 /// Writes each file into `dir`, which is made if there is none.
 fn written<'a>(dir: &Path, files: impl Iterator<Item = &'a kento::File>) -> Result<(), Failed> {
-    std::fs::create_dir_all(dir).map_err(|e| Failed::file(&dir, e))?;
+    std::fs::create_dir_all(dir).map_err(|e| Failed::file(dir, e))?;
     for (name, bytes) in files {
         let path = dir.join(name);
         std::fs::write(&path, bytes).map_err(|e| Failed::file(&path, e))?;
@@ -794,7 +794,7 @@ fn curves(
     if let Some(stages) = stages {
         written(stages, made.stages.iter())?;
     }
-    std::fs::write(out, made.trace).map_err(|e| Failed::file(&out, e))?;
+    std::fs::write(out, made.trace).map_err(|e| Failed::file(out, e))?;
     // once the trace is written, so a run that fails reports no work
     if work {
         for (name, effort) in &made.effort {
@@ -812,7 +812,7 @@ fn searched(settings: &Path, dir: &Path, out: &Path, search: Search) -> Result<(
         read_at_most(&dir.join(name), MOST_GRID_BYTES).map_err(|f| Error::Grid(f.to_string()))
     };
     let found = kento::search(&settings, grid, search.budget, search.finest)?;
-    std::fs::write(out, found.trace).map_err(|e| Failed::file(&out, e))?;
+    std::fs::write(out, found.trace).map_err(|e| Failed::file(out, e))?;
     // serde_json writes the shortest digits that read back as the same double
     println!("{}", serde_json::json!({ "by": found.by }));
     Ok(())
@@ -826,7 +826,7 @@ fn trace(settings: &Path, original: &Path, out: &Path) -> Result<(), Failed> {
     kento::sortable(&settings)?;
     let original = read_at_most(original, MOST_BYTES)?;
     let made = kento::trace(original, &settings)?;
-    std::fs::write(out, made).map_err(|e| Failed::file(&out, e))
+    std::fs::write(out, made).map_err(|e| Failed::file(out, e))
 }
 
 /// The original rectified and resized, written as a PPM.
@@ -841,7 +841,7 @@ fn rectify(
     kento::picture_size(&settings, size)?;
     let original = read_at_most(original, MOST_BYTES)?;
     let made = kento::picture(original, &settings, size)?;
-    std::fs::write(out, kento::netpbm::ppm(&made)).map_err(|e| Failed::file(&out, e))
+    std::fs::write(out, kento::netpbm::ppm(&made)).map_err(|e| Failed::file(out, e))
 }
 
 /// The trace drawn, written as a PPM, or as a PGM of one layer's coverage.
@@ -861,14 +861,14 @@ fn draw(
         Picture::Colour(rgb) => kento::netpbm::ppm(&rgb),
         Picture::Mask(grey) => kento::netpbm::pgm(&grey, 255),
     };
-    std::fs::write(out, bytes).map_err(|e| Failed::file(&out, e))
+    std::fs::write(out, bytes).map_err(|e| Failed::file(out, e))
 }
 
 /// The trace written as an SVG.
 fn svg(trace: &Path, out: &Path) -> Result<(), Failed> {
     let text = read_at_most(trace, kento::draw::MOST_TRACE_FILE)?;
     let written = kento::svg::svg(&text)?;
-    std::fs::write(out, written).map_err(|e| Failed::file(&out, e))
+    std::fs::write(out, written).map_err(|e| Failed::file(out, e))
 }
 
 /// A trace scored against its original, or without one the ink grid against its picture, as a line of JSON on

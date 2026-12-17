@@ -527,7 +527,7 @@ the reason without the usage. The keys come in the order below, and those a refu
 |---|---|---|
 | `settings` | The settings are bad | |
 | `original` | The original can't be decoded | |
-| `trace` | A trace can't be read, or isn't in the schema's form | `layer`, when it is one layer's name, fill or path data |
+| `trace` | A trace can't be read, or isn't in the schema's form | `layer`, when it is one layer's fill or path data; a bad name is quoted only in the message |
 | `grid` | A grid can't be read, or isn't the one the settings describe | |
 | `work` | A run would pass a work limit | `layer` (the curve stage's), `limit` (`visits`, `points`, `loop-points`, `trace-bytes`, `stage-bytes` or `draw-steps`) and `most`, the limit |
 | `asked` | A size or layer asked for is out of bounds or missing | |

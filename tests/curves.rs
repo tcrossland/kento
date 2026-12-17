@@ -610,6 +610,32 @@ fn errors_json_writes_each_refusal_as_one_line_of_json() {
         text
     );
     assert_eq!(said.lines().count(), 1);
+    // settings that aren't UTF-8, and a grid that isn't there, each named as kento's own kind
+    let settings = dir.join("settings.json");
+    std::fs::write(&settings, b"\xff").unwrap();
+    let settings = settings.to_str().unwrap();
+    let (code, said) = run(&["rectify", settings, missing, "-o", &out, "--errors", "json"]);
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        said,
+        format!("{{\"refused\":\"settings\",\"message\":\"{settings}: not UTF-8 text\"}}\n")
+    );
+    let (file, _) = sorted(&dir, SETTINGS);
+    let empty = dir.join("empty");
+    std::fs::create_dir_all(&empty).unwrap();
+    let file = file.to_str().unwrap();
+    let (code, said) = run(&[
+        "curves",
+        file,
+        empty.to_str().unwrap(),
+        "-o",
+        &out,
+        "--errors",
+        "json",
+    ]);
+    assert_eq!(code, Some(1));
+    let line: serde_json::Value = serde_json::from_str(said.trim_end()).unwrap();
+    assert_eq!(line["refused"], "grid", "{said}");
     // arguments it can't parse: the reason alone, without the usage
     assert_eq!(
         run(&["svg", bad, "--errors", "json"]),
