@@ -20,6 +20,7 @@ pub mod error;
 pub mod fit;
 pub mod key;
 pub mod loops;
+pub mod measure;
 pub mod netpbm;
 pub mod path;
 pub mod raster;
@@ -780,6 +781,22 @@ pub fn survey(
     let smoothed = window::median3(&picture(original, settings, size)?);
     let counted = regions.map(|regions| survey::within(&regions, smoothed.width, smoothed.height));
     Ok(survey::surveyed(&smoothed, counted.as_deref(), colours))
+}
+
+/// Refused before the original is read if the size is out of bounds.
+pub fn measure_checked(settings: &Settings, size: Option<[u32; 2]>) -> Result<(), Error> {
+    picture_size(settings, size).map(|_| ())
+}
+
+/// What kind of picture the original is (`measure::Measures`), measured on the picture `picture` makes at `size`.
+/// The settings need no inks or blocks. The bytes of the original are taken.
+pub fn measure(
+    original: Vec<u8>,
+    settings: &Settings,
+    size: Option<[u32; 2]>,
+) -> Result<measure::Measures, Error> {
+    measure_checked(settings, size)?;
+    Ok(measure::measured(&picture(original, settings, size)?))
 }
 
 /// Both stages on one original: the trace `curves` makes of the grids `pixels` makes, which are handed over in

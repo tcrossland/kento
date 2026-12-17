@@ -5,8 +5,9 @@ takes the tracing settings as JSON and the original image, and works in two stag
 the ink grid and masks, written as netpbm files) and curve fitting (`kento curves`: SVG path data, as a trace whose
 format `schema/trace.schema.json` defines). `kento trace` runs both in one process. Beside them it makes the
 measures that guide a choice of settings (ADR 0003): `kento rectify` writes the rectified original at any size,
-`kento draw` draws a trace, `kento score` scores a trace against its original, and `kento survey` suggests a
-first palette. Its first user is comic-spec's `trace_art.py`.
+`kento draw` draws a trace, `kento score` scores a trace against its original, `kento survey` suggests a
+first palette, and `kento measure` measures what kind of picture an original is. Its first user is comic-spec's
+`trace_art.py`.
 
 ## Invariants
 
@@ -60,7 +61,7 @@ the whole document into every turn).
 - Changelog: Keep a Changelog with SemVer and ISO dates, `CHANGELOG.md` at the root.
 - Layout: `src/lib.rs` runs the two stages, a module a step: `decode`, `rectify`, `resize`, `blocks` and `key`
   for the pixels, `loops`, `fit`, `path` and `trace` for the curves. `draw` reads and draws a trace, `score` scores
-  it, and `survey` surveys a palette. Integration tests are in `tests/`, their pictures and expected output in `tests/fixtures/`.
+  it, `survey` surveys a palette, and `measure` measures a picture's kind. Integration tests are in `tests/`, their pictures and expected output in `tests/fixtures/`.
 
 ## Active plan
 
