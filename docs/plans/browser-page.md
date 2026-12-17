@@ -179,6 +179,13 @@ Suggested model: Sonnet 5.5 (workflow and docs, checked once deployed).
   supersedes one going; the stages show. At 375 pixels nothing scrolls sideways, and the scores and settings follow
   the trace; light and dark both read. The page's settings and SVG against the native build: `kento trace` then
   `kento svg` with the same settings on `great-wave.jpg` give an SVG of the same SHA-256 (ba0da436…, 18,145 bytes).
+- 2026-12-17 — Stage 3 review, b26a49c..105fb15, standard: `/code-review medium` on b26a49c..a67fe9b found three
+  bugs, fixed in 105fb15 (a trapped request re-sent for ever, a pin pairing a trace with the last scores, a survey
+  answering for the next picture). The reviewer (Sonnet, medium effort, 45 s, 46,086 tokens) found no Critical,
+  two Warnings and three Suggestions. Fixed: a worker that can't start is no longer started for ever; a thrown
+  string that isn't JSON is posted as a crash. Taken: a run with fewer than two inks says why; the architecture
+  says the browser reads the picture for its size before kento's limits apply. Left: a note on surveyed inks
+  overwriting a swatch edit made during the survey, which `open()` replacing the worker keeps to one picture.
 
 ## Decisions
 - 2026-12-17 — The diff's white point, `score::DIFFERENCE_AT`, is 0.5 in Lab on `colour`'s scale: half of black
