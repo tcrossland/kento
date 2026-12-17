@@ -63,18 +63,18 @@ const DECIMALS: u32 = 4;
 /// A trace as `schema/trace.schema.json` defines it, version 1.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Trace {
-    width: u64,
-    height: u64,
-    layers: Vec<Layer>,
+pub(crate) struct Trace {
+    pub(crate) width: u64,
+    pub(crate) height: u64,
+    pub(crate) layers: Vec<Layer>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Layer {
-    name: String,
-    fill: String,
-    d: String,
+pub(crate) struct Layer {
+    pub(crate) name: String,
+    pub(crate) fill: String,
+    pub(crate) d: String,
 }
 
 /// What `drawn` made: the trace in colour, or one layer's coverage.
@@ -129,6 +129,48 @@ fn drawn_or_none(
     if let Some(size) = size {
         size_checked("the size", size)?;
     }
+    let (trace, fills) = read(text)?;
+    let size = match size {
+        Some(size) => size,
+        None => {
+            within_sides("the trace's own size", trace.width, trace.height)
+                .map_err(Error::Asked)?;
+            // within MOST_SIDE, so each fits
+            [trace.width as u32, trace.height as u32]
+        }
+    };
+    let mut canvas = Canvas::new(&trace, size, most);
+    match mask {
+        Some((name, needed)) => {
+            let mut named = trace.layers.iter().filter(|l| l.name == name);
+            let Some(layer) = named.next() else {
+                return match needed {
+                    true => Err(Error::Asked(format!("the trace has no layer named {name}"))),
+                    false => Ok(None),
+                };
+            };
+            if named.next().is_some() {
+                return Err(Error::Trace(format!("two layers are named {name}")));
+            }
+            canvas.cover(layer)?;
+            let coverage = canvas.coverage(|c| ((255 * c + FULL / 2) >> 17) as u8);
+            Ok(Some(Picture::Mask(Grey::new(size[0], size[1], coverage))))
+        }
+        None => {
+            // before the first layer, nothing: black, which a trace's paper covers
+            let mut picture = vec![0u8; size[0] as usize * size[1] as usize * 3];
+            for (layer, &fill) in trace.layers.iter().zip(&fills) {
+                canvas.cover(layer)?;
+                canvas.lay(&mut picture, fill)?;
+            }
+            Ok(Some(Picture::Colour(Rgb::new(size[0], size[1], picture))))
+        }
+    }
+}
+
+/// The trace whose JSON is `text`, read and checked to the schema's form but for its path data, which `walk`
+/// reads, and each layer's fill.
+fn read(text: &[u8]) -> Result<(Trace, Vec<Ink>), Error> {
     if text.len() as u64 > MOST_TRACE_FILE {
         return Err(Error::Trace(format!("it is over {MOST_TRACE_FILE} bytes")));
     }
@@ -168,42 +210,17 @@ fn drawn_or_none(
             ))
         })?);
     }
-    let size = match size {
-        Some(size) => size,
-        None => {
-            within_sides("the trace's own size", trace.width, trace.height)
-                .map_err(Error::Asked)?;
-            // within MOST_SIDE, so each fits
-            [trace.width as u32, trace.height as u32]
-        }
-    };
-    let mut canvas = Canvas::new(&trace, size, most);
-    match mask {
-        Some((name, needed)) => {
-            let mut named = trace.layers.iter().filter(|l| l.name == name);
-            let Some(layer) = named.next() else {
-                return match needed {
-                    true => Err(Error::Asked(format!("the trace has no layer named {name}"))),
-                    false => Ok(None),
-                };
-            };
-            if named.next().is_some() {
-                return Err(Error::Trace(format!("two layers are named {name}")));
-            }
-            canvas.cover(layer)?;
-            let coverage = canvas.coverage(|c| ((255 * c + FULL / 2) >> 17) as u8);
-            Ok(Some(Picture::Mask(Grey::new(size[0], size[1], coverage))))
-        }
-        None => {
-            // before the first layer, nothing: black, which a trace's paper covers
-            let mut picture = vec![0u8; size[0] as usize * size[1] as usize * 3];
-            for (layer, &fill) in trace.layers.iter().zip(&fills) {
-                canvas.cover(layer)?;
-                canvas.lay(&mut picture, fill)?;
-            }
-            Ok(Some(Picture::Colour(Rgb::new(size[0], size[1], picture))))
-        }
+    Ok((trace, fills))
+}
+
+/// The trace whose JSON is `text`, every part of it checked to the schema's form, its path data included: what
+/// `drawn` reads, without drawing it.
+pub(crate) fn formed(text: &[u8]) -> Result<Trace, Error> {
+    let (trace, _) = read(text)?;
+    for layer in &trace.layers {
+        walk(layer, |_| Ok(()))?;
     }
+    Ok(trace)
 }
 
 /// The first `most` characters of `text`, escaped as Rust escapes a string's, and how long it is if that is not
@@ -266,79 +283,34 @@ impl Canvas {
         self.charge(self.width as u64 * self.height as u64)?;
         self.cells.clear();
         self.cells.resize(row * self.height as usize, 0);
-        let mut path = Path {
-            text: layer.d.as_bytes(),
-            at: 0,
-        };
         let bad = |why: String| Error::Trace(format!("layer {}: {why}", layer.name));
         self.charge(layer.d.len() as u64)?;
-        while !path.done() {
-            path.letter(b'M').map_err(bad)?;
-            self.charge(POINT_STEPS)?;
-            let start_units = (
-                path.number(true).map_err(bad)?,
-                path.number(false).map_err(bad)?,
-            );
-            let mut at_units = start_units;
-            let start = self.scaled(start_units).map_err(bad)?;
-            let mut at = start;
-            loop {
-                let letter = path.next_letter().map_err(bad)?;
-                let arity = match letter {
-                    b'z' => break,
-                    b'c' => 6,
-                    b'l' => 2,
-                    b'h' | b'v' => 1,
-                    other => return Err(bad(format!("{:?} is no command here", other as char))),
-                };
-                let points = if letter == b'c' { 3 } else { 1 };
-                let mut first = true;
-                while first || path.more_numbers() {
-                    self.charge(points * POINT_STEPS)?;
-                    let mut n = [0i128; 6];
-                    for (k, slot) in n[..arity].iter_mut().enumerate() {
-                        *slot = path.number(first && k == 0).map_err(bad)?;
-                    }
-                    first = false;
-                    let relative = |dx: i128, dy: i128| -> Result<(i128, i128), String> {
-                        match (at_units.0.checked_add(dx), at_units.1.checked_add(dy)) {
-                            (Some(x), Some(y)) => Ok((x, y)),
-                            _ => Err("a point lies too far from the canvas".into()),
-                        }
-                    };
-                    let end_units = match letter {
-                        b'c' => {
-                            let c1 = self
-                                .scaled(relative(n[0], n[1]).map_err(bad)?)
-                                .map_err(bad)?;
-                            let c2 = self
-                                .scaled(relative(n[2], n[3]).map_err(bad)?)
-                                .map_err(bad)?;
-                            let end_units = relative(n[4], n[5]).map_err(bad)?;
-                            let end = self.scaled(end_units).map_err(bad)?;
-                            self.cubic([at, c1, c2, end])?;
-                            at = end;
-                            end_units
-                        }
-                        _ => {
-                            let (dx, dy) = match letter {
-                                b'l' => (n[0], n[1]),
-                                b'h' => (n[0], 0),
-                                _ => (0, n[0]),
-                            };
-                            let end_units = relative(dx, dy).map_err(bad)?;
-                            let end = self.scaled(end_units).map_err(bad)?;
-                            self.line(at, end)?;
-                            at = end;
-                            end_units
-                        }
-                    };
-                    at_units = end_units;
+        let (mut start, mut at) = ((0, 0), (0, 0));
+        walk(layer, |step| {
+            match step {
+                Step::Move(p) => {
+                    self.charge(POINT_STEPS)?;
+                    start = self.scaled(p).map_err(bad)?;
+                    at = start;
                 }
+                Step::Line(p) => {
+                    self.charge(POINT_STEPS)?;
+                    let end = self.scaled(p).map_err(bad)?;
+                    self.line(at, end)?;
+                    at = end;
+                }
+                Step::Cubic([c1, c2, end]) => {
+                    self.charge(3 * POINT_STEPS)?;
+                    let c1 = self.scaled(c1).map_err(bad)?;
+                    let c2 = self.scaled(c2).map_err(bad)?;
+                    let end = self.scaled(end).map_err(bad)?;
+                    self.cubic([at, c1, c2, end])?;
+                    at = end;
+                }
+                Step::Close => self.line(at, start)?,
             }
-            self.line(at, start)?;
-        }
-        Ok(())
+            Ok(())
+        })
     }
 
     /// A point in 10^-4 units as 1/256 of a pixel, rounded once, halves away from zero; refused beyond
@@ -622,6 +594,74 @@ fn least_root(n: i128) -> i128 {
     if r * r < n { r + 1 } else { r }
 }
 
+/// A step of a layer's path data, its points in 10^-4 units: a move to a loop's start, a line or a cubic (its two
+/// controls and its end) from where the last step ended, and a close back to the start.
+enum Step {
+    Move((i128, i128)),
+    Line((i128, i128)),
+    Cubic([(i128, i128); 3]),
+    Close,
+}
+
+/// Each step of `layer`'s path data given to `step` in turn, the path data read to the form
+/// `schema/trace.schema.json` gives it: loops, each `M` and a point, runs of `c`, `l`, `h` and `v` relative to the
+/// last point, and `z`.
+fn walk(layer: &Layer, mut step: impl FnMut(Step) -> Result<(), Error>) -> Result<(), Error> {
+    let bad = |why: String| Error::Trace(format!("layer {}: {why}", layer.name));
+    let mut path = Path {
+        text: layer.d.as_bytes(),
+        at: 0,
+    };
+    let relative =
+        |(x, y): (i128, i128), dx: i128, dy: i128| match (x.checked_add(dx), y.checked_add(dy)) {
+            (Some(x), Some(y)) => Ok((x, y)),
+            _ => Err(bad("a point lies too far from the canvas".into())),
+        };
+    while !path.done() {
+        path.letter(b'M').map_err(bad)?;
+        let start = (
+            path.number(true).map_err(bad)?,
+            path.number(false).map_err(bad)?,
+        );
+        step(Step::Move(start))?;
+        let mut at = start;
+        loop {
+            let letter = path.next_letter().map_err(bad)?;
+            let arity = match letter {
+                b'z' => break,
+                b'c' => 6,
+                b'l' => 2,
+                b'h' | b'v' => 1,
+                other => return Err(bad(format!("{:?} is no command here", other as char))),
+            };
+            let mut first = true;
+            while first || path.more_numbers() {
+                let mut n = [0i128; 6];
+                for (k, slot) in n[..arity].iter_mut().enumerate() {
+                    *slot = path.number(first && k == 0).map_err(bad)?;
+                }
+                first = false;
+                if letter == b'c' {
+                    let c1 = relative(at, n[0], n[1])?;
+                    let c2 = relative(at, n[2], n[3])?;
+                    at = relative(at, n[4], n[5])?;
+                    step(Step::Cubic([c1, c2, at]))?;
+                } else {
+                    let (dx, dy) = match letter {
+                        b'l' => (n[0], n[1]),
+                        b'h' => (n[0], 0),
+                        _ => (0, n[0]),
+                    };
+                    at = relative(at, dx, dy)?;
+                    step(Step::Line(at))?;
+                }
+            }
+        }
+        step(Step::Close)?;
+    }
+    Ok(())
+}
+
 /// Path data being read, to the form `schema/trace.schema.json` gives it.
 struct Path<'a> {
     text: &'a [u8],
@@ -760,8 +800,12 @@ mod tests {
         }
     }
 
+    /// Why `draw` refused the trace, which `svg` must refuse with the same words.
     fn refused(text: &str) -> String {
-        drawn(text.as_bytes(), None, None).unwrap_err().to_string()
+        let said = drawn(text.as_bytes(), None, None).unwrap_err().to_string();
+        let svg = crate::svg::svg(text.as_bytes()).unwrap_err().to_string();
+        assert_eq!(svg, said, "svg and draw refuse it differently");
+        said
     }
 
     #[test]
@@ -959,6 +1003,7 @@ mod tests {
         // what the schema allows: a run of one command, negative numbers without a space, a lone 0
         let text = trace(4, 4, &[("#000000", "M0 0l1 0 1 1-.5 2-1.5-3z")]);
         drawn(text.as_bytes(), None, None).unwrap();
+        crate::svg::svg(text.as_bytes()).unwrap();
     }
 
     #[test]
@@ -1027,13 +1072,11 @@ mod tests {
             refused(r#"{"width":4,"height":4,"layers":[]}"#),
             "trace: it has no layers"
         );
-        // too far off the canvas
+        // too far off the canvas, which svg, drawing nothing, takes
         let far = trace(4, 4, &[("#000000", "M0 0h99999999999z")]);
-        assert!(
-            refused(&far).contains("too far from the canvas"),
-            "{}",
-            refused(&far)
-        );
+        let said = drawn(far.as_bytes(), None, None).unwrap_err().to_string();
+        assert!(said.contains("too far from the canvas"), "{said}");
+        crate::svg::svg(far.as_bytes()).unwrap();
     }
 
     #[test]
@@ -1066,14 +1109,19 @@ mod tests {
                 .to_string(),
             "the size is 0 × 4: it has no area"
         );
-        assert!(refused(&text).contains("the trace's own size is 20000 × 4"));
+        let undrawn = |text: &str| drawn(text.as_bytes(), None, None).unwrap_err().to_string();
+        assert!(undrawn(&text).contains("the trace's own size is 20000 × 4"));
         // a side past a u32 is named as it is
-        let text = trace(1 << 40, 4, &[]);
+        let large = trace(1 << 40, 4, &[]);
         assert!(
-            refused(&text).starts_with("the trace's own size is 1099511627776 × 4: it must be"),
+            undrawn(&large).starts_with("the trace's own size is 1099511627776 × 4: it must be"),
             "{}",
-            refused(&text)
+            undrawn(&large)
         );
+        // a size is a drawing's, so svg, drawing nothing, takes both
+        for text in [text, large] {
+            crate::svg::svg(text.as_bytes()).unwrap();
+        }
     }
 
     #[test]

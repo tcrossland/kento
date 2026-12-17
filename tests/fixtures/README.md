@@ -91,3 +91,22 @@ and one byte under the coarsest's.
   git -C ../comic-spec show e05e3a7:scripts/trace_art.py > target/comic-spec/trace_art.py
   python3 -I -B tests/fixtures/curves/make.py target/comic-spec/trace_art.py target/release/kento
   ```
+
+Each case's `trace-0.svg` is its `trace-0.json` as comic-spec's `svg` writes it, which `kento svg` must write.
+
+- **Made with:** `svg` of `scripts/trace_art.py` in comic-spec at 4697c93, alone and unchanged, on Python 3.15.3
+  on macOS aarch64, 2026-12-17.
+- **Command,** from this repository, with comic-spec checked out beside it:
+
+  ```sh
+  mkdir -p target/comic-spec
+  git -C ../comic-spec show 4697c93:scripts/trace_art.py > target/comic-spec/trace_art-svg.py
+  python3 -I -c 'import ast, json, pathlib, sys
+  source = pathlib.Path(sys.argv[1]).read_text()
+  svg = next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == "svg")
+  space = {"json": json}
+  exec(compile(ast.Module([svg], []), "trace_art.py", "exec"), space)
+  for path in map(pathlib.Path, sys.argv[2:]):
+      path.with_suffix(".svg").write_text(space["svg"](path.read_text()))
+  ' target/comic-spec/trace_art-svg.py tests/fixtures/curves/*/trace-0.json
+  ```

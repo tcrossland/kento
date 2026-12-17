@@ -486,6 +486,70 @@ fn draw_refuses_a_size_before_it_reads_the_trace_and_a_trace_too_long_unread() {
 }
 
 #[test]
+fn svg_writes_the_svg_comic_spec_wrote() {
+    let dir = scratch("svg");
+    let mut written = 0;
+    for case in std::fs::read_dir(Path::new(FIXTURES).join("curves")).unwrap() {
+        let case = case.unwrap().path();
+        let Ok(wanted) = std::fs::read(case.join("trace-0.svg")) else {
+            continue;
+        };
+        let out = dir.join(format!(
+            "{}.svg",
+            case.file_name().unwrap().to_str().unwrap()
+        ));
+        let ran = kento(&[
+            "svg".as_ref(),
+            &case.join("trace-0.json"),
+            "-o".as_ref(),
+            &out,
+        ]);
+        assert!(
+            ran.status.success(),
+            "{}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        assert!(std::fs::read(&out).unwrap() == wanted, "{}", case.display());
+        written += 1;
+    }
+    assert_eq!(written, 8);
+}
+
+#[test]
+fn svg_refuses_a_trace_out_of_form_and_one_too_long_unread() {
+    let dir = scratch("svg-refused");
+    let out = dir.join("out.svg");
+    let bad = dir.join("bad.json");
+    std::fs::write(
+        &bad,
+        r##"{"width":4,"height":4,"layers":[{"name":"a","fill":"#000000","d":"M0 0h1\"/><script/>z"}]}"##,
+    )
+    .unwrap();
+    let ran = kento(&["svg".as_ref(), &bad, "-o".as_ref(), &out]);
+    assert_eq!(ran.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(ran.stderr).unwrap(),
+        "kento: trace: layer a: byte 6 is '\"', where a command belongs\n"
+    );
+    assert!(!out.exists());
+    // a file one byte longer than a trace may be, read no further than that byte
+    let long = dir.join("long.json");
+    let file = std::fs::File::create(&long).unwrap();
+    file.set_len(kento::draw::MOST_TRACE_FILE + 1).unwrap();
+    let ran = kento(&["svg".as_ref(), &long, "-o".as_ref(), &out]);
+    assert_eq!(ran.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(ran.stderr).unwrap(),
+        format!(
+            "kento: trace: it is over {} bytes\n",
+            kento::draw::MOST_TRACE_FILE
+        )
+    );
+    assert!(!out.exists());
+    std::fs::remove_file(&long).unwrap();
+}
+
+#[test]
 fn score_refuses_what_it_can_before_it_reads_the_original() {
     let dir = scratch("score-refused");
     let (none, trace, line) = (

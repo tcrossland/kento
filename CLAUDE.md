@@ -5,9 +5,9 @@ takes the tracing settings as JSON and the original image, and works in two stag
 the ink grid and masks, written as netpbm files) and curve fitting (`kento curves`: SVG path data, as a trace whose
 format `schema/trace.schema.json` defines). `kento trace` runs both in one process. Beside them it makes the
 measures that guide a choice of settings (ADR 0003): `kento rectify` writes the rectified original at any size,
-`kento draw` draws a trace, `kento score` scores a trace against its original, `kento survey` suggests a
-first palette, and `kento measure` measures what kind of picture an original is. Its first user is comic-spec's
-`trace_art.py`.
+`kento draw` draws a trace, `kento svg` writes it as an SVG, `kento score` scores a trace against its original,
+`kento survey` suggests a first palette, and `kento measure` measures what kind of picture an original is. Its
+first user is comic-spec's `trace_art.py`.
 
 ## Invariants
 
@@ -29,9 +29,9 @@ first palette, and `kento measure` measures what kind of picture an original is.
   pixels a side or 150 megapixels is refused from its header, before its pixels are decoded, and a truncated file
   is refused. A run of the curve stage is refused once it would pass its work limits (`fit::MOST_VISITS` points
   visited, `MOST_POINTS` held or in one loop, `MOST_TRACE_BYTES` of path data and `MOST_STAGE_BYTES` of stage
-  text), counted the same on every platform. A trace given to `kento draw` is as untrusted: a file over
-  `draw::MOST_TRACE_FILE` is refused unread past it, its form must be the schema's, and a drawing is refused once
-  it would pass `MOST_DRAW_STEPS`. `kento score` draws its trace the same way, and the line mask it is given with
+  text), counted the same on every platform. A trace given to `kento draw` or `kento svg` is as untrusted: a file
+  over `draw::MOST_TRACE_FILE` is refused unread past it, its form must be the schema's, and a drawing is refused
+  once it would pass `MOST_DRAW_STEPS`. `kento score` draws its trace the same way, and the line mask it is given with
   `--line` is read through `read_at_most` and `read_pgm`, its size checked before anything is drawn. Bad input or
   settings are refused with an `Error` and a message during validation; an `assert!` left in the code guards only
   a condition validation has already ensured.
@@ -60,8 +60,9 @@ the whole document into every turn).
 - Commit style: Conventional Commits, imperative mood, one concern per commit.
 - Changelog: Keep a Changelog with SemVer and ISO dates, `CHANGELOG.md` at the root.
 - Layout: `src/lib.rs` runs the two stages, a module a step: `decode`, `rectify`, `resize`, `blocks` and `key`
-  for the pixels, `loops`, `fit`, `path` and `trace` for the curves. `draw` reads and draws a trace, `score` scores
-  it, `survey` surveys a palette, and `measure` measures a picture's kind. Integration tests are in `tests/`, their pictures and expected output in `tests/fixtures/`.
+  for the pixels, `loops`, `fit`, `path` and `trace` for the curves. `draw` reads and draws a trace, `svg` writes
+  it as SVG, `score` scores it, `survey` surveys a palette, and `measure` measures a picture's kind. Integration
+  tests are in `tests/`, their pictures and expected output in `tests/fixtures/`.
 
 ## Active plan
 

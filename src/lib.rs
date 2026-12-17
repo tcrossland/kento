@@ -29,6 +29,7 @@ pub mod resize;
 pub mod score;
 pub mod settings;
 pub mod survey;
+pub mod svg;
 pub mod trace;
 pub mod window;
 

@@ -4,7 +4,7 @@ A command-line program that traces a scanned artwork into flat vector shapes, an
 
 The name is from Japanese woodblock printing: *kentō* are the registration marks cut into every block, so that each colour prints in exactly the same place.
 
-**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data, and `kento trace` runs both stages in one go. `kento rectify` writes the rectified original at any size, `kento draw` draws a trace, `kento score` scores it against its original, `kento survey` suggests a first palette, and `kento measure` measures what kind of picture an original is.
+**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data, and `kento trace` runs both stages in one go. `kento rectify` writes the rectified original at any size, `kento draw` draws a trace, `kento svg` writes it as a standalone SVG, `kento score` scores it against its original, `kento survey` suggests a first palette, and `kento measure` measures what kind of picture an original is.
 
 ## What it does
 
@@ -92,6 +92,12 @@ wasmtime run --dir . kento.wasm rectify tests/fixtures/curves/jpeg-line-spray/se
 
 ```bash
 wasmtime run --dir . kento.wasm draw great-wave.json -o great-wave-drawn.ppm --size 400x269 && wasmtime run --dir . kento.wasm draw great-wave.json -o great-wave-line.pgm --size 400x269 --mask line
+```
+
+**The SVG.** The trace as a standalone SVG a browser opens, each layer a path with its fill, filled even-odd:
+
+```bash
+wasmtime run --dir . kento.wasm svg great-wave.json -o great-wave.svg
 ```
 
 **The scores.** The trace from the steps above scored against its original, with its line against the line `pixels` wrote to `out/`; then, with no trace, the ink grid against the picture it was sorted from:
