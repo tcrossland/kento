@@ -285,7 +285,8 @@ the release binary and `kento.wasm` under Wasmtime:
 | 7.2 million empty layers on 100 megapixels | refused | 2.3 s, 1,188 MB | 2.7 s, 1,423 MB |
 
 The last row is the most memory a drawing holds: every layer is parsed and held before the first is drawn, and
-the shortest layer is 37 bytes. That is about a third of `kento.wasm`'s 4 GiB.
+the shortest layer is 37 bytes. That is about a third of `kento.wasm`'s 4 GiB. `kento compare` holds more, as
+[Comparing two traces](#comparing-two-traces) says.
 
 ### Comparing two traces
 
@@ -300,6 +301,19 @@ JSON gives the pixels that differ, `changed`, and their share of the whole, `sha
 
 Both traces are read as `draw` reads one, each from a file of at most `MOST_TRACE_FILE`, and the two drawings
 share one run of `MOST_DRAW_STEPS`: the second has only the steps the first left.
+
+Both files and both parsed traces are held before either is drawn, so the most a comparison holds is two files of
+7,283,351 empty layers each: 37 bytes a layer, as many as `MOST_TRACE_FILE` holds. The first drawing is refused
+after its 21st layer at 100 megapixels, before the second is begun. Measured on macOS
+aarch64 with the release binary and `kento.wasm` under Wasmtime, the Wasm memory being the least
+`max-memory-size` the run needs, to 64 MiB:
+
+| Run | Native | `kento.wasm` |
+|---|---|---|
+| `draw`, one such file at 10,000 × 10,000 | 1.45 GB | 1,536 MiB |
+| `compare`, two such files at 10,000 × 10,000 | 2.50 GB | 2,304 MiB |
+
+That is the most memory any command that draws holds, some 56% of `kento.wasm`'s 4 GiB.
 
 ## Scoring a trace
 
@@ -339,7 +353,8 @@ each pixel the distance in Lab between the two, on `colour`'s scale, as `round(2
 on (`score::DIFFERENCE_AT`, half of black from white). The scale is fixed rather than stretched to each picture,
 so two differences can be compared. On the curve fixtures' 16 traces against their references, half the pixels
 are under 0.03, nine in ten under 0.2 and 99 in 100 under 0.56: the typical error shows dark grey to mid-grey,
-and about one pixel in a hundred is white. The picture adds a byte a pixel to the score's memory.
+and about one pixel in a hundred is white. The picture adds a byte a pixel to the score's memory, and its PGM
+another while it is written.
 
 On the curve fixtures kento's scores match ImageMagick's `compare` (RMSE in Lab, DSSIM, and comic-spec's accents
 and line sums) on the same two pictures to the precision comic-spec prints, but for two that differ by 0.01.
@@ -444,10 +459,10 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 
 | Module | What it holds |
 |---|---|
-| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; `picture`, the original rectified and resized, which `rectify` writes; `traced`, `score` and `mapped`, which draw a trace and score it, or score the ink grid; `survey`, a first palette; and `measure`, the kind measures |
+| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; `picture`, the original rectified and resized, which `rectify` writes; `traced`, `score` and `mapped`, which draw a trace and score it, or score the ink grid, and `score_and_difference`, which also makes the difference picture; `survey`, a first palette; and `measure`, the kind measures |
 | `draw.rs` | A trace read and drawn: its path data parsed, flattened and filled even-odd by coverage, and its layers laid, or one layer's mask; and two traces drawn and compared |
 | `svg.rs` | A trace, read as `draw` reads it, written as a standalone SVG |
-| `score.rs` | The scores: colour in Lab, structure by SSIM, the accents, the focus boxes and the line |
+| `score.rs` | The scores: colour in Lab, structure by SSIM, the accents, the focus boxes and the line; and the difference picture |
 | `survey.rs` | A palette survey: Wu's quantiser in integers, each pixel counted to its nearest colour, and the accents or more inks chosen from it |
 | `measure.rs` | The kind measures: chroma, the line's share, and the gradients' ranks and spread |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |

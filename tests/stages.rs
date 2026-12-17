@@ -363,8 +363,6 @@ fn draw_hashed(case: &str) -> Vec<(String, String)> {
     found
 }
 
-/// Runs `kento score` on a curve case: its `trace-1.json` against its original, with the line `pixels` finds as
-/// `--line` where it finds one, and the ink grid without a trace. Gives each line of JSON with its hash.
 /// `kento compare` of one case's two traces, at their frame and at a size of its own: the picture and the line.
 fn compare_hashed(case: &str) -> Vec<(String, String)> {
     let traces = Path::new(FIXTURES).join("curves").join(case);
@@ -388,6 +386,8 @@ fn compare_hashed(case: &str) -> Vec<(String, String)> {
     found
 }
 
+/// Runs `kento score` on a curve case: its `trace-1.json` against its original, with the line `pixels` finds as
+/// `--line` where it finds one, and the ink grid without a trace. Gives each line of JSON with its hash.
 fn score_hashed(case: &str, original: &str) -> Vec<(String, String)> {
     let fixture = Path::new(FIXTURES).join("curves").join(case);
     let (settings, original) = (

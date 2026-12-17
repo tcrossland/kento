@@ -659,11 +659,12 @@ mod tests {
 
     #[test]
     fn a_difference_is_its_distance_in_lab_on_a_fixed_scale() {
-        // black against greys whose L* is 16.1, 25.3, 49.6 and 50.03: 255 × L / 50, rounded, and white from
-        // half of black to white on, as an independent CIE formula in Python gives them
+        // black against greys whose L* is 9.8, 16.1, 25.3, 49.6 and 50.03: 255 × L / 50 (49.81, 82.18, 129.12,
+        // 253.15), rounded to nearest, and white from half of black to white on, as an independent CIE formula
+        // in Python gives them
         let black = flat(1, 1, [0, 0, 0]);
         let against = |v: u8| difference(&black, &flat(1, 1, [v, v, v])).data[0];
-        assert_eq!([40, 60, 118, 119].map(against), [82, 129, 253, 255]);
+        assert_eq!([27, 40, 60, 118, 119].map(against), [50, 82, 129, 253, 255]);
         // it is a distance: the same either way round
         let grey = flat(1, 1, [60, 60, 60]);
         assert_eq!(difference(&grey, &black).data[0], 129);
