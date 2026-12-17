@@ -1,0 +1,66 @@
+name: Fuzz
+
+# kento's untrusted readers, fuzzed for five minutes each, once a week and when started by hand. A crash, a
+# timeout or memory past the limit fails the run, and the input that did it is uploaded. Pull requests only
+# check that the targets build (ci.yml), since fuzzing needs a nightly compiler and minutes a target.
+on:
+  schedule:
+    - cron: "17 4 * * 1"   # Mondays, 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NIGHTLY: nightly-2026-12-17   # the nightly cargo-fuzz builds with, as fuzz/Cargo.toml's comment names it
+  CARGO_FUZZ: 0.13.2
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  fuzz:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [decode, draw, read_pgm]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned nightly
+        run: rustup toolchain install "$NIGHTLY" --profile minimal --no-self-update
+      - name: Cache cargo-fuzz, Cargo's downloads and the targets' builds
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.cargo/bin/cargo-fuzz
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            fuzz/target/
+          key: fuzz-${{ env.NIGHTLY }}-${{ env.CARGO_FUZZ }}-${{ hashFiles('fuzz/Cargo.lock', 'Cargo.lock') }}
+          restore-keys: fuzz-${{ env.NIGHTLY }}-${{ env.CARGO_FUZZ }}-
+      - name: Install cargo-fuzz
+        run: command -v cargo-fuzz || cargo +"$NIGHTLY" install cargo-fuzz --locked --version "$CARGO_FUZZ"
+      - name: Keep the corpus from earlier runs
+        # each run saves the corpus it grew under a key of its own, and starts from the latest saved
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.target }}-
+      - name: Fuzz ${{ matrix.target }} for five minutes, seeded with the test fixtures
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          mkdir -p "fuzz/corpus/$TARGET"
+          cargo +"$NIGHTLY" fuzz run "$TARGET" "fuzz/corpus/$TARGET" tests/fixtures -- \
+            -max_total_time=300 -rss_limit_mb=2048 -timeout=10
+      - name: Upload the input that failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: fuzz-${{ matrix.target }}
+          path: fuzz/artifacts/${{ matrix.target }}/
+          if-no-files-found: ignore
+          retention-days: 30

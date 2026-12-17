@@ -48,6 +48,8 @@ jobs:
         run: cargo fmt --check
       - name: Lint
         run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Lint the fuzz targets, which fuzz.yml runs weekly on a nightly compiler
+        run: cargo clippy --locked --manifest-path fuzz/Cargo.toml -- -D warnings
       - name: Build
         run: cargo build --locked --release
       - name: Test, debug build

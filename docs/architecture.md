@@ -573,11 +573,22 @@ which is pure Rust.
   line of JSON.
 - **The schema test**, `tests/schema.rs`, checks `schema/trace.schema.json` against JSON Schema 2020-12, every
   fixture trace against the schema, and that the schema refuses what kento never writes.
-- **CI** (`.github/workflows/ci.yml`) runs format, lint, the release build, and the tests in debug and in
-  release. It runs on Linux aarch64 and x86_64 for each pull request, and adds macOS aarch64 on each push to
-  `main` and on a run started by hand. Every job compares against the same hash file, so the platforms that ran
-  made the same bytes. The hashes are recorded on macOS, so a pull request's run doesn't check macOS itself;
-  the run on `main` does.
+- **The fuzz targets**, in `fuzz/`, feed arbitrary bytes to the three readers of untrusted input: `decode`
+  (an original, JPEG or PNG), `draw` (a trace, drawn at 64 × 48) and `read_pgm` (a grid). Each ignores the
+  reader's `Result`, so only a panic, a run over 10 seconds or memory over 2 GiB fails. They are a crate of their
+  own, so `libfuzzer-sys` stays out of kento's dependencies, and cargo-fuzz builds them with a nightly compiler
+  that `.github/workflows/fuzz.yml` pins. That workflow fuzzes each target for five minutes every Monday and on a
+  run started by hand, seeded with `tests/fixtures/` and the corpus earlier runs grew, and uploads the input that
+  failed. To fuzz one for five minutes locally, from the repository's root:
+
+  ```bash
+  rustup toolchain install nightly-2026-12-17 --profile minimal && cargo install cargo-fuzz --locked && mkdir -p fuzz/corpus/decode && cargo +nightly-2026-12-17 fuzz run decode fuzz/corpus/decode tests/fixtures -- -max_total_time=300
+  ```
+- **CI** (`.github/workflows/ci.yml`) runs format, lint (the fuzz targets' included), the release build, and the
+  tests in debug and in release. It runs on Linux aarch64 and x86_64 for each pull request, and adds macOS
+  aarch64 on each push to `main` and on a run started by hand. Every job compares against the same hash file,
+  so the platforms that ran made the same bytes. The hashes are recorded on macOS, so a pull request's run
+  doesn't check macOS itself; the run on `main` does.
 - **The Wasm job** builds kento for `wasm32-wasip2`, a machine unlike the others: a 32-bit `usize`, no vector code
   in zune-jpeg, and no maths from a platform. `.cargo/config.toml` builds it with Wasm's fixed-width SIMD
   (`simd128`), whose results are as exact as scalar code's: the compiler's vectorised loops, `memchr` and
