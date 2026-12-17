@@ -64,7 +64,7 @@ the whole document into every turn).
   for the pixels, `loops`, `fit`, `path` and `trace` for the curves. `draw` reads and draws a trace and compares
   two, `svg` writes one as SVG, `score` scores it, `survey` surveys a palette, and `measure` measures a picture's
   kind. Integration tests are in `tests/`, their pictures and expected output in `tests/fixtures/`. `web/` is the
-  browser page's crate (ADR 0004), a workspace of its own as `fuzz/` is.
+  browser page's crate (ADR 0004), a workspace of its own as `fuzz/` is, and `web/page/` the page.
 
 ## Active plan
 

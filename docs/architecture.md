@@ -454,6 +454,36 @@ are:
 | A 100-megapixel frame of a JPEG of noise | 8.8 s, 2.27 GB | 17.7 s, 1,920 MiB |
 | A flat 16-bit RGBA PNG of 150 megapixels | 8.9 s, 3.80 GB | 16.6 s, 3,008 MiB |
 
+## The browser page
+
+`web/page/` is a page that runs kento in the browser
+([ADR 0004](design/0004-a-browser-page-runs-kento-through-wasm-bindgen.md)): plain HTML, CSS and JavaScript modules,
+with no framework and no bundler. `web/build.sh` builds it: the `web/` crate for `wasm32-unknown-unknown`, its
+bindings with `wasm-bindgen --target web` into `web/page/pkg/`, and the example pictures and their settings, copied
+from the test fixtures, into `web/page/examples/`. Neither folder is tracked; serve `web/page` as it is.
+
+- **Nothing leaves the machine.** The picture is read from a file, a drop, or an address the page fetches itself,
+  and its bytes go to kento's own decoder under the same limits as the command line's. The browser reads only the
+  picture's width and height. An address whose host doesn't allow cross-origin reads (CORS) is refused with a
+  message that says to download the picture and open the file.
+- **kento runs in a Web Worker** (`worker.js`), so the page stays responsive. The page compiles the module once and
+  hands it to each worker. A run rectifies the picture (before), runs the pixel stage, traces it with `curves`, or
+  with `search` under a budget, and draws the trace (after). It then scores the trace with its diff, and compares it
+  with a pinned trace if there is one. Each picture is posted as RGBA as soon as it is made. The worker keeps the
+  grids and the picture before between runs: a change to the curves alone redoes neither.
+- **A newer run supersedes one still going** by replacing the worker. A binding can't be stopped part way, and a
+  trap leaves an instance unusable, so the page starts a new one in either case.
+- **The frame is at most 1,600 pixels on its longest side.** Scoring dominates a run's time. Measured under Node 24
+  on an Apple M2 with the command-line stand-in, its start included: a trace of the Great Wave took 0.16 s at any
+  frame, and scoring with the diff 0.65 s at 1,024 pixels, 1.4 s at 1,600 and 2.9 s at 2,400. At 1,600 the trace
+  shows within a fraction of a second and its scores follow.
+- **Every number is checked before it reaches a binding.** wasm-bindgen wraps a JavaScript number into a `u32`
+  modulo 2^32, and a `u64` takes only a BigInt, so a check in kento would come too late. The settings themselves
+  reach kento as JSON text, which it checks as it checks a file's.
+- **What it offers to take away** is the SVG, the settings, and the commands that make the same SVG from them:
+  `kento trace` and `kento svg`, or with a budget `kento pixels`, `kento curves --budget` and `kento svg`. The page
+  runs kento's own library, so the SVG is the command line's, byte for byte.
+
 ## Modules
 
 The crate is a library, `src/lib.rs`, with a thin command line in front, `src/main.rs`.
