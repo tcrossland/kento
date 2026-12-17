@@ -169,6 +169,10 @@ jobs:
         run: |
           cargo build --locked --release --manifest-path web/Cargo.toml --target wasm32-unknown-unknown --target-dir target
           wasm-bindgen --target nodejs --out-dir web/pkg target/wasm32-unknown-unknown/release/kento_web.wasm
+      - name: Build the page, and check its scripts parse
+        run: |
+          ./web/build.sh
+          for script in web/page/*.js; do node --check "$script"; done
       - name: Stage and curve tests, running the page's module under Node
         env:
           KENTO_WEB: ${{ github.workspace }}/web/test/kento.mjs

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kento tracer</title>
+<meta name="description" content="Trace a picture into flat vector shapes in your browser, with kento. Move the settings and watch the trace, where it differs from the picture, and its scores change; take away the SVG and the settings that made it.">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<header class="band top">
+  <div class="title">
+    <h1>kento</h1>
+    <p>Trace a picture into flat vector shapes. It runs in this page: the picture never leaves your machine.</p>
+  </div>
+  <div class="open">
+    <label class="button" for="file">Open a picture<input id="file" type="file" accept="image/jpeg,image/png"></label>
+    <form id="from-url" class="url">
+      <input id="url" type="url" placeholder="or a picture's address" aria-label="A picture's address">
+      <button type="submit">Open</button>
+    </form>
+    <p class="examples">Or try <button type="button" class="link" data-example="great-wave">the Great Wave</button>
+      or <button type="button" class="link" data-example="discs">the discs</button>.</p>
+  </div>
+</header>
+
+<main class="band work">
+  <section class="view" aria-label="The picture and its trace">
+    <div class="wipe" id="wipe">
+      <canvas id="before" aria-label="Before: the picture, rectified"></canvas>
+      <canvas id="after" aria-label="After: the trace, drawn"></canvas>
+      <span class="tag left">Before</span><span class="tag right">After</span>
+    </div>
+    <label class="wiper"><span>Wipe between before and after</span>
+      <input id="wiper" type="range" min="0" max="100" value="50"></label>
+    <p id="status" class="status" role="status">Drop a picture here, or open one.</p>
+
+    <div class="pair">
+      <figure>
+        <canvas id="diff" aria-label="Where the trace differs from the picture"></canvas>
+        <figcaption>Where the trace differs: white is the most different.</figcaption>
+      </figure>
+      <figure id="pin-pane">
+        <canvas id="compared" aria-label="Where the trace differs from the pinned one" hidden></canvas>
+        <figcaption id="pin-caption">Pin a trace, then change a setting, to see what the change did.</figcaption>
+      </figure>
+    </div>
+
+    <details id="stages">
+      <summary>The pixel stages</summary>
+      <div id="stage-list" class="stage-list"></div>
+    </details>
+  </section>
+
+  <aside class="side">
+    <section aria-labelledby="scores-title">
+      <h2 id="scores-title">Scores</h2>
+      <p class="hint">0 is the picture itself, and lower is closer; but the line kept is a share, 1 at best.</p>
+      <div class="scores" id="scores"></div>
+      <div class="pin">
+        <button type="button" id="pin">Pin this trace</button>
+        <button type="button" id="unpin" hidden>Unpin</button>
+      </div>
+    </section>
+
+    <form id="settings" class="settings" aria-labelledby="settings-title">
+      <h2 id="settings-title">Settings</h2>
+      <fieldset>
+        <legend>Inks</legend>
+        <div class="inline">
+          <label for="ink-count">How many</label>
+          <input id="ink-count" type="number" min="2" max="16" step="1" value="4">
+          <button type="button" id="suggest">Suggest from the picture</button>
+        </div>
+        <div id="swatches" class="swatches"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Detail</legend>
+        <label for="detail">The grid the inks are sorted at <output id="detail-out"></output></label>
+        <input id="detail" type="range" min="20" max="800" step="10">
+      </fieldset>
+      <fieldset>
+        <legend>Smoothing</legend>
+        <label for="median">Before the inks are sorted <output id="median-out"></output></label>
+        <input id="median" type="range" min="0" max="4" step="1">
+        <label for="mode">After <output id="mode-out"></output></label>
+        <input id="mode" type="range" min="0" max="4" step="1">
+      </fieldset>
+      <fieldset>
+        <legend>Coarseness</legend>
+        <label for="tolerance">How far a curve may stray <output id="tolerance-out"></output></label>
+        <input id="tolerance" type="range" min="0.2" max="6" step="0.1">
+        <label for="min-area">The smallest patch kept <output id="min-area-out"></output></label>
+        <input id="min-area" type="range" min="0" max="400" step="1">
+      </fieldset>
+      <fieldset>
+        <legend>Size</legend>
+        <label class="check"><input id="budgeted" type="checkbox"> Keep the trace within a budget</label>
+        <div class="inline">
+          <label for="budget">Bytes at most</label>
+          <input id="budget" type="number" min="1000" max="100000000" step="1000" value="40000" disabled>
+        </div>
+      </fieldset>
+    </form>
+
+    <section class="take" aria-labelledby="take-title">
+      <h2 id="take-title">Take it away</h2>
+      <div class="inline">
+        <button type="button" id="get-svg" disabled>The SVG</button>
+        <button type="button" id="get-settings" disabled>The settings</button>
+      </div>
+      <p>The same trace on the command line:</p>
+      <pre><code id="command"></code></pre>
+      <button type="button" id="copy" class="link">Copy the command</button>
+    </section>
+  </aside>
+</main>
+
+<footer class="band foot">
+  <p><a href="https://github.com/tcrossland/kento">kento</a> traces the same bytes on every machine; this page runs
+    its library, built for the browser. The Great Wave is Katsushika Hokusai's, public domain from the Met.</p>
+</footer>
+</body>
+</html>

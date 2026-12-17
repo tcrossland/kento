@@ -1,6 +1,6 @@
 # Plan: a browser page for kento   (approved 2026-12-17)
 
-**Status:** in progress — Stage 2 of 4
+**Status:** in progress — Stage 3 of 4
 
 ## Goal
 
@@ -57,7 +57,7 @@ trace, exact.
 - Acceptance: the Definition of Done. The stage hashes only gain the new outputs. A thorough review finds nothing
   Critical. If the two halves prove large, they go on two branches, the comparison of traces first.
 
-## Stage 2 — The `web/` crate   [current]
+## Stage 2 — The `web/` crate   [done]
 Suggested model: Sonnet 5.5. The pattern (`fuzz/`, the stage hashes) is settled, and the hashes check it. Moves
 up to Opus if the build's output differs from a stage hash.
 - [x] A crate of its own, as `fuzz/` is, with `kento = { path = ".." }` and `wasm-bindgen` pinned exactly, at the
@@ -78,17 +78,17 @@ up to Opus if the build's output differs from a stage hash.
 - Acceptance: the Node test passes on the same hashes as the native builds and `kento.wasm`. A standard review
   finds nothing Critical.
 
-## Stage 3 — The page   [not started]
+## Stage 3 — The page   [current]
 Suggested model: Opus 5.5 (interaction and visual judgement).
-- [ ] Plain HTML, CSS and JavaScript modules, with kento in a Web Worker — files: `web/page/`
-- [ ] Check every number before it reaches a binding: wasm-bindgen wraps a JavaScript number into a `u32`
+- [x] Plain HTML, CSS and JavaScript modules, with kento in a Web Worker — files: `web/page/`
+- [x] Check every number before it reaches a binding: wasm-bindgen wraps a JavaScript number into a `u32`
   modulo 2^32 (2^32 + 64 arrives as 64), and a `u64` takes only a BigInt
-- [ ] Open an image by picker or drop, or one of kento's fixture pictures
-- [ ] Open an image from a URL, fetched by the page itself with no server of kento's in between. Its bytes pass
+- [x] Open an image by picker or drop, or one of kento's fixture pictures
+- [x] Open an image from a URL, fetched by the page itself with no server of kento's in between. Its bytes pass
   through kento's own decoder, as a file's do, under the same limits. A host that doesn't allow cross-origin reads
   (CORS) is refused with a message saying so, and suggests downloading the image and opening the file. GitHub
   Pages and `raw.githubusercontent.com` allow them (`Access-Control-Allow-Origin: *`, checked 2026-12-17)
-- [ ] Controls:
+- [x] Controls:
   - the number of inks, with `survey` suggesting a palette and each swatch editable;
   - detail (the blocks' size);
   - smoothing (median, mode);
@@ -96,14 +96,14 @@ Suggested model: Opus 5.5 (interaction and visual judgement).
   - optionally a size budget.
 
   Changes are debounced, and a newer trace supersedes one still running.
-- [ ] Panes:
+- [x] Panes:
   - before, after and diff;
   - a wipe between before and after;
   - the scores;
   - pin a trace and compare the current one with it (`compare`), with both traces' scores;
   - the stage pictures on request.
-- [ ] Take away the SVG, the settings JSON, and the `kento trace` command that makes the same trace
-- [ ] A frame cap, set from a measurement, so a trace takes seconds
+- [x] Take away the SVG, the settings JSON, and the `kento trace` command that makes the same trace
+- [x] A frame cap, set from a measurement, so a trace takes seconds
 - Acceptance: checked in the browser at desktop width and 375 px, in light and dark. The SVG and settings it
   offers make the same SVG through `kento trace`. A standard review finds nothing Critical.
 
@@ -162,6 +162,35 @@ Suggested model: Sonnet 5.5 (workflow and docs, checked once deployed).
   Moved to Stage 3: checking every number before it reaches a binding. Left: a check that `web/pkg/` is newer
   than the build, and pinning Node, which the job prints. No re-run: no Warning was fixed. After the fixes,
   `web/` fmt and clippy are clean, and the stage hashes pass through Node.
+
+- 2026-12-17 — Stage 3: `web/build.sh` builds the page (the module with `wasm-bindgen --target web` into
+  `web/page/pkg/`, and the examples copied from the fixtures into `web/page/examples/`), and CI's web job runs it
+  and checks the scripts parse, so Stage 4's workflow can call it. The examples are the Great Wave with
+  `jpeg-line-spray`'s settings and the discs with `png-discs`'s. A new picture's settings: its frame is its own size,
+  the longest side at most 1,600; the inks are surveyed at 400 pixels wide, the most common first as the paper;
+  the grid is 300 wide at most, at the frame's aspect; smoothing 3 and 3; tolerance 1.3, least area 12, grid 2, as
+  the fixtures have. The smoothing sliders step through windows 0, 3, 5, 7 and 9. The stage pictures are the
+  pixel stage's own files, a grid's inks shown as greys. The type is the system's (Geist if installed), so the
+  page asks no other host for anything. Nothing is remembered between visits.
+- 2026-12-17 — Stage 3 checks, in the browser pane against `python3 -m http.server -d web/page`: the Great Wave
+  opens traced and scored in 0.4 s; pin, then a change, marks the changed pixels with both scores; a picture by
+  address takes the new-picture path at 1,200 × 806 with surveyed inks; an unreachable address gets the CORS
+  message; a refused budget shows kento's message and one over 10^9 is stopped before the binding; a newer run
+  supersedes one going; the stages show. At 375 pixels nothing scrolls sideways, and the scores and settings follow
+  the trace; light and dark both read. The page's settings and SVG against the native build: `kento trace` then
+  `kento svg` with the same settings on `great-wave.jpg` give an SVG of the same SHA-256 (ba0da436…, 18,145 bytes).
+- 2026-12-17 — Stage 3 review, b26a49c..105fb15, standard: `/code-review medium` on b26a49c..a67fe9b found three
+  bugs, fixed in 105fb15 (a trapped request re-sent for ever, a pin pairing a trace with the last scores, a survey
+  answering for the next picture). The reviewer (Sonnet, medium effort, 45 s, 46,086 tokens) found no Critical,
+  two Warnings and three Suggestions. Fixed: a worker that can't start is no longer started for ever; a thrown
+  string that isn't JSON is posted as a crash. Taken: a run with fewer than two inks says why; the architecture
+  says the browser reads the picture for its size before kento's limits apply. Left: a note on surveyed inks
+  overwriting a swatch edit made during the survey, which `open()` replacing the worker keeps to one picture.
+- 2026-12-17 — Stage 3 re-run, 105fb15..fad775d, standard (Sonnet, medium effort, 16 s, 25,271 tokens): no
+  Critical or Warning, both Warnings fixed as described, three Suggestions. Taken in the next commit: once the page
+  gives up on a worker it runs nothing until a picture is opened, which resets the count and starts afresh. Left:
+  counting a worker script that fails to load, which nothing restarts, so it doesn't loop. Checked after: the
+  page loads and traces, and opening the discs traces them.
 
 ## Decisions
 - 2026-12-17 — The diff's white point, `score::DIFFERENCE_AT`, is 0.5 in Lab on `colour`'s scale: half of black
