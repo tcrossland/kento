@@ -8,3 +8,4 @@
 - [kento wasm notes](kento-wasm-notes.md) — Stage 5 stage hashes for curves, Wasm CI job, KENTO_WASM harness, bless mutation, dated 2026-12-16
 - [kento rectify notes](kento-rectify-notes.md) — Stage 1 rectify/optional inks: pre-read checks, memory, doc-staleness spots, dated 2026-12-16
 - [kento search notes](kento-search-notes.md) — coarseness search vs lone runs fuzz, make.py regen, tiny --finest assert, dated 2026-12-16
+- [kento draw notes](kento-draw-notes.md) — Stage 2 draw: reference check, fold artefact, Wasm time and memory beyond doc, mutants, dated 2026-12-17

@@ -15,6 +15,7 @@
 
 pub mod blocks;
 pub mod decode;
+pub mod draw;
 pub mod error;
 pub mod fit;
 pub mod key;

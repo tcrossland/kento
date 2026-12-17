@@ -1,4 +1,4 @@
-//! Both stages, and `rectify`, run as a user runs them, through the `kento` binary, on the test pictures. Every
+//! Both stages, `rectify` and `draw`, run as a user runs them, through the `kento` binary, on the test pictures. Every
 //! file each case writes is hashed, and the hashes must match `tests/fixtures/stages.sha256` on every platform.
 //!
 //! After a change meant to alter the output, rewrite the hashes with `KENTO_BLESS=1 cargo test --test stages`,
@@ -317,6 +317,51 @@ fn rectify_hashed(
     found
 }
 
+/// Runs `kento draw` on a curve case's `trace-1.json`: at its own size, at 333 × 250 (each axis scaled apart),
+/// and as each named layer's mask at its own size. Gives each picture with its hash.
+fn draw_hashed(case: &str) -> Vec<(String, String)> {
+    let trace = Path::new(FIXTURES)
+        .join("curves")
+        .join(case)
+        .join("trace-1.json");
+    let layers: Vec<String> = serde_json::from_slice::<serde_json::Value>(
+        &std::fs::read(&trace).unwrap(),
+    )
+    .unwrap()["layers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|layer| layer["name"].as_str().unwrap().to_owned())
+        .collect();
+    let dir = scratch(&format!("draw-{case}"));
+    let mut runs: Vec<(String, Vec<&str>)> = vec![
+        ("own.ppm".into(), vec![]),
+        ("333x250.ppm".into(), vec!["--size", "333x250"]),
+    ];
+    for name in ["line", "spray"] {
+        if layers.iter().any(|layer| layer == name) {
+            runs.push((format!("mask-{name}.pgm"), vec!["--mask", name]));
+        }
+    }
+    let mut found: Vec<(String, String)> = runs
+        .into_iter()
+        .map(|(file, more)| {
+            let out = dir.join(&file);
+            let mut args = vec![Path::new("draw"), &trace, Path::new("-o"), &out];
+            args.extend(more.iter().map(Path::new));
+            let ran = kento(&args);
+            assert!(
+                ran.status.success(),
+                "draw-{case} {file}: {}",
+                String::from_utf8_lossy(&ran.stderr)
+            );
+            (file, sha256(&std::fs::read(&out).unwrap()))
+        })
+        .collect();
+    found.sort();
+    found
+}
+
 /// Each file in `dir` with its hash, in name order.
 fn hashes_in(dir: &Path) -> Vec<(String, String)> {
     let mut files: Vec<_> = std::fs::read_dir(dir)
@@ -462,9 +507,13 @@ fn every_stage_hashes_as_recorded() {
             let found = rectify_hashed(name, original, &settings, &sizes);
             (format!("rectify-{name}"), found)
         });
+    let drawn = curve_cases()
+        .into_iter()
+        .map(|(case, _)| (format!("draw-{case}"), draw_hashed(&case)));
     let found: String = pixels
         .chain(curves)
         .chain(rectified)
+        .chain(drawn)
         .flat_map(|(name, files)| {
             files
                 .into_iter()

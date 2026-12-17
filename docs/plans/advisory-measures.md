@@ -53,14 +53,18 @@ and `blocks` optional reaches past `settings.rs` and `lib.rs`.
 ## Stage 2 — Drawing a trace   [current]
 Suggested model: Opus 5.5 (fixed-point coverage, flattening and the bounds on untrusted input are design
 choices). Sonnet 5.5 would do once the rasteriser's design is written down.
-- [ ] `kento draw <trace.json> -o <picture.ppm> --size WxH`: a trace kento writes (schema version 1; a `grade`
-      layer refused), each layer filled even-odd and laid bottom-up in sRGB
-- [ ] Path numbers read as exact integers in units of 10^-4, scaled to 1/256 pixel with integer rounding
-- [ ] Cubics flattened at t = i/n in exact integers, n from the control polygon's length and capped
-- [ ] Coverage by an accumulation rasteriser, signed area per cell in integers, folded even-odd; one rounding
-      per pixel when compositing
-- [ ] One layer alone, white on black (`--layer <name>`), for the line score
-- [ ] Bounded by `MOST_TRACE_BYTES` and the size limits; a test of the worst case's time and memory
+- [x] `kento draw <trace.json> -o <picture.ppm> [--size WxH]`: a trace kento writes (schema version 1; a `grade`
+      or any other unknown key refused), each layer filled even-odd and laid bottom-up in sRGB; the trace's own
+      size by default, each axis scaled on its own — files: `src/draw.rs`, `src/main.rs`, `src/error.rs`
+- [x] Path numbers read as exact integers in units of 10^-4, scaled to 1/256 pixel with one rounding; a point more
+      than 2^32 pixels off the canvas refused
+- [x] Cubics flattened at t = i/n in exact integers, n the least power of two within 1/16 pixel by Wang's bound,
+      at most 1,024, walked by forward differences
+- [x] Coverage by FreeType's cell scheme, signed area per cell in integers, folded even-odd; one rounding per pixel
+      when laying
+- [x] One layer alone, its coverage from 0 to 255 (`--mask <layer>`), for the line score
+- [x] Bounded by `MOST_TRACE_FILE`, the size limits and `MOST_DRAW_STEPS`; the worst cases' time and memory
+      measured and recorded in the architecture page
 - Acceptance: a square, a hole and a disc drawn to hand-worked coverage; hashes the same everywhere; the fixture
   traces drawn and looked at beside rsvg-convert's.
 
@@ -143,6 +147,61 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   a6e0d02: `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` clean; `cargo test` 229 passed
   (192 unit, 12 command line, 14 curves, 2 schema, 9 stages), no stage hash moved; Wasm clippy clean, and the
   stage and curve tests on `kento.wasm` passed.
+- 2026-12-17, Stage 2 — `--layer <name>` became `--mask <layer>`, since it writes a mask (one layer's coverage, 0
+  to 255) rather than a layer laid white on black, and `--size` is optional, the trace's own size by default.
+  A run is held to a step count of its own, `MOST_DRAW_STEPS`, besides the trace's length: a short trace of long
+  lines on a large canvas costs far more than its bytes.
+- 2026-12-17, Stage 2 — checks run on macOS aarch64 on the tree of 6d34961: `cargo build --release` clean; `cargo test` 247 passed (208 unit,
+  13 command line, 15 curves, 2 schema, 9 stages); `KENTO_BLESS=1 cargo test --release --test stages` added 20
+  `draw-` hashes and moved none; `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` clean. In
+  Wasm: clippy clean, the unit tests under Wasmtime 51.0.1 passed (208 and 11), and the stage and curve tests on
+  `kento.wasm` passed against the same hashes. The README's commands run as written. Each curve fixture drawn at
+  400 pixels wide differs from `rsvg-convert`'s drawing by 0.04 to 0.18 levels in 255 on average, at most 26, in
+  1% to 8% of the bytes, all at edges; by eye the two are the same.
+- 2026-12-17, Stage 2 — pre-merge review of 7ff7cf2..7cb73a6, thorough (`high`): Claude Code's `/code-review` at
+  `high` (in this session; no separate duration or tokens), then `minnel:code-reviewer` on `sonnet` (798 s,
+  135,589 tokens). No Critical findings. Warnings: the step count leaves out parsing and scaling, so
+  256 MiB of short lines takes 10.4 s in `kento.wasm` against the documented 4 s, with an allocation per line
+  uncounted; and `CLAUDE.md` doesn't name `draw` or the trace's limits. Suggestions: the memory table understates
+  a trace of millions of empty layers (1.42 GB in Wasm); the even-odd fold is of a pixel's mean winding, which the
+  docs should say; a unit test of clipping at the top and bottom; fills in capitals and at least one layer, as the
+  schema has them; the real side named when one is over 2^32; the 257 MiB test file removed; `coverage` returning
+  no `Result`.
+- 2026-12-17, Stage 2 — the review's findings, all fixed:
+  - Warning 1: each byte of path data and each point read and scaled are now charged, and the per-line `Vec`,
+    the `i128` digit arithmetic and the `i128` scaling product have 64-bit paths with the same results. The
+    reviewer's two 256 MiB traces now take 3.6 s and 4.8 s in `kento.wasm` (were 7.0 s and 10.4 s), at 88% and
+    92% of the limit. The 6d34961 commit message keeps the first claim; the architecture page and Decisions carry
+    the corrected one, with every worst case timed again.
+  - Warning 2: `CLAUDE.md` names `rectify` and `draw`, the trace's limits under the untrusted-input invariant, and
+    `draw` in its layout.
+  - Suggestions: the memory table gains 7.2 million empty layers (1,423 MB in Wasm); the fold's limits are in the
+    module doc and the architecture page; a unit test clips at all four edges and fails on both of the reviewer's
+    mutants; fills must be capitals and a trace must have a layer; a side over 2^32 is named as it is, by
+    `settings::within_sides`; a number past 64 bits is refused as too long; the 257 MiB test file is removed;
+    `coverage` returns no `Result`.
+- 2026-12-17, Stage 2 — checks on the tree of 98faa5f (2d7b36e changes only `CLAUDE.md`): `cargo build
+  --release` clean; `cargo test` 248 passed (209 unit, 13 command line, 15 curves, 2 schema, 9 stages), no stage
+  hash moved; `cargo clippy --all-targets -- -D warnings`, the same for `wasm32-wasip2`, and `cargo fmt --check`
+  clean. In Wasm: the unit tests under Wasmtime 51.0.1 passed (209 and 11), and the stage and curve tests on
+  `kento.wasm` passed against the same hashes.
+- 2026-12-17, Stage 2 — review re-run of 7cb73a6..c1b4f93, thorough (`high`): `/code-review` at `high` (in this
+  session), then `minnel:code-reviewer` on `sonnet` (242 s, 61,895 tokens). No Critical findings; the earlier
+  fixes confirmed, both clipping mutants killed. Warnings, fixed since and checked against their findings by hand,
+  as the branch's one re-run is spent:
+  - `Path::number` added the decimals to the whole part unchecked in 64 bits, so `1844674407370955.9999`
+    panicked in a debug build and wrapped in release. The sum is checked now and falls back to 128 bits, and a
+    test reads the numbers either side of the boundary.
+  - Refusals quoted the trace's name, fill or unknown key unbounded: a 250 MB fill wrote a 700 MB message, 2.1 GB
+    and 7.3 s in Wasm. A refusal now quotes at most 64 characters, cut before they are escaped (160 of serde's
+    message), and says how long the text was: the same fill takes 0.8 s and 586 MB in Wasm.
+  Suggestions taken: the reading time is stated for the most layers a file can hold (1.4 s native, 1.6 s in
+  Wasm), and `CLAUDE.md`'s layout rewrapped. Numbers from 20 to 30 digits, read before, are now refused as too
+  long: past 64 bits a point lies about 2,000 times past the largest canvas a trace may have.
+- 2026-12-17, Stage 2 — checks on the tree of 417b758: `cargo build --release` clean; `cargo test` 250 passed (211
+  unit, 13 command line, 15 curves, 2 schema, 9 stages), no stage hash moved; `cargo clippy --all-targets -- -D
+  warnings`, the same for `wasm32-wasip2`, and `cargo fmt --check` clean. In Wasm: the unit tests under Wasmtime
+  51.0.1 passed (211 and 11), and the stage and curve tests on `kento.wasm` passed against the same hashes.
 
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
@@ -155,5 +214,12 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   call isn't a property of the artwork.
 - 2026-12-16 — kento computes all five kind measures, the gradient ones included — because their squared
   gradients are integers, so the sort is exact, and comic-spec then hands over no picture to measure.
+- 2026-12-17 — kento's drawing scales each axis on its own, to the size asked for exactly — because the
+  reference is made at the size asked for, and a drawing that keeps the trace's aspect lands a pixel off and
+  needs a resize before it is compared.
+- 2026-12-17 — A drawing's steps are weighted from their measured costs in `kento.wasm`: 1 a byte of path data
+  and a pixel laid or emptied, 40 a point read and scaled, 12 a line and 6 a cell piece — because one count then
+  bounds the time whichever work a trace asks for: 2^32 steps take at most 4.8 s there, as `MOST_VISITS` does for
+  the curve stage. (Amended after the review: the first weights left out reading and scaling the points.)
 
 ## Corrections

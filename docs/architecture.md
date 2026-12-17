@@ -7,7 +7,7 @@ change must keep are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reason
 the Decisions sections of the [pixel-stage plan](plans/archive/pixel-stage.md) and the
 [curve-fitting plan](plans/archive/curve-fitting.md).
 
-Last updated 2026-12-16, with both stages, `kento trace`, the coarseness search and `kento rectify`
+Last updated 2026-12-17, with both stages, `kento trace`, the coarseness search, `kento rectify` and `kento draw`
 complete, hashed, and checked in Wasm too. The measures that guide a person's choice of settings are being
 added ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md)).
 
@@ -31,6 +31,14 @@ size it writes the bytes of `3-blocks-sized.ppm`, which the stage test checks on
 **reference** a trace is measured against. Its settings need neither `inks` nor `blocks`, which the pixel and
 curve stages refuse to go without before they read anything; the size is held to the bounds of the settings'
 sizes before the original is read.
+
+`kento draw <trace.json> -o <picture.ppm> [--size WxH] [--mask <layer>]` draws a trace as a picture: the other
+half of every score. It reads the trace as untrusted, in the form the schema below gives and kento writes, and
+fills each layer even-odd, anti-aliased, over the layers below it, at the size asked for or the trace's own width
+and height. Each axis is scaled on its own, so the picture is the size asked for exactly. With `--mask` it writes
+one layer's coverage alone, 0 to 255, as a PGM. Every step is integer, so it draws the same bytes everywhere; on
+the curve fixtures it differs from `rsvg-convert`'s drawing by less than 0.2 levels in 255 on average, at the
+edges. See [Drawing a trace](#drawing-a-trace).
 
 The trace's format is kento's ([ADR 0001](design/0001-kento-owns-the-trace-format.md)), and
 [`schema/trace.schema.json`](../schema/trace.schema.json) defines it: a width and a height, and layers from the
@@ -168,6 +176,51 @@ it touches a focus box, and its sharp corners, which no tolerance changes; of a 
 which no try keeps, only its area and its count of points. The best try so far is kept as layers, and the trace
 written once at the end.
 
+## Drawing a trace
+
+`src/draw.rs` draws a trace in five steps, each in integers:
+
+1. **Reading.** The file is refused over `MOST_TRACE_FILE` (the path data a trace may hold, 256 MiB, and a
+   mebibyte more), and read no further. The JSON must be the schema's: at least one layer, its names plain, its
+   fills in capitals, and its numbers in their shortest form with at most four decimals, each read as a whole
+   number of 10^-4 units. A number past 64 bits is refused as too long.
+2. **Scaling.** Each point is scaled to 1/256 of a pixel, `x × W × 256 / (width × 10^4)`, rounded once. A point,
+   control points included, more than 2^32 pixels from the canvas is refused.
+3. **Flattening.** A cubic becomes n lines at even steps of its parameter, n the least power of two that keeps
+   it within 1/16 of a pixel of them by Wang's bound, at most 1,024. Times n³, each point is a polynomial in the
+   step with whole coefficients, walked by forward differences exactly and rounded by a shift.
+4. **Coverage.** Each line is clipped to the canvas' rows, cut where it crosses its left and right edges, the part
+   to the left moved onto the left edge and the part to the right dropped, then walked a row and a cell at a
+   time, as FreeType's rasteriser does. Each piece adds the area it covers to its cell, and the rest of its rise
+   to the next, in one buffer of `i32` a pixel. A running sum along each row gives each pixel's area in units of
+   2^-17 of a pixel, folded even-odd: modulo two whole pixels, mirrored above one. The buffer wraps, which the fold
+   allows, as 2^32 is a multiple of 2^18. The fold is of a pixel's mean winding, as FreeType's is, so it is exact
+   where a pixel holds at most two windings next to each other, such as a loop's 1 and its hole's 0 or 2. Where
+   three meet in one pixel, as where loops cross or a ring is thinner than a pixel, that pixel can be far off.
+   kento's own loops don't cross.
+5. **Laying.** Each layer's fill is laid over what is below it a channel at a time in sRGB, as cairo lays it,
+   `(below × (2^17 − c) + fill × c + 2^16) >> 17`, over black before the paper.
+
+A run is held to `MOST_DRAW_STEPS`, 2^32 steps, counted the same on every platform: a step for each byte of path
+data and for each pixel of each layer emptied and again laid, 40 for each point read and scaled, 12 for each line
+and 6 for each piece of a line within a cell. Each step is about a nanosecond in `kento.wasm`, whatever the work,
+so the limit bounds a drawing's time. Reading the file and its JSON is left out of the count, and bounded by the
+file's length: 0.2 s for one long path, and 1.6 s in `kento.wasm` for the most layers a file can hold, 7.2 million
+empty ones. A refusal quotes at most 64 characters of the trace's own text, escaped. Measured on macOS aarch64 with the release binary and `kento.wasm` under Wasmtime:
+
+| Run | Steps | Native | `kento.wasm` |
+|---|---|---|---|
+| 21 layers each covering 100 megapixels | 98% | 3.1 s, 702 MB | 3.8 s, 777 MB |
+| One layer of long diagonals across 100 megapixels | 99% | 2.4 s, 703 MB | 4.8 s, 722 MB |
+| 256 MiB of path data, unit squares on a small canvas | 92% | 1.8 s, 539 MB | 4.8 s, 558 MB |
+| 256 MiB of path data, segments that go nowhere | 88% | 1.7 s, 539 MB | 3.6 s, 558 MB |
+| Cubics of 1,024 lines each, off a small canvas | refused | 1.5 s, 18 MB | 4.0 s, 37 MB |
+| 250 MiB of path data on 100 megapixels | refused | 1.6 s, 926 MB | 3.9 s, 1,245 MB |
+| 7.2 million empty layers on 100 megapixels | refused | 2.3 s, 1,188 MB | 2.7 s, 1,423 MB |
+
+The last row is the most memory a drawing holds: every layer is parsed and held before the first is drawn, and
+the shortest layer is 37 bytes. That is about a third of `kento.wasm`'s 4 GiB.
+
 ## Modules
 
 The crate is a library, `src/lib.rs`, with a thin command line in front, `src/main.rs`.
@@ -175,6 +228,7 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 | Module | What it holds |
 |---|---|
 | `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; and `picture`, the original rectified and resized, which `rectify` writes |
+| `draw.rs` | A trace read and drawn: its path data parsed, flattened and filled even-odd by coverage, and its layers laid, or one layer's mask |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
 | `settings.rs` | The settings schema for every command and `parse`, which refuses an unknown key and checks every value before any pixel work |
 | `decode.rs` | JPEG and PNG to 8-bit RGB, with the size limits |
@@ -189,7 +243,7 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 | `netpbm.rs` | Writing pictures as binary PPM and PGM, and reading a PGM back as a grid |
 | `path.rs` | A loop's cubics as SVG path data, in integers once rounded |
 | `trace.rs` | One grid traced, a subpath for each loop kept; a grid's loops found once and traced again at a coarser tracing, for the search; and the trace's layers written as compact JSON |
-| `error.rs` | `Error`: bad settings, an original that can't be read, a grid that can't be, a run past its work limits, or a search with no trace within its budget |
+| `error.rs` | `Error`: bad settings, an original that can't be read, a trace or a grid that can't be, a run past its work limits, a size or layer asked for that isn't there, or a search with no trace within its budget |
 
 The library does no input or output of its own: `pixels` takes the original's bytes and the parsed settings, and
 returns named files, `curves` is handed a function that gives a grid's bytes by its name, and returns the
@@ -268,7 +322,7 @@ one try frees for the next.
 | Exit code | Meaning |
 |---|---|
 | 0 | Success: the files were written, or the help or the version was printed |
-| 1 | Bad settings, a size asked for that is out of bounds, an original or a grid that can't be read, a run past its work limits, a search with no trace within its budget, or a file that can't be written |
+| 1 | Bad settings, a size asked for that is out of bounds or a layer that isn't there, an original, a trace or a grid that can't be read, a run past its work limits, a search with no trace within its budget, or a file that can't be written |
 | 2 | A mistake on the command line |
 
 ## How each step stays the same everywhere
@@ -306,6 +360,8 @@ platform does alike.
   whole units, so no float is formatted.
 - **The line and the spray** are integer throughout. The grey's weights are whole ten-thousandths, and each
   threshold is read to a hundredth of a percent and compared without division.
+- **Drawing** is integer throughout: each number read as a whole number of units, each point scaled and each
+  flattened point rounded once, and each pixel's area summed and laid in integers.
 - **Writing** uses the shortest netpbm header the format allows, so a picture is always the same bytes.
 
 The standard library's `f64::sin`, `exp`, `powf` and the like call the platform's maths library, whose results
@@ -325,6 +381,8 @@ which is pure Rust.
   wrote at 1 decimal. Their stage files and traces must also equal the ones comic-spec's Python
   made from the same grids, kept beside the case, and that is checked while blessing too, so the hashes can't
   drift from Python unnoticed. `tests/curves.rs` adds each case without and with a focus, and the refusals.
+- **The drawing cases** draw each curve case's `trace-1.json` at its own size and at 333 × 250, and the line and
+  the spray alone where it has them, and hash each picture.
 - **The schema test**, `tests/schema.rs`, checks `schema/trace.schema.json` against JSON Schema 2020-12, every
   fixture trace against the schema, and that the schema refuses what kento never writes.
 - **CI** (`.github/workflows/ci.yml`) runs format, lint, the release build, and the tests in debug and in

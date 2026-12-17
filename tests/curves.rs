@@ -449,3 +449,38 @@ fn trace_names_an_original_it_cant_read() {
     );
     assert!(!out.exists());
 }
+
+#[test]
+fn draw_refuses_a_size_before_it_reads_the_trace_and_a_trace_too_long_unread() {
+    let dir = scratch("draw-refused");
+    let (none, out) = (dir.join("none.json"), dir.join("out.ppm"));
+    let ran = kento(&[
+        "draw".as_ref(),
+        &none,
+        "-o".as_ref(),
+        &out,
+        "--size".as_ref(),
+        "16385x1".as_ref(),
+    ]);
+    assert_eq!(ran.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(ran.stderr).unwrap(),
+        "kento: the size is 16385 × 1: it must be at most 16384 a side and 100000000 pixels in all\n"
+    );
+    // a file one byte longer than a trace may be, read no further than that byte
+    let long = dir.join("long.json");
+    let file = std::fs::File::create(&long).unwrap();
+    file.set_len(kento::draw::MOST_TRACE_FILE + 1).unwrap();
+    let ran = kento(&["draw".as_ref(), &long, "-o".as_ref(), &out]);
+    assert_eq!(ran.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(ran.stderr).unwrap(),
+        format!(
+            "kento: trace: it is over {} bytes\n",
+            kento::draw::MOST_TRACE_FILE
+        )
+    );
+    assert!(!out.exists());
+    // the file is sparse where the file system allows, but 257 MiB long all the same
+    std::fs::remove_file(&long).unwrap();
+}
