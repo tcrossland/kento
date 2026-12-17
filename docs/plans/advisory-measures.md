@@ -394,6 +394,14 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   16 command line, 18 curves, 2 schema, 9 stages), 8 `measure-` hashes added and none moved; clippy native and
   `wasm32-wasip2`, and `cargo fmt --check`, clean; the Wasm unit tests (242 and 14) and the stage and curve tests
   on `kento.wasm` passed. The README's example ran as written on `kento.wasm`.
+- 2026-12-17, Stage 5 — review of e75a18c..ea43e60, thorough (`high`): `/code-review` at `high` (in this
+  session, two nits), then `minnel:code-reviewer` on `sonnet` (368 s, 92,461 tokens). No Critical findings and no
+  Warnings. Suggestions: the architecture page's "originals are to hand" means nothing to a reader; `edge` and
+  `texture` are over comic-spec's 510 and never pass about 0.71, where the docs say each measure runs to 1; say
+  in the README and `--help` that the settings' levels and saturation are applied, as comic-spec measures the
+  bare original; and a unit test that `measured` takes the gradients after the 3 × 3 median, which only the stage
+  hashes catch today. The reviewer set kento beside comic-spec's pipeline on kento's own rectified picture at six
+  sizes (within 0.0021), and found `kento.wasm` runs the 100-megapixel case in 1,792 MiB.
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
   trace is half of every score, and `--levels` decides on the structure score; with rsvg's raster neither is the
