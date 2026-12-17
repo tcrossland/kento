@@ -573,11 +573,27 @@ which is pure Rust.
   line of JSON.
 - **The schema test**, `tests/schema.rs`, checks `schema/trace.schema.json` against JSON Schema 2020-12, every
   fixture trace against the schema, and that the schema refuses what kento never writes.
-- **CI** (`.github/workflows/ci.yml`) runs format, lint, the release build, and the tests in debug and in
-  release. It runs on Linux aarch64 and x86_64 for each pull request, and adds macOS aarch64 on each push to
-  `main` and on a run started by hand. Every job compares against the same hash file, so the platforms that ran
-  made the same bytes. The hashes are recorded on macOS, so a pull request's run doesn't check macOS itself;
-  the run on `main` does.
+- **The fuzz targets**, in `fuzz/`, feed arbitrary bytes to the three readers of untrusted input: `decode`
+  (an original, JPEG or PNG), `draw` (a trace, drawn at 64 × 48, so the time goes to the parser and the
+  drawing's steps) and `read_pgm` (a grid). Each ignores the reader's `Result`, so only a panic, an input that
+  takes over 10 seconds, or memory over 4 GiB fails. cargo-fuzz builds them optimised, with overflow checks and
+  debug assertions on and AddressSanitizer. They are a crate of their own, so `libfuzzer-sys` stays out of
+  kento's dependencies; CI checks that its `Cargo.lock` pins kento's own versions of the crates they share, and
+  says how to remake it after a release or a dependency update. `.github/workflows/fuzz.yml` pins the nightly
+  compiler and cargo-fuzz's version. It fuzzes each target for five minutes every Monday and Thursday, on a pull
+  request that changes the fuzzing, and on a run started by hand, seeded with `tests/fixtures/` and the
+  minimised corpus earlier runs grew, and uploads the input that failed. Inputs are bounded by the largest seed,
+  so the file-size refusals are left to the unit tests. To fuzz one target for five minutes locally, from the
+  repository's root:
+
+  ```bash
+  rustup toolchain install nightly-2026-12-17 --profile minimal && cargo install cargo-fuzz --locked --version 0.13.2 && mkdir -p fuzz/corpus/decode && cargo +nightly-2026-12-17 fuzz run decode fuzz/corpus/decode tests/fixtures -- -max_total_time=300 -rss_limit_mb=4096 -timeout=10
+  ```
+- **CI** (`.github/workflows/ci.yml`) runs format, lint (the fuzz targets' included), the release build, and the
+  tests in debug and in release. It runs on Linux aarch64 and x86_64 for each pull request, and adds macOS
+  aarch64 on each push to `main` and on a run started by hand. Every job compares against the same hash file,
+  so the platforms that ran made the same bytes. The hashes are recorded on macOS, so a pull request's run
+  doesn't check macOS itself; the run on `main` does.
 - **The Wasm job** builds kento for `wasm32-wasip2`, a machine unlike the others: a 32-bit `usize`, no vector code
   in zune-jpeg, and no maths from a platform. `.cargo/config.toml` builds it with Wasm's fixed-width SIMD
   (`simd128`), whose results are as exact as scalar code's: the compiler's vectorised loops, `memchr` and
