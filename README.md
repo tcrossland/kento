@@ -123,7 +123,7 @@ It prints a line of JSON: `colour`, the middle pixel's chroma (max − min of it
 - `version`: 1;
 - `frame`: the width and height the trace is drawn at;
 - `inks`: the flat colours as `#RRGGBB`, the paper first;
-- `blocks`: the size the picture is sorted into inks at, and its `median` and `mode` windows (`inks` and `blocks` are needed by `pixels`, `curves` and `trace`, and not by `rectify`);
+- `blocks`: the size the picture is sorted into inks at, and its `median` and `mode` windows (`inks` and `blocks` are needed by `pixels`, `curves` and `trace`, and by `score` without a trace; `rectify`, `survey` and `measure` don't need them, and `draw` reads no settings);
 - optionally `space`, the colour space the nearest ink is found in (`sRGB` or `Oklab`), and `rectify` (crop, perspective, levels, saturation);
 - optionally `key` (how the picture is read for the masks), and `line` and `spray`, the masks themselves;
 - `names` (each ink's layer name) and `curves` (how finely each layer is traced), which `curves` and `trace` read and `pixels` ignores.
@@ -132,7 +132,7 @@ Unknown keys are refused. Each field is described in [`src/settings.rs`](src/set
 
 ## First user
 
-[comic-spec](https://github.com/tcrossland/comic-spec) draws comic strips from text and can hang a traced artwork in a panel. Its tracer, `scripts/trace_art.py`, is being hooked up to run both stages through `kento.wasm` in process, with the `wasmtime` Python package ([ADR 0002](docs/design/0002-comic-spec-runs-kento-wasm.md)).
+[comic-spec](https://github.com/tcrossland/comic-spec) draws comic strips from text and can hang a traced artwork in a panel. Its tracer, `scripts/trace_art.py`, runs both stages through `kento.wasm` in process, with the `wasmtime` Python package ([ADR 0002](docs/design/0002-comic-spec-runs-kento-wasm.md)).
 
 ## Licence
 
