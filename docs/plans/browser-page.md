@@ -1,6 +1,6 @@
 # Plan: a browser page for kento   (approved 2026-12-17)
 
-**Status:** in progress — Stage 1 of 4
+**Status:** in progress — Stage 2 of 4
 
 ## Goal
 
@@ -27,7 +27,7 @@ Suggested model: Sonnet 5.5 (prose from settled decisions).
 - [x] ADR 0004, the engine, with its alternatives — files: `docs/design/0004-*.md`
 - Acceptance: a light review finds nothing Critical.
 
-## Stage 1 — Difference pictures: `kento score --diff` and `kento compare`   [current — reviewed, to merge]
+## Stage 1 — Difference pictures: `kento score --diff` and `kento compare`   [done]
 Suggested model: Opus 5.5. The diff's scale is a judgement, the command reads untrusted input, and its output is
 held to an invariant.
 
@@ -57,14 +57,14 @@ trace, exact.
 - Acceptance: the Definition of Done. The stage hashes only gain the new outputs. A thorough review finds nothing
   Critical. If the two halves prove large, they go on two branches, the comparison of traces first.
 
-## Stage 2 — The `web/` crate   [not started]
+## Stage 2 — The `web/` crate   [current]
 Suggested model: Sonnet 5.5. The pattern (`fuzz/`, the stage hashes) is settled, and the hashes check it. Moves
 up to Opus if the build's output differs from a stage hash.
-- [ ] A crate of its own, as `fuzz/` is, with `kento = { path = ".." }` and `wasm-bindgen` pinned exactly, at the
+- [x] A crate of its own, as `fuzz/` is, with `kento = { path = ".." }` and `wasm-bindgen` pinned exactly, at the
   version kento's lock already holds for a test dependency (0.2.130 today); its own workspace and `Cargo.lock`,
   held to kento's lock by CI's lock-agreement step; built for `wasm32-unknown-unknown` with `+simd128` and never
   relaxed SIMD — files: `web/`, `.cargo/config.toml`, `.github/workflows/ci.yml`
-- [ ] Bindings, thin over `src/lib.rs`, each taking bytes and the settings as JSON text. They cover:
+- [x] Bindings, thin over `src/lib.rs`, each taking bytes and the settings as JSON text. They cover:
   - `rectified`, as RGBA, and `drawn`, as RGBA;
   - `survey`;
   - `trace`, with the search when a budget is given;
@@ -72,7 +72,7 @@ up to Opus if the build's output differs from a stage hash.
   - `scores`, `diff` and `compare`.
 
   A refusal reaches JavaScript as its `--errors json` line.
-- [ ] A Node test that loads the `--target nodejs` build, runs the stage fixtures and compares each output with
+- [x] A Node test that loads the `--target nodejs` build, runs the stage fixtures and compares each output with
   `tests/fixtures/stages.sha256`, run by a `web` job in CI with `wasm-bindgen-cli` at the version read from
   `web/Cargo.lock` — files: `web/test/stages.mjs`, `.github/workflows/ci.yml`
 - Acceptance: the Node test passes on the same hashes as the native builds and `kento.wasm`. A standard review
@@ -81,6 +81,8 @@ up to Opus if the build's output differs from a stage hash.
 ## Stage 3 — The page   [not started]
 Suggested model: Opus 5.5 (interaction and visual judgement).
 - [ ] Plain HTML, CSS and JavaScript modules, with kento in a Web Worker — files: `web/page/`
+- [ ] Check every number before it reaches a binding: wasm-bindgen wraps a JavaScript number into a `u32`
+  modulo 2^32 (2^32 + 64 arrives as 64), and a `u64` takes only a BigInt
 - [ ] Open an image by picker or drop, or one of kento's fixture pictures
 - [ ] Open an image from a URL, fetched by the page itself with no server of kento's in between. Its bytes pass
   through kento's own decoder, as a file's do, under the same limits. A host that doesn't allow cross-origin reads
@@ -137,6 +139,29 @@ Suggested model: Sonnet 5.5 (workflow and docs, checked once deployed).
   stays as it is, the bound recorded in the architecture. Checks on the tree of 0daf2c1: fmt and clippy clean,
   `cargo test --release` 315 passed. Light re-run on bd072d6..c979b3f: 13 s, 22,514 tokens, nothing Critical or
   Warning; its one Suggestion, a wording, is taken.
+
+- 2026-12-17 — Stage 2: the Node test is `web/test/kento.mjs`, a stand-in for the command line over the
+  bindings, not a test of its own (`web/test/stages.mjs`). With `KENTO_WEB` naming it, the stage and curve tests
+  start it in place of the binary, as `KENTO_WASM` starts `kento.wasm`, so the page's build meets every recorded
+  hash and comic-spec's expected files with no case written twice. In the web job, 19 of the 33 run (7 stage, 12
+  curve); the 14 skipped test the command line's own behaviour. The bindings are a command each and give the
+  command line's bytes (PPM, PGM, JSON, SVG), not RGBA, so the hashes check them; Stage 3 turns a picture into
+  RGBA for a canvas. Beside those the plan lists, there are `pixels`, `curves` (with `Grids`), `rectify` and
+  `measure`, which the stand-in needs. No binding gives kento's version: the crate can't read it without a change
+  to kento's own crate, so Stage 4 takes it from the lock. `--work` has none, as `std::time` has no clock on
+  `wasm32-unknown-unknown`.
+- 2026-12-17 — Stage 2 checks, before committing: `cargo fmt --check` and `cargo clippy --all-targets -- -D
+  warnings` for kento, and `cargo fmt --check` and `cargo clippy --target wasm32-unknown-unknown -- -D warnings`
+  for `web/`: clean. `cargo test --release`: 315 passed. `kento.wasm`, `--test stages --test curves`: 33 passed.
+  The web job's command, `KENTO_WEB=web/test/kento.mjs cargo test --release --test stages --test curves` with
+  its 14 skips: 19 passed, the stage hashes in 17 s. The workflow file parses as YAML.
+- 2026-12-17 — Stage 2 review, 030f95a..7bf8bcb, thorough (a CI guard changed): `/code-review high` found no
+  important issues; the reviewer (Sonnet, high effort, 4 min 53 s, 104,873 tokens) found no Critical or Warning,
+  and five Suggestions. Taken: `score` refuses a line or a diff without a trace, as the command line does; the
+  web job passes the wasm-bindgen version through `env`; the local one-liner reads that version from the lock.
+  Moved to Stage 3: checking every number before it reaches a binding. Left: a check that `web/pkg/` is newer
+  than the build, and pinning Node, which the job prints. No re-run: no Warning was fixed. After the fixes,
+  `web/` fmt and clippy are clean, and the stage hashes pass through Node.
 
 ## Decisions
 - 2026-12-17 — The diff's white point, `score::DIFFERENCE_AT`, is 0.5 in Lab on `colour`'s scale: half of black

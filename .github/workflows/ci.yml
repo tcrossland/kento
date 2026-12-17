@@ -46,25 +46,28 @@ jobs:
           restore-keys: cargo-${{ runner.os }}-${{ matrix.arch }}-
       - name: Format
         run: cargo fmt --check
-      - name: Check the fuzz targets build kento's own versions of its dependencies
-        # fuzz/Cargo.lock is a lock of its own; every package in it that kento's lock also has must be at a
-        # version kento's lock pins, kento's own included, or the fuzzer would test code kento doesn't ship
+      - name: Check the fuzz targets and the browser page build kento's own versions of its dependencies
+        # fuzz/Cargo.lock and web/Cargo.lock are locks of their own; every package in each that kento's lock also
+        # has must be at a version kento's lock pins, kento's own included, or the fuzzer would test code kento
+        # doesn't ship, and the page would show it
         shell: bash
         run: |
-          # a version is a package's only after its name: the lock's own `version = 4` comes before any
-          stale=$(awk '
-            /^name = / { name = $3; next }
-            /^version = / && name != "" {
-              if (FILENAME == "Cargo.lock") { pinned[name " " $3] = 1; known[name] = 1 }
-              else if ((name in known) && !((name " " $3) in pinned)) print name, $3
-              name = ""
-            }' Cargo.lock fuzz/Cargo.lock)
-          if [ -n "$stale" ]; then
-            echo "fuzz/Cargo.lock pins versions kento's Cargo.lock doesn't:"
-            echo "$stale"
-            echo "Remake it: cp Cargo.lock fuzz/Cargo.lock && cargo metadata --manifest-path fuzz/Cargo.toml --format-version 1 > /dev/null"
-            exit 1
-          fi
+          for crate in fuzz web; do
+            # a version is a package's only after its name: the lock's own `version = 4` comes before any
+            stale=$(awk '
+              /^name = / { name = $3; next }
+              /^version = / && name != "" {
+                if (FILENAME == "Cargo.lock") { pinned[name " " $3] = 1; known[name] = 1 }
+                else if ((name in known) && !((name " " $3) in pinned)) print name, $3
+                name = ""
+              }' Cargo.lock "$crate/Cargo.lock")
+            if [ -n "$stale" ]; then
+              echo "$crate/Cargo.lock pins versions kento's Cargo.lock doesn't:"
+              echo "$stale"
+              echo "Remake it: cp Cargo.lock $crate/Cargo.lock && cargo metadata --manifest-path $crate/Cargo.toml --format-version 1 > /dev/null"
+              exit 1
+            fi
+          done
       - name: Lint
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Lint the fuzz targets, which fuzz.yml runs twice a week on a nightly compiler
@@ -116,3 +119,72 @@ jobs:
         run: cargo build --locked --release --target wasm32-wasip2
       - name: Stage and curve tests, running kento.wasm
         run: KENTO_WASM="$PWD/target/wasm32-wasip2/release/kento.wasm" cargo test --locked --release --test stages --test curves
+
+  web:
+    # The browser page's build (web/, ADR 0004): kento's library through wasm-bindgen for wasm32-unknown-unknown,
+    # under Node. web/test/kento.mjs stands in for the command line over it, so the stage and curve tests hold it to
+    # the same stages.sha256 and expected files as the other builds. The tests of the command line's own behaviour
+    # (exit codes, what it reads before what, its messages about files, --work) are skipped: the page has none of it.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain rust-toolchain.toml names, with the wasm32-unknown-unknown target
+        run: rustup toolchain install --no-self-update && rustup target add wasm32-unknown-unknown
+      - name: Read the wasm-bindgen version web/Cargo.lock pins, which the CLI must match
+        id: bindgen
+        run: |
+          version=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/"/, "", $3); print $3 }' web/Cargo.lock)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Cache Cargo's downloads, the dependencies' builds and wasm-bindgen-cli
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            ~/.cargo/bin/wasm-bindgen
+            target/
+          key: cargo-wasm32-unknown-unknown-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'web/Cargo.lock') }}
+          restore-keys: cargo-wasm32-unknown-unknown-
+      - name: Install wasm-bindgen-cli ${{ steps.bindgen.outputs.version }}
+        env:
+          VERSION: ${{ steps.bindgen.outputs.version }}
+        run: |
+          if ! wasm-bindgen --version 2>/dev/null | grep -qx "wasm-bindgen $VERSION"; then
+            cargo install wasm-bindgen-cli --version "$VERSION" --locked --force
+          fi
+          wasm-bindgen --version
+          node --version
+      - name: Format and lint, for wasm32-unknown-unknown
+        run: |
+          cargo fmt --check --manifest-path web/Cargo.toml
+          cargo clippy --locked --manifest-path web/Cargo.toml --target wasm32-unknown-unknown --target-dir target -- -D warnings
+      - name: Build the page's module and its Node bindings
+        run: |
+          cargo build --locked --release --manifest-path web/Cargo.toml --target wasm32-unknown-unknown --target-dir target
+          wasm-bindgen --target nodejs --out-dir web/pkg target/wasm32-unknown-unknown/release/kento_web.wasm
+      - name: Stage and curve tests, running the page's module under Node
+        env:
+          KENTO_WEB: ${{ github.workspace }}/web/test/kento.mjs
+        run: >
+          cargo test --locked --release --test stages --test curves --
+          --skip a_command_line_mistake_exits_2
+          --skip a_path_that_is_not_utf8_is_read_as_a_path
+          --skip a_run_whose_trace_cant_be_written_reports_no_work
+          --skip a_settings_file_over_its_most_bytes_is_refused
+          --skip compare_refuses_what_it_cannot_compare
+          --skip draw_refuses_a_size_before_it_reads_the_trace_and_a_trace_too_long_unread
+          --skip errors_json_writes_each_refusal_as_one_line_of_json
+          --skip every_command_checks_what_it_needs_before_it_reads_the_original
+          --skip measure_refuses_a_bad_size_before_it_reads_the_original
+          --skip score_refuses_what_it_can_before_it_reads_the_original
+          --skip survey_refuses_what_it_can_before_it_reads_the_original
+          --skip trace_checks_the_settings_before_it_reads_the_original
+          --skip trace_names_an_original_it_cant_read
+          --skip work_is_reported_a_line_a_fitted_layer_and_changes_nothing

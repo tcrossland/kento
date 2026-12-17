@@ -4,3 +4,7 @@
 # the same output, only slower. Add `-C target-feature=+simd128` to the variable if a build must set one.
 [target.wasm32-wasip2]
 rustflags = ["-C", "target-feature=+simd128"]
+
+# The browser page's build (web/, ADR 0004), with the same SIMD and never relaxed SIMD.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+simd128"]
