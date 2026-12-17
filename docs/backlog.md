@@ -16,6 +16,7 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 ## Next
 
 ### Unscheduled
+- `kento survey --accents N`: choose N of the surveyed colours to keep a picture's accents, as comic-spec's `far_apart` and `further` choose them (the commonest first, then each time the colour whose share to the power .5 times its squared Oklab distance from the nearest chosen is greatest), with `libm` and a fixed order — feat — value: M, effort: M — why now: comic-spec makes that choice in Python with `**`, the platform's `pow`, which isn't correctly rounded on macOS, so a near tie can suggest other inks on macOS than on Linux from the same survey
 
 ## Later / maybe
 - A browser tuning page: kento through wasm-bindgen, with the settings on sliders and the ink grid and masks redrawn as they move — feat — value: M, effort: H — why now: only if comic-spec's artworks are still to be retraced and tuned by eye; it shows the bytes CI makes, not an approximation
@@ -29,6 +30,8 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 - kento's image operations as a library: `raster`, the resizer, median and mode, the rasteriser, the colour conversions and SSIM, each documented with its guarantee (integers per pixel, floats only where IEEE 754 or `libm` fixes the result, the same bytes on every target). Today every module is `pub`, functions take the whole `Settings`, some preconditions are `assert!`s only the command line guarantees (`score::scored`, `survey::survey`, `blocks::sorted`), and the crate has `publish = false` — feat — value: L, effort: M — why now: only if another project wants the operations, or comic-spec links kento in place of running it
 - Bound the settings file's size as `draw::MOST_TRACE_FILE` bounds a trace: `read` in `src/main.rs` reads it whole — debt — value: L, effort: L — why now: only if settings come from anyone but comic-spec; the untrusted-input invariant names the original and the trace, not the settings
 - `kento draw`'s even-odd fold works on a pixel's mean winding, as FreeType's does, not on each point's: where edges of overlapping or self-crossing subpaths in one layer share a pixel, its coverage can be off by up to 230 of 255 — fix — value: L, effort: M — why now: only if `draw` is given traces kento didn't write; kento's own layers don't overlap, and the architecture page states the limit
+
+- The edges each pair of inks shares in the ink grid, as JSON, for comic-spec's `--order` to choose the order the layers are laid in — feat — value: L, effort: L — why now: only if `--order` is slow on a large grid; comic-spec reads `blocks.pgm` back and counts them a pixel at a time in Python, in integers, so its result is already the same everywhere
 
 ## Parked (with reason)
 - (none)
