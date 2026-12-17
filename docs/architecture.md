@@ -7,9 +7,9 @@ change must keep are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reason
 the Decisions sections of the [pixel-stage plan](plans/archive/pixel-stage.md) and the
 [curve-fitting plan](plans/archive/curve-fitting.md).
 
-Last updated 2026-12-17, with both stages, `kento trace`, the coarseness search, `kento rectify`, `kento draw`, `kento score` and
-`kento survey` complete, hashed, and checked in Wasm too. The measures that guide a person's choice of settings are being
-added ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md)).
+Last updated 2026-12-17, with both stages, `kento trace`, the coarseness search, `kento rectify`, `kento draw`, `kento score`,
+`kento survey` and `kento measure` complete, hashed, and checked in Wasm too: the measures that guide a person's choice
+of settings ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md)).
 
 ## Two stages
 
@@ -51,6 +51,10 @@ of JSON on standard output: the reference at the size asked for, the frame's if 
 median and reduced to at most N colours, each with the count of pixels nearest it, lightest first. With `--focus`
 only the pixels in the settings' focus boxes are counted. Its settings need no inks or blocks. See
 [Surveying a palette](#surveying-a-palette).
+
+`kento measure <settings.json> <original> [--size WxH]` measures what kind of picture an original is, as a line of
+JSON on standard output: five numbers of the reference at the size asked for, the frame's if none is, its levels
+and saturation included. Its settings need no inks or blocks. See [Measuring a picture](#measuring-a-picture).
 
 The trace's format is kento's ([ADR 0001](design/0001-kento-owns-the-trace-format.md)), and
 [`schema/trace.schema.json`](../schema/trace.schema.json) defines it: a width and a height, and layers from the
@@ -325,22 +329,51 @@ given to its nearest of at most 256. Its focus boxes add at most four times the 
 | The same with `--focus` and four boxes over all of it | 7.3 s, 2.05 GB | 16.3 s, 1,920 MiB |
 | 256 colours from a flat 16-bit RGBA PNG of 150 megapixels | 5.4 s, 3.39 GB | 12.8 s, 3,008 MiB |
 
+## Measuring a picture
+
+`src/measure.rs` takes the five numbers comic-spec's `suggested` sorts into a kind, as its `measured` took them with
+ImageMagick and its own `gradient`.
+
+- **`colour`** is the chroma, max − min of the channels, of the pixel at rank n / 2, over 255.
+- **`line`** is the share of pixels the key's own line test finds: the grey darker than the median of its 9 × 9
+  neighbourhood by over 9% (`key::grey`, `medianed`, `darker` and `thresholded`).
+- **`edge`, `texture` and `spread`** come from each interior pixel's gradient by central differences on the grey
+  of the 3 × 3 median: the gradient at rank n · 9 / 10 and at n / 2, over 510, and the steepest tenth's share of
+  their sum. 510 is comic-spec's divisor, so `edge` and `texture` are at most √2 / 2. A picture under 3 pixels a
+  side has no interior, and these are 0.
+
+Every per-pixel step is an integer. The gradients' squares are counted in a histogram, so the ranks are exact and
+the root is taken once, at the end. `spread` adds each square's count times its root in ascending order, so its
+sums take the same steps everywhere. Each measure becomes a float at its last division.
+
+On 24 of comic-spec's artworks, each of kento's measures is within 0.005 of ImageMagick's, and 23 of the 24
+suggest the same kind. The plan's Deviations have the table.
+
+A measure's time and memory grow with its size, at most the frame's bounds. At the largest, measured as the scores
+are:
+
+| Run | Native | `kento.wasm` |
+|---|---|---|
+| A 100-megapixel frame of a JPEG of noise | 8.8 s, 2.27 GB | 17.7 s, 1,920 MiB |
+| A flat 16-bit RGBA PNG of 150 megapixels | 8.9 s, 3.80 GB | 16.6 s, 3,008 MiB |
+
 ## Modules
 
 The crate is a library, `src/lib.rs`, with a thin command line in front, `src/main.rs`.
 
 | Module | What it holds |
 |---|---|
-| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; `picture`, the original rectified and resized, which `rectify` writes; `traced`, `score` and `mapped`, which draw a trace and score it, or score the ink grid; and `survey`, a first palette |
+| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; `picture`, the original rectified and resized, which `rectify` writes; `traced`, `score` and `mapped`, which draw a trace and score it, or score the ink grid; `survey`, a first palette; and `measure`, the kind measures |
 | `draw.rs` | A trace read and drawn: its path data parsed, flattened and filled even-odd by coverage, and its layers laid, or one layer's mask |
 | `score.rs` | The scores: colour in Lab, structure by SSIM, the accents, the focus boxes and the line |
 | `survey.rs` | A palette survey: Wu's quantiser in integers, each pixel counted to its nearest colour |
+| `measure.rs` | The kind measures: chroma, the line's share, and the gradients' ranks and spread |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
 | `settings.rs` | The settings schema for every command and `parse`, which refuses an unknown key and checks every value before any pixel work |
 | `decode.rs` | JPEG and PNG to 8-bit RGB, with the size limits |
 | `rectify.rs` | The crop, the corners pulled square, the levels and the saturation |
 | `resize.rs` | Lanczos3 resizing in fixed point |
-| `window.rs` | The median and the mode over a square window, and a 3 × 3 median without a histogram for the accents and the survey |
+| `window.rs` | The median and the mode over a square window, and a 3 × 3 median without a histogram for the accents, the survey and the measures |
 | `blocks.rs` | Sorting into inks: calls the median and the mode, finds the nearest ink in sRGB or Oklab, and keeps inks to boxes |
 | `key.rs` | The line and the spray: the key's grey, its neighbourhood, the thresholds, and the spray kept over its inks |
 | `loops.rs` | The loops round a layer's pixels, one at a time, their areas and the middles of their edges, all in integers |
@@ -471,7 +504,9 @@ platform does alike.
 - **Scores** use integers for every window sum and count, and floats only as above, summed in the order of the
   pixels. JSON's numbers are written by `serde_json`, whose shortest round-trip formatting (`ryu`) is pure Rust.
 - **The survey** is integer throughout: the quantiser's moments are integers and each comparison is made exactly
-  in 128 or 192 bits, and its JSON holds only integers and colours.
+  in 192 bits, and its JSON holds only integers and colours.
+- **The measures** are integers per pixel, their ranks found exactly from histograms; each becomes a float at its
+  last division, and `spread` sums square roots in ascending order of the squares.
 - **Writing** uses the shortest netpbm header the format allows, so a picture is always the same bytes.
 
 The standard library's `f64::sin`, `exp`, `powf` and the like call the platform's maths library, whose results
@@ -497,6 +532,8 @@ which is pure Rust.
   finds a line, and its ink grid without a trace, and hash each line of JSON.
 - **The survey cases** survey each curve case's original at 400 pixels wide, with 8 and with 64 colours, and with
   64 over its focus boxes where it has some, and hash each line of JSON.
+- **The measure cases** measure each curve case's original at 600 pixels wide, as comic-spec does, and hash each
+  line of JSON.
 - **The schema test**, `tests/schema.rs`, checks `schema/trace.schema.json` against JSON Schema 2020-12, every
   fixture trace against the schema, and that the schema refuses what kento never writes.
 - **CI** (`.github/workflows/ci.yml`) runs format, lint, the release build, and the tests in debug and in

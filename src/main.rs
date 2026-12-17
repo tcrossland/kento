@@ -16,6 +16,7 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
        kento draw <trace.json> -o <picture.ppm> [--size WxH] [--mask <layer>]
        kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>]
        kento survey <settings.json> <original> --colours N [--size WxH] [--focus]
+       kento measure <settings.json> <original> [--size WxH]
        kento --help | --version
 
   pixels    decode an original, rectify it (its region, corners, levels and saturation), resize it
@@ -80,7 +81,14 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             nearest, the colours lightest first, each with its count. Colours alike in the top six
             bits of every channel share a box of the quantiser. Its settings need no inks or blocks
   --colours how many colours at most, 1 to 256
-  --focus   count only the pixels in the settings' focus boxes, scaled from the frame, each once";
+  --focus   count only the pixels in the settings' focus boxes, scaled from the frame, each once
+  measure   what kind of picture an original is, as a line of JSON on standard output, of the
+            picture rectify makes at WxH, the frame's size if --size is not given, its levels and
+            saturation included: colour, the middle pixel's chroma; line, the share of pixels
+            darker than their 9 x 9 median by over 9%; and of the gradients by central differences
+            after a 3 x 3 median, edge, the one a tenth of pixels exceed, texture, the middle one,
+            and spread, the steepest tenth's share of them all. Each is 0 to 1, but edge and
+            texture are over 510 and at most about 0.71. Its settings need no inks or blocks";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq)]
@@ -130,6 +138,11 @@ enum Asked {
         size: Option<[u32; 2]>,
         colours: u32,
         focus: bool,
+    },
+    Measure {
+        settings: PathBuf,
+        original: PathBuf,
+        size: Option<[u32; 2]>,
     },
 }
 
@@ -537,6 +550,39 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 focus,
             })
         }
+        Some("measure") => {
+            let Parsed {
+                paths,
+                out,
+                stages,
+                size,
+                ..
+            } = parsed(
+                &args[1..],
+                "file",
+                Takes {
+                    size: true,
+                    ..PLAIN
+                },
+            )?;
+            if stages.is_some() {
+                return Err("measure keeps no stages".into());
+            }
+            if out.is_some() {
+                return Err("measure writes to standard output, and takes no -o".into());
+            }
+            let [settings, original] = <[PathBuf; 2]>::try_from(paths).map_err(|given| {
+                format!(
+                    "measure takes two paths, a settings file and an original; {} given",
+                    given.len()
+                )
+            })?;
+            Ok(Asked::Measure {
+                settings,
+                original,
+                size,
+            })
+        }
         Some(_) => Err(format!("unknown command {}", args[0].to_string_lossy())),
     }
 }
@@ -761,6 +807,21 @@ fn survey(
     Ok(())
 }
 
+fn measure(settings: &Path, original: &Path, size: Option<[u32; 2]>) -> Result<(), String> {
+    let settings = settings_at(settings)?;
+    let failed = |e: Error| e.to_string();
+    // before the original is read, which may be large
+    kento::measure_checked(&settings, size).map_err(failed)?;
+    let original = read_at_most(original, MOST_BYTES)?;
+    let found = kento::measure(original, &settings, size).map_err(failed)?;
+    // each measure is a finite share, which serialises
+    println!(
+        "{}",
+        serde_json::to_string(&found).expect("measures serialise")
+    );
+    Ok(())
+}
+
 /// What fitting a layer took, as a line of JSON. A layer's name is plain letters, digits, `-` and `_`, as the
 /// settings check, so it is written as it stands.
 fn effort_line(name: &str, effort: &kento::trace::Effort) -> String {
@@ -844,6 +905,11 @@ fn main() -> ExitCode {
             colours,
             focus,
         }) => finished(survey(&settings, &original, size, colours, focus)),
+        Ok(Asked::Measure {
+            settings,
+            original,
+            size,
+        }) => finished(measure(&settings, &original, size)),
         Err(why) => {
             eprintln!("kento: {why}\n\n{USAGE}");
             ExitCode::from(2)
@@ -1292,6 +1358,43 @@ mod tests {
             ("score s.json o.jpg --focus", "unknown option --focus"),
             (
                 "rectify s.json o.jpg -o r.ppm --colours 8",
+                "unknown option --colours",
+            ),
+        ] {
+            assert_eq!(asked(&args(line)).unwrap_err(), said, "{line}");
+        }
+    }
+
+    #[test]
+    fn measure_takes_settings_an_original_and_perhaps_a_size() {
+        assert_eq!(
+            asked(&args("measure s.json o.jpg --size 600x403")),
+            Ok(Asked::Measure {
+                settings: "s.json".into(),
+                original: "o.jpg".into(),
+                size: Some([600, 403]),
+            })
+        );
+        assert_eq!(
+            asked(&args("measure s.json o.jpg")),
+            Ok(Asked::Measure {
+                settings: "s.json".into(),
+                original: "o.jpg".into(),
+                size: None,
+            })
+        );
+        for (line, said) in [
+            (
+                "measure s.json",
+                "measure takes two paths, a settings file and an original; 1 given",
+            ),
+            (
+                "measure s.json o.jpg -o out.json",
+                "measure writes to standard output, and takes no -o",
+            ),
+            ("measure s.json o.jpg --stages", "measure keeps no stages"),
+            (
+                "measure s.json o.jpg --colours 8",
                 "unknown option --colours",
             ),
         ] {

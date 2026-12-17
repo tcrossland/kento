@@ -474,6 +474,43 @@ fn survey_hashed(case: &str, original: &str) -> Vec<(String, String)> {
     found
 }
 
+/// Runs `kento measure` on a curve case's original as comic-spec measures it, 600 pixels wide. Gives the line of
+/// JSON with its hash.
+fn measure_hashed(case: &str, original: &str) -> Vec<(String, String)> {
+    let fixture = Path::new(FIXTURES).join("curves").join(case);
+    let (settings, original) = (
+        fixture.join("settings.json"),
+        Path::new(FIXTURES).join(original),
+    );
+    let read: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap();
+    let [width, height] = [0, 1].map(|i| read["frame"][i].as_u64().unwrap());
+    // comic-spec's round(600·h/w), its halves to even; no fixture's frame gives a half
+    let size = format!("600x{}", (1200 * height + width) / (2 * width));
+    let ran = kento(&[
+        Path::new("measure"),
+        &settings,
+        &original,
+        Path::new("--size"),
+        Path::new(&size),
+    ]);
+    assert!(
+        ran.status.success(),
+        "measure-{case}: {}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    // a line of JSON, each measure from 0 to 1
+    let read: serde_json::Value = serde_json::from_slice(&ran.stdout).unwrap();
+    for name in ["colour", "line", "edge", "texture", "spread"] {
+        let value = read[name].as_f64().unwrap();
+        assert!(
+            (0.0..=1.0).contains(&value),
+            "measure-{case} {name}: {read}"
+        );
+    }
+    vec![("600.json".to_string(), sha256(&ran.stdout))]
+}
+
 /// Each file in `dir` with its hash, in name order.
 fn hashes_in(dir: &Path) -> Vec<(String, String)> {
     let mut files: Vec<_> = std::fs::read_dir(dir)
@@ -628,12 +665,16 @@ fn every_stage_hashes_as_recorded() {
     let surveyed = curve_cases()
         .into_iter()
         .map(|(case, original)| (format!("survey-{case}"), survey_hashed(&case, &original)));
+    let measured = curve_cases()
+        .into_iter()
+        .map(|(case, original)| (format!("measure-{case}"), measure_hashed(&case, &original)));
     let found: String = pixels
         .chain(curves)
         .chain(rectified)
         .chain(drawn)
         .chain(scored)
         .chain(surveyed)
+        .chain(measured)
         .flat_map(|(name, files)| {
             files
                 .into_iter()

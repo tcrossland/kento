@@ -1,6 +1,6 @@
 # Plan: the advisory measures   (approved 2026-12-16)
 
-**Status:** in progress — Stage 4 of 6
+**Status:** in progress — Stage 5 of 6
 
 ## Goal
 
@@ -87,7 +87,7 @@ Suggested model: Opus 5.5 (Lab and SSIM defined in floats every platform agrees 
 - Acceptance: identical pictures score 0; hand-worked cases for each score; the JSON's bytes hashed and the same
   everywhere; the fixtures' scores set beside ImageMagick's in Deviations.
 
-## Stage 4 — Palette survey   [current]
+## Stage 4 — Palette survey   [done]
 Suggested model: Opus 5.5 (the quantiser's integer form and its ties). Sonnet 5.5 if Wu's quantiser ports
 directly.
 - [x] `kento survey <settings.json> <original> --size WxH --colours N [--focus]`, JSON on standard output
@@ -99,15 +99,15 @@ directly.
 - Acceptance: a picture of N flat colours gives them back exactly; hashes the same everywhere; the fixtures'
   palettes set beside ImageMagick's in Deviations.
 
-## Stage 5 — Kind measures   [not started]
+## Stage 5 — Kind measures   [current]
 Suggested model: Sonnet 5.5 for the code; Opus 5.5 for the re-check if any artwork's kind moves.
-- [ ] `kento measure <settings.json> <original> --size WxH`, JSON on standard output, all five measures
-- [ ] `colour`: the median of HCL chroma, max − min of the channels, in integers
-- [ ] `line`: the share of pixels darker than their 9 × 9 median by over 9% (`key::grey`, `key::medianed`,
+- [x] `kento measure <settings.json> <original> --size WxH`, JSON on standard output, all five measures
+- [x] `colour`: the median of HCL chroma, max − min of the channels, in integers
+- [x] `line`: the share of pixels darker than their 9 × 9 median by over 9% (`key::grey`, `key::medianed`,
       `key::darker`, `key::thresholded`)
-- [ ] `edge`, `texture`, `spread`: from squared gradients by central differences after a 3 × 3 median, integers
+- [x] `edge`, `texture`, `spread`: from squared gradients by central differences after a 3 × 3 median, integers
       sorted exactly and square-rooted at the end; comic-spec's `gradient` goes
-- [ ] Re-check the kinds: kento's and ImageMagick's measures on comic-spec's sixteen traced artworks, read from
+- [x] Re-check the kinds: kento's and ImageMagick's measures on comic-spec's sixteen traced artworks, read from
       its cache without changing comic-spec, and each artwork's kind under both recorded in Deviations
 - Acceptance: hand-worked cases; hashes the same everywhere; the sixteen kinds unchanged, or new thresholds
   proposed for comic-spec to take.
@@ -340,6 +340,77 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   15 command line, 17 curves, 2 schema, 9 stages), no hash moved; clippy native and `wasm32-wasip2`, and
   `cargo fmt --check`, clean; the Wasm unit tests (236 and 13) and the stage and curve tests on `kento.wasm`
   passed. The fixes are checked against the findings by hand: no Critical finding, so no re-run is due.
+- 2026-12-17, Stage 4 — merged as PR #27 (e75a18c) once CI passed on 52cdbfb: Linux x86_64 and aarch64 and
+  Wasm, so the 18 `survey-` hashes are the same on every platform.
+- 2026-12-17, Stage 5 — `kento measure <settings.json> <original> [--size WxH]`: `--size` takes the frame's size
+  when it isn't given, as `rectify`'s and `survey`'s do. The JSON holds the five measures as floats from 0 to 1,
+  in comic-spec's order, as `Measures` reads them.
+- 2026-12-17, Stage 5 — `colour`'s median is the chroma at rank n / 2, comic-spec's middle as `gradient` takes it;
+  ImageMagick's `fx:median` is its own. The line and the gradients are on 8-bit grey (`key::grey`, Rec. 709 luma
+  rounded), where ImageMagick's line works on Q16 HDRI floats.
+- 2026-12-17, Stage 5 — the kinds re-checked on every comic-spec artwork whose original is in its cache, 24 rather
+  than the sixteen the thresholds were set on (soup-can, aneto-caldo and avecrem have none cached). ImageMagick
+  7.1.2-38 through comic-spec's own `measured`, against `kento measure` on `pixel_settings` of the same bare
+  artwork at 600 × round(600·h/w), each sorted by comic-spec's `suggested`; "close" is its close call:
+
+  | Artwork | Entry | ImageMagick: colour / line / edge / texture / spread | Kind | kento | Kind |
+  |---|---|---|---|---|---|
+  | great-wave | print | 0.129 / 0.090 / 0.129 / 0.008 / 0.555 | print | 0.129 / 0.091 / 0.129 / 0.008 / 0.555 | print |
+  | mona-lisa | painting | 0.121 / 0.006 / 0.027 / 0.010 / 0.330 | painting | 0.122 / 0.006 / 0.027 / 0.010 / 0.330 | painting |
+  | pop-mona | print | 0.140 / 0.044 / 0.077 / 0.010 / 0.479 | print (close) | 0.141 / 0.042 / 0.075 / 0.010 / 0.475 | painting (close) |
+  | takiyasha-left | print | 0.155 / 0.111 / 0.103 / 0.022 / 0.401 | print | 0.153 / 0.114 / 0.103 / 0.022 / 0.401 | print |
+  | takiyasha-centre | print | 0.137 / 0.098 / 0.099 / 0.012 / 0.465 | print | 0.137 / 0.099 / 0.099 / 0.012 / 0.465 | print |
+  | takiyasha-right | print | 0.133 / 0.092 / 0.103 / 0.006 / 0.570 | print | 0.133 / 0.093 / 0.103 / 0.006 / 0.570 | print |
+  | red-fuji | print | 0.258 / 0.079 / 0.116 / 0.009 / 0.541 | print (close) | 0.259 / 0.080 / 0.116 / 0.009 / 0.541 | print (close) |
+  | young-woman | painting | 0.038 / 0.001 / 0.018 / 0.006 / 0.436 | painting | 0.039 / 0.001 / 0.018 / 0.006 / 0.437 | painting |
+  | wheat-field | impasto | 0.135 / 0.068 / 0.057 / 0.018 / 0.330 | impasto (close) | 0.137 / 0.071 / 0.057 / 0.018 / 0.330 | impasto (close) |
+  | grande-jatte-study | impasto | 0.096 / 0.010 / 0.036 / 0.014 / 0.305 | impasto (close) | 0.094 / 0.010 / 0.036 / 0.014 / 0.305 | impasto (close) |
+  | rhinoceros | woodcut | 0.036 / 0.208 / 0.117 / 0.033 / 0.341 | woodcut | 0.035 / 0.210 / 0.117 / 0.033 / 0.341 | woodcut |
+  | madame-x | painting | 0.091 / 0.001 / 0.011 / 0.003 / 0.518 | painting | 0.090 / 0.001 / 0.011 / 0.003 / 0.515 | painting |
+  | sudden-shower | print | 0.096 / 0.110 / 0.064 / 0.015 / 0.376 | print | 0.094 / 0.113 / 0.064 / 0.015 / 0.375 | print |
+  | glittering-sea | painting | 0.155 / 0.020 / 0.031 / 0.007 / 0.475 | painting | 0.157 / 0.020 / 0.031 / 0.007 / 0.474 | painting |
+  | sailing-boats-evening | painting | 0.125 / 0.018 / 0.025 / 0.006 / 0.498 | painting | 0.125 / 0.018 / 0.025 / 0.006 / 0.497 | painting |
+  | sailing-boats-night | painting | 0.123 / 0.004 / 0.014 / 0.006 / 0.352 | painting | 0.122 / 0.004 / 0.014 / 0.006 / 0.351 | painting |
+  | sailing-boats-mist | painting | 0.098 / 0.012 / 0.022 / 0.008 / 0.366 | painting | 0.098 / 0.012 / 0.022 / 0.008 / 0.364 | painting |
+  | taj-mahal-mist | painting | 0.065 / 0.016 / 0.032 / 0.006 / 0.535 | painting | 0.063 / 0.017 / 0.032 / 0.006 / 0.534 | painting |
+  | hirosaki-castle | impasto | 0.266 / 0.050 / 0.058 / 0.017 / 0.330 | impasto (close) | 0.267 / 0.053 / 0.058 / 0.017 / 0.330 | impasto (close) |
+  | yomei-gate | painting | 0.196 / 0.034 / 0.051 / 0.010 / 0.395 | painting | 0.196 / 0.036 / 0.051 / 0.010 / 0.394 | painting |
+  | toshogu-shrine | painting | 0.062 / 0.016 / 0.039 / 0.009 / 0.398 | painting | 0.063 / 0.018 / 0.039 / 0.009 / 0.397 | painting |
+  | harvesters | painting | 0.180 / 0.065 / 0.069 / 0.015 / 0.399 | painting (close) | 0.180 / 0.067 / 0.070 / 0.015 / 0.399 | painting (close) |
+  | mada-primavesi | painting | 0.115 / 0.028 / 0.039 / 0.011 / 0.389 | painting (close) | 0.114 / 0.029 / 0.039 / 0.011 / 0.389 | painting (close) |
+  | dance-class | painting | 0.103 / 0.011 / 0.033 / 0.006 / 0.476 | painting | 0.102 / 0.012 / 0.033 / 0.006 / 0.475 | painting |
+
+  The largest differences are 0.0021 in colour, 0.0030 in line, 0.0024 in edge, 0.0002 in texture and 0.0043 in
+  spread. One kind moves: pop-mona, a print by its entry, is a print by ImageMagick's edge (0.0772, over `EDGED`
+  of 0.075) and a painting by kento's (0.0747). The highest edge of a painting is harvesters' 0.0695. Proposed for
+  comic-spec when it moves to `kento measure`: `EDGED = .072`, which sorts all 24 as their entries say, pop-mona
+  and harvesters both as close calls.
+- 2026-12-17, Stage 5 — the worst case, a 100-megapixel JPEG of noise, takes 8.8 s and 2.27 GB natively and
+  17.7 s and 1,920 MiB in `kento.wasm`; a 150-megapixel 16-bit PNG takes 3,008 MiB in `kento.wasm`. The JSON is
+  the same natively and in Wasm.
+- 2026-12-17, Stage 5 — the architecture page's "128 or 192 bits" for the survey, left over from Stage 4's review
+  fix, now says 192.
+- 2026-12-17, Stage 5 — checks on 50b6708: `cargo build --release` clean; `cargo test` 287 passed (242 unit,
+  16 command line, 18 curves, 2 schema, 9 stages), 8 `measure-` hashes added and none moved; clippy native and
+  `wasm32-wasip2`, and `cargo fmt --check`, clean; the Wasm unit tests (242 and 14) and the stage and curve tests
+  on `kento.wasm` passed. The README's example ran as written on `kento.wasm`.
+- 2026-12-17, Stage 5 — review of e75a18c..ea43e60, thorough (`high`): `/code-review` at `high` (in this
+  session, two nits), then `minnel:code-reviewer` on `sonnet` (368 s, 92,461 tokens). No Critical findings and no
+  Warnings. Suggestions: the architecture page's "originals are to hand" means nothing to a reader; `edge` and
+  `texture` are over comic-spec's 510 and never pass about 0.71, where the docs say each measure runs to 1; say
+  in the README and `--help` that the settings' levels and saturation are applied, as comic-spec measures the
+  bare original; and a unit test that `measured` takes the gradients after the 3 × 3 median, which only the stage
+  hashes catch today. The reviewer set kento beside comic-spec's pipeline on kento's own rectified picture at six
+  sizes (within 0.0021), and found `kento.wasm` runs the 100-megapixel case in 1,792 MiB.
+- 2026-12-17, Stage 5 — the review's Suggestions, all taken in bd6e6b4: the docs, README and `--help` say `edge` and
+  `texture` are at most √2 / 2 and that the settings' levels and saturation apply; the architecture page drops
+  "to hand"; and a unit test of one dark pixel in a flat field, which the line finds and the 3 × 3 median clears
+  before the gradients, fails on the reviewer's mutant. No Critical finding, so no re-run is due. The Wasm memory
+  is left at 1,920 MiB, this session's own measure at 64 MiB steps, on the safe side of the reviewer's 1,792.
+- 2026-12-17, Stage 5 — checks on bd6e6b4: `cargo build --release` clean; `cargo test` 288 passed (243 unit,
+  16 command line, 18 curves, 2 schema, 9 stages), no hash moved; clippy native and `wasm32-wasip2`, and
+  `cargo fmt --check`, clean; the Wasm unit tests (243 and 14) and the stage and curve tests on `kento.wasm`
+  passed.
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
   trace is half of every score, and `--levels` decides on the structure score; with rsvg's raster neither is the

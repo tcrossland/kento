@@ -11,3 +11,4 @@
 - [kento draw notes](kento-draw-notes.md) — Stage 2 draw: reference check, fold artefact, Wasm time and memory beyond doc, mutants, dated 2026-12-17
 - [kento score notes](kento-score-notes.md) — Stage 3 score: IM and SSIM checks, Wasm memory beyond doc, draw-step limit, mutants, dated 2026-12-17
 - [kento survey notes](kento-survey-notes.md) — Stage 4 survey: Wu port vs Python, focus-box cost bound gap, overflow check, mutants, dated 2026-12-17
+- [kento measure notes](kento-measure-notes.md) — Stage 5 measure: IM re-check method, edge sizes, memory/Wasm least, surviving median3 mutant, dated 2026-12-17

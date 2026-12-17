@@ -4,7 +4,7 @@ A command-line program that traces a scanned artwork into flat vector shapes, an
 
 The name is from Japanese woodblock printing: *kentō* are the registration marks cut into every block, so that each colour prints in exactly the same place.
 
-**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data, and `kento trace` runs both stages in one go. `kento rectify` writes the rectified original at any size, `kento draw` draws a trace, `kento score` scores it against its original, and `kento survey` suggests a first palette.
+**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data, and `kento trace` runs both stages in one go. `kento rectify` writes the rectified original at any size, `kento draw` draws a trace, `kento score` scores it against its original, `kento survey` suggests a first palette, and `kento measure` measures what kind of picture an original is.
 
 ## What it does
 
@@ -44,7 +44,7 @@ It also makes the measures that guide a person's choice of settings, so that the
 | Palette survey | the picture reduced to a few colours, as a first palette |
 | Kind | the colour, line and gradients that suggest what kind of picture an artwork is |
 
-The reference, the drawing, the scores and the palette survey are available now, as `kento rectify`, `kento draw`, `kento score` and `kento survey`; the kind is being added.
+Each is available, as `kento rectify`, `kento draw`, `kento score`, `kento survey` and `kento measure`.
 
 It is not a general image library, and it does not use the GPU: floating-point results on a GPU vary by driver and hardware, which is the drift this program exists to remove.
 
@@ -109,6 +109,14 @@ wasmtime run --dir . kento.wasm survey tests/fixtures/curves/jpeg-only/settings.
 ```
 
 Each prints a line of JSON: `pixels`, how many were counted, and `colours`, lightest first, each `#RRGGBB` with its count of the pixels nearest it. The colours come from Wu's quantiser, which cuts the colour cube where the variance left is least, worked here in integers; colours alike in the top six bits of every channel share a box of the quantiser, though each pixel is counted under the colour nearest it.
+
+**The kind.** The original measured at 600 pixels wide, as comic-spec measures it to suggest which kind of picture it is:
+
+```bash
+wasmtime run --dir . kento.wasm measure tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --size 600x400
+```
+
+It prints a line of JSON: `colour`, the middle pixel's chroma (max − min of its channels), over 255; `line`, the share of pixels darker than the median of their 9 × 9 neighbourhood by over 9%; and from the gradients by central differences after a 3 × 3 median, `edge`, the one a tenth of pixels exceed, and `texture`, the middle one, each over 510 as comic-spec scales them, so at most about 0.71; and `spread`, the steepest tenth's share of them all. The picture is rectified as the settings say, levels and saturation included: to measure an original as comic-spec does, give settings with no `rectify.levelled` and a `rectify.saturation` of 100, its default.
 
 **Settings.** A JSON object, with every size in pixels:
 

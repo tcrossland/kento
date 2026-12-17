@@ -643,3 +643,33 @@ fn survey_refuses_what_it_can_before_it_reads_the_original() {
             .starts_with(&format!("kento: {}", none.display()))
     );
 }
+
+#[test]
+fn measure_refuses_a_bad_size_before_it_reads_the_original() {
+    let dir = scratch("measure-refused");
+    let none = dir.join("none.jpg");
+    // no inks or blocks: a measure needs neither
+    let bare = dir.join("bare.json");
+    std::fs::write(&bare, r#"{"version": 1, "frame": [600, 400]}"#).unwrap();
+    let ran = kento(&[
+        Path::new("measure"),
+        &bare,
+        &none,
+        Path::new("--size"),
+        Path::new("16385x1"),
+    ]);
+    assert_eq!(ran.status.code(), Some(1));
+    assert!(ran.stdout.is_empty());
+    assert_eq!(
+        String::from_utf8(ran.stderr).unwrap(),
+        "kento: the size is 16385 × 1: it must be at most 16384 a side and 100000000 pixels in all\n"
+    );
+    // and then the original, which isn't there
+    let ran = kento(&[Path::new("measure"), &bare, &none]);
+    assert_eq!(ran.status.code(), Some(1));
+    assert!(
+        String::from_utf8(ran.stderr)
+            .unwrap()
+            .starts_with(&format!("kento: {}", none.display()))
+    );
+}
