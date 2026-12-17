@@ -697,11 +697,34 @@ pub fn score(
     settings: &Settings,
     traced: Traced,
 ) -> Result<score::Scores, Error> {
+    Ok(scored(original, settings, traced, false)?.0)
+}
+
+/// The trace scored as `score` scores it, and where it differs from the reference (`score::difference`), the
+/// picture `kento score --diff` writes.
+pub fn score_and_difference(
+    original: Vec<u8>,
+    settings: &Settings,
+    traced: Traced,
+) -> Result<(score::Scores, raster::Grey), Error> {
+    let (scores, difference) = scored(original, settings, traced, true)?;
+    Ok((scores, difference.expect("a difference asked for is made")))
+}
+
+/// `score`, with the difference picture if `difference` is asked for.
+fn scored(
+    original: Vec<u8>,
+    settings: &Settings,
+    traced: Traced,
+    difference: bool,
+) -> Result<(score::Scores, Option<raster::Grey>), Error> {
     let reference = picture(original, settings, None)?;
-    Ok(score::Scores {
+    let scores = score::Scores {
         line: traced.line,
         ..score::scored(&reference, &traced.drawn, focus_boxes(settings))
-    })
+    };
+    let difference = difference.then(|| score::difference(&reference, &traced.drawn));
+    Ok((scores, difference))
 }
 
 /// The ink grid scored against the picture it was sorted from (`score::Mapped`), as `pixels` sorts it at the

@@ -16,3 +16,4 @@
 - [kento svg notes](kento-svg-notes.md) — kento svg and the read/walk/formed split: why no escaping, old-vs-new fuzz method, memory, dated 2026-12-17
 - [kento errors notes](kento-errors-notes.md) — --errors json: arg-stripping vs --mask names, old-vs-new message check, dated 2026-12-17
 - [kento settings-size notes](kento-settings-size-notes.md) — settings file 1 MiB bound: settings_at/within_file checks, /dev/zero probe, dated 2026-12-17
+- [kento compare notes](kento-compare-notes.md) — compare/score --diff: memory of two traces (2.35 GB Wasm), comic-spec re-run, surviving rounding mutant, dated 2026-12-17

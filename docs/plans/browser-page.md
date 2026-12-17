@@ -27,33 +27,33 @@ Suggested model: Sonnet 5.5 (prose from settled decisions).
 - [x] ADR 0004, the engine, with its alternatives — files: `docs/design/0004-*.md`
 - Acceptance: a light review finds nothing Critical.
 
-## Stage 1 — Difference pictures: `kento score --diff` and `kento compare`   [current]
+## Stage 1 — Difference pictures: `kento score --diff` and `kento compare`   [current — reviewed, to merge]
 Suggested model: Opus 5.5. The diff's scale is a judgement, the command reads untrusted input, and its output is
 held to an invariant.
 
 Two comparisons, each kento's own bytes: a trace against its original, graded, and a trace against another
 trace, exact.
 
-- [ ] `score::difference(reference, drawn) -> Grey`: each pixel's Lab distance, as `colour` measures it
+- [x] `score::difference(reference, drawn) -> Grey`: each pixel's Lab distance, as `colour` measures it
   (`lab`, `squared` in `src/score.rs`), as `round(255 · min(1, d / D))`, white the most different. `D` is a
   constant, chosen by measuring the fixtures' traces so a typical trace uses the range, and recorded here. Floats
   only through `sqrt` and `+ − × ÷`, rounded once before they touch a pixel — files: `src/score.rs`
-- [ ] `kento score <settings> <original> <trace> --diff <picture.pgm>`, built on `lib::traced` and `lib::score`,
+- [x] `kento score <settings> <original> <trace> --diff <picture.pgm>`, built on `lib::traced` and `lib::score`,
   its refusals checked before the original is read — files: `src/lib.rs`, `src/main.rs`
-- [ ] `draw::compare(a, b, size) -> (Rgb, u64)`, and `kento compare <a.json> <b.json> -o <picture.ppm> [--size
+- [x] `draw::compare(a, b, size) -> (Rgb, u64)`, and `kento compare <a.json> <b.json> -o <picture.ppm> [--size
   WxH]`, which prints the pixels that differ and their share as a line of JSON. The picture is `a` faded toward
   white where the two are the same, marked where they differ, with comic-spec's `difference_pixels`
   (`scripts/trace_art.py:1952`) fade (0.7, rounded half to even as Python's `round` is) and mark (`#E0102F`).
   comic-spec draws at its frame times `DIFF_SCALE`, which it passes as `--size`. Frames that differ are refused
   without `--size`. Both traces are read as `draw` reads one, and `MOST_DRAW_STEPS` covers both drawings — files:
   `src/draw.rs`, `src/main.rs`
-- [ ] Tests:
+- [x] Tests:
   - the diff: the same pictures give 0, black against white gives 255;
   - compare: a trace against itself, and two traces differing in one layer;
   - compare against comic-spec's `difference_pixels` on the fixture traces, byte for byte;
   - stage hashes for the diffs and for one compared pair;
   - command-line refusals.
-- [ ] Docs: README, architecture ("Scoring a trace", "Drawing a trace"), CHANGELOG
+- [x] Docs: README, architecture ("Scoring a trace", "Drawing a trace"), CHANGELOG
 - Acceptance: the Definition of Done. The stage hashes only gain the new outputs. A thorough review finds nothing
   Critical. If the two halves prove large, they go on two branches, the comparison of traces first.
 
@@ -82,6 +82,10 @@ up to Opus if the build's output differs from a stage hash.
 Suggested model: Opus 5.5 (interaction and visual judgement).
 - [ ] Plain HTML, CSS and JavaScript modules, with kento in a Web Worker — files: `web/page/`
 - [ ] Open an image by picker or drop, or one of kento's fixture pictures
+- [ ] Open an image from a URL, fetched by the page itself with no server of kento's in between. Its bytes pass
+  through kento's own decoder, as a file's do, under the same limits. A host that doesn't allow cross-origin reads
+  (CORS) is refused with a message saying so, and suggests downloading the image and opening the file. GitHub
+  Pages and `raw.githubusercontent.com` allow them (`Access-Control-Allow-Origin: *`, checked 2026-12-17)
 - [ ] Controls:
   - the number of inks, with `survey` suggesting a palette and each swatch editable;
   - detail (the blocks' size);
@@ -115,8 +119,30 @@ Suggested model: Sonnet 5.5 (workflow and docs, checked once deployed).
 ---
 
 ## Deviations
+- 2026-12-17 — Stage 1: `draw::compare` returns `Compared { picture, changed }` with a `line()` for the JSON,
+  not a tuple, so the page and the command line write the same line. The score's half is
+  `lib::score_and_difference`, beside `lib::score`, which is unchanged. `score::difference` saturates by a
+  comparison, `d < D`, rather than `min`. The stage hashes gain eight `score-*/diff.pgm` and four
+  `compare-png-discs/*`, and no hash moved.
+- 2026-12-17 — Stage 1 checks, on the tree of 6611994: `cargo fmt --check`, `cargo clippy --all-targets -- -D
+  warnings` (native and `--target wasm32-wasip2`) and `cargo build --release`: clean. `cargo test`: 315 passed
+  (258 unit, 18 bins, 24 curves, 6 schema, 9 stages). `kento.wasm` under Wasmtime, `--test stages --test curves`:
+  33 passed.
+- 2026-12-17 — Stage 1 review. `/code-review high` on 849d58c..bd072d6: one important finding, `compare`'s
+  memory, and two nits. `minnel:code-reviewer`, thorough, same range: 6 min 17 s, 106,834 tokens, no Critical,
+  two Warnings (compare's memory unrecorded and the architecture's claim of a drawing's most now false; a
+  misplaced doc comment) and four Suggestions, all but `share` for a hand-built zero-area `Compared` fixed in
+  0daf2c1. The reviewer measured compare's worst case at 2.50 GB natively, 1.6 times one drawing, not twice; I
+  measured it again (2.50 GB, and 2,304 MiB of Wasm memory against 1,536 MiB for one drawing), and the code
+  stays as it is, the bound recorded in the architecture. Checks on the tree of 0daf2c1: fmt and clippy clean,
+  `cargo test --release` 315 passed. Light re-run on bd072d6..c979b3f: 13 s, 22,514 tokens, nothing Critical or
+  Warning; its one Suggestion, a wording, is taken.
 
 ## Decisions
+- 2026-12-17 — The diff's white point, `score::DIFFERENCE_AT`, is 0.5 in Lab on `colour`'s scale: half of black
+  from white. On the curve fixtures' 16 traces against their references, half the pixels are under 0.03, nine in
+  ten under 0.2 and 99 in 100 under 0.56 (each case's 99th from 0.25 to 0.68), so the typical error shows dark
+  to mid-grey and about one pixel in a hundred is white.
 - 2026-12-17 — The page runs kento through a wasm-bindgen crate, held to the stage hashes — see ADR 0004.
 - 2026-12-17 — GitHub Pages from this repository, deployed by CI — no server to run, and the page is public
   beside the code it shows.

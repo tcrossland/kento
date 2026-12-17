@@ -1,0 +1,58 @@
+[
+ {
+  "case": "jpeg-444",
+  "a": "trace-0.json",
+  "b": "trace-1.json",
+  "sha256": "20debb7c935f6f19467541d0cda676f17a53756907643e729aeee1bd6fbf04e1",
+  "changed": 22970
+ },
+ {
+  "case": "jpeg-grey",
+  "a": "trace-0.json",
+  "b": "trace-1.json",
+  "sha256": "e8cd4a80e593415f5b76871b489242cdb0f9de0e536c3bd5dcd40546ad26b638",
+  "changed": 21437
+ },
+ {
+  "case": "jpeg-line-spray",
+  "a": "trace-0.json",
+  "b": "trace-1.json",
+  "sha256": "99d3d08c7b58bd9341c34bc3b169630cc84a10a1c7549dabe8fe577067f0535e",
+  "changed": 40649
+ },
+ {
+  "case": "jpeg-only",
+  "a": "trace-0.json",
+  "b": "trace-1.json",
+  "sha256": "fde65f7367583c76f926234a5c83b02576bcfdce481e75c1732c5c52e8ec3d1d",
+  "changed": 14900
+ },
+ {
+  "case": "png-discs",
+  "a": "trace-0.json",
+  "b": "trace-1.json",
+  "sha256": "9e6bd5f144d1a274658716f4048a6a0b66390bb619c344a1fd78cfd82556b5e5",
+  "changed": 7393
+ },
+ {
+  "case": "png-line-spray",
+  "a": "trace-0.json",
+  "b": "trace-1.json",
+  "sha256": "131665743cb04cfd0547eca48d0d062ccd281da06c734da15d7cb51fee12046c",
+  "changed": 8395
+ },
+ {
+  "case": "png-no-windows",
+  "a": "trace-0.json",
+  "b": "trace-1.json",
+  "sha256": "22afdbce28b1d935370e193e406501979036757e59333bb4a254de7c58b58522",
+  "changed": 9704
+ },
+ {
+  "case": "progressive",
+  "a": "trace-0.json",
+  "b": "trace-1.json",
+  "sha256": "2ec64c8a53f09e845d3acdee9cb6b8408fe507262606e57e22777aa5a8d5fa86",
+  "changed": 22279
+ }
+]

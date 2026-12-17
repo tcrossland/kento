@@ -110,3 +110,36 @@ Each case's `trace-0.svg` is its `trace-0.json` as comic-spec's `svg` writes it,
       path.with_suffix(".svg").write_text(space["svg"](path.read_text()))
   ' target/comic-spec/trace_art-svg.py tests/fixtures/curves/*/trace-0.json
   ```
+
+`curves/compare.json` lists, for each case, what comic-spec's `difference_pixels` makes of kento's drawings of its
+`trace-0.json` and `trace-1.json` at their frame: the SHA-256 of the picture, as a PPM, and the pixels that differ.
+`kento compare` must make the same.
+
+- **Made with:** `difference_pixels`, `DIFF_FADE` and `DIFF_MARK` of `scripts/trace_art.py` in comic-spec at
+  4697c93, alone and unchanged, on Python 3.15.3 on macOS aarch64, 2026-12-17, given `kento draw`'s pictures.
+- **Command,** from this repository, with comic-spec checked out beside it and kento built:
+
+  ```sh
+  mkdir -p target/comic-spec
+  git -C ../comic-spec show 4697c93:scripts/trace_art.py > target/comic-spec/trace_art-diff.py
+  python3 -I -c 'import ast, hashlib, json, pathlib, subprocess, sys
+  source, kento = pathlib.Path(sys.argv[1]).read_text(), sys.argv[2]
+  wanted = [n for n in ast.parse(source).body
+            if (isinstance(n, ast.FunctionDef) and n.name == "difference_pixels")
+            or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") in ("DIFF_FADE", "DIFF_MARK") for t in n.targets))]
+  space = {}
+  exec(compile(ast.Module(wanted, []), "trace_art.py", "exec"), space)
+  out = []
+  for case in map(pathlib.Path, sys.argv[3:]):
+      drawn = []
+      for name in ("trace-0.json", "trace-1.json"):
+          ppm = subprocess.run([kento, "draw", str(case / name), "-o", "/dev/stdout"], check=True, capture_output=True).stdout
+          cut = ppm.index(b"\n255\n") + 5
+          drawn.append((ppm[:cut], ppm[cut:]))
+      (header, a), (_, b) = drawn
+      pane, changed = space["difference_pixels"](a, b)
+      out.append({"case": case.name, "a": "trace-0.json", "b": "trace-1.json",
+                  "sha256": hashlib.sha256(header + pane).hexdigest(), "changed": changed})
+  print(json.dumps(out, indent=1))
+  ' target/comic-spec/trace_art-diff.py target/release/kento tests/fixtures/curves/*/ > tests/fixtures/curves/compare.json
+  ```

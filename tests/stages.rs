@@ -363,6 +363,29 @@ fn draw_hashed(case: &str) -> Vec<(String, String)> {
     found
 }
 
+/// `kento compare` of one case's two traces, at their frame and at a size of its own: the picture and the line.
+fn compare_hashed(case: &str) -> Vec<(String, String)> {
+    let traces = Path::new(FIXTURES).join("curves").join(case);
+    let (a, b) = (traces.join("trace-0.json"), traces.join("trace-1.json"));
+    let dir = scratch(&format!("compare-{case}"));
+    let mut found = Vec::new();
+    for (name, more) in [("own", vec![]), ("333x250", vec!["--size", "333x250"])] {
+        let out = dir.join(format!("{name}.ppm"));
+        let mut args = vec![Path::new("compare"), &a, &b, Path::new("-o"), &out];
+        args.extend(more.iter().map(Path::new));
+        let ran = kento(&args);
+        assert!(
+            ran.status.success(),
+            "compare-{case} {name}: {}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        found.push((format!("{name}.ppm"), sha256(&std::fs::read(&out).unwrap())));
+        found.push((format!("{name}.json"), sha256(&ran.stdout)));
+    }
+    found.sort();
+    found
+}
+
 /// Runs `kento score` on a curve case: its `trace-1.json` against its original, with the line `pixels` finds as
 /// `--line` where it finds one, and the ink grid without a trace. Gives each line of JSON with its hash.
 fn score_hashed(case: &str, original: &str) -> Vec<(String, String)> {
@@ -411,6 +434,26 @@ fn score_hashed(case: &str, original: &str) -> Vec<(String, String)> {
             (file.to_string(), sha256(&ran.stdout))
         })
         .collect();
+    // the trace again with --diff: the same scores, and the difference picture
+    let diff = dir.join("diff.pgm");
+    let mut args = vec![Path::new("score"), &settings, &original, &trace];
+    if line.exists() {
+        args.extend([Path::new("--line"), &line]);
+    }
+    args.extend([Path::new("--diff"), &diff]);
+    let ran = kento(&args);
+    assert!(
+        ran.status.success(),
+        "score-{case} diff.pgm: {}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    let without = found.iter().find(|(file, _)| file == "trace.json").unwrap();
+    assert_eq!(
+        sha256(&ran.stdout),
+        without.1,
+        "score-{case}: --diff moved the scores"
+    );
+    found.push(("diff.pgm".into(), sha256(&std::fs::read(&diff).unwrap())));
     found.sort();
     found
 }
@@ -687,6 +730,9 @@ fn every_stage_hashes_as_recorded() {
     let drawn = curve_cases()
         .into_iter()
         .map(|(case, _)| (format!("draw-{case}"), draw_hashed(&case)));
+    let compared = ["png-discs"]
+        .into_iter()
+        .map(|case| (format!("compare-{case}"), compare_hashed(case)));
     let scored = curve_cases()
         .into_iter()
         .map(|(case, original)| (format!("score-{case}"), score_hashed(&case, &original)));
@@ -700,6 +746,7 @@ fn every_stage_hashes_as_recorded() {
         .chain(curves)
         .chain(rectified)
         .chain(drawn)
+        .chain(compared)
         .chain(scored)
         .chain(surveyed)
         .chain(measured)
