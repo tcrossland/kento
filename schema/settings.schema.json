@@ -1,0 +1,552 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "kento settings, version 1",
+  "description": "What kento does to one original; every command reads this file. Every size is in pixels. A key kento doesn't know is refused. A key that may be left out and has no default may also be given as null, read as left out; one with a default may not. kento checks more than this schema can say, and refuses settings that pass it when: names and inks differ in count; an index names an ink there isn't; a size passes 100 megapixels; the frame at curves.grid and curves.decimals passes 2^53 units a side; the corners aren't a convex quadrilateral given clockwise from the top left; a region or a focus box has no area; levelled doesn't rise by at least a hundredth of a percent; or blocks.only names an ink twice. A whole number written with a decimal point, such as 7.0, passes the schema and is refused where kento reads an integer. The patterns are ECMA-262 regular expressions, as JSON Schema specifies: a validator whose $ matches before a final newline, as Python's re does, passes a name or an ink that ends in one, which kento refuses.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "description": "The settings' version: 1, the one kento reads.",
+      "const": 1
+    },
+    "frame": {
+      "description": "The size the trace is drawn at, width and height: the units blocks.only's and the focus's boxes are in.",
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 4294967295
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "inks": {
+      "description": "The inks as #RRGGBB, in the order they are laid: the first is the paper. A pixel's ink in blocks.pgm is its index here. None, or 2 to 256; the commands that sort the picture into inks need them.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^#[0-9A-Fa-f]{6}$"
+      },
+      "maxItems": 256,
+      "not": {
+        "minItems": 1,
+        "maxItems": 1
+      }
+    },
+    "space": {
+      "description": "The colour space a pixel's nearest ink is found in.",
+      "enum": ["sRGB", "Oklab"]
+    },
+    "rectify": {
+      "description": "How the original becomes the flat picture.",
+      "type": "object",
+      "properties": {
+        "region": {
+          "description": "The part of the original that is the artwork, [x0, y0, x1, y1] in its pixels.",
+          "type": ["array", "null"],
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "corners": {
+          "description": "A photograph taken at an angle: where the picture's corners are, and the size it is pulled square to.",
+          "type": ["object", "null"],
+          "properties": {
+            "points": {
+              "description": "The picture's corners in the original (in its region, if it has one), clockwise from the top left, each [x, y].",
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -1048576,
+                  "maximum": 1048576
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "minItems": 4,
+              "maxItems": 4
+            },
+            "size": {
+              "description": "The width and height the picture is pulled square to.",
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 16384
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "required": ["points", "size"],
+          "additionalProperties": false
+        },
+        "levelled": {
+          "description": "A photograph through glass: its black and white points, in percent.",
+          "type": ["array", "null"],
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "saturation": {
+          "description": "The colour brought back up after levelling, in percent; 100, the default, leaves it.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000
+        }
+      },
+      "additionalProperties": false
+    },
+    "blocks": {
+      "description": "How the picture is sorted into inks; needed, with inks, by the pixel and curve stages.",
+      "type": ["object", "null"],
+      "properties": {
+        "width": {
+          "description": "The width the inks are sorted at.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        },
+        "height": {
+          "description": "The height the inks are sorted at.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        },
+        "median": {
+          "description": "The median window before the inks are mapped, odd; 0 is none.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "anyOf": [
+            {
+              "const": 0
+            },
+            {
+              "not": {
+                "multipleOf": 2
+              }
+            }
+          ]
+        },
+        "mode": {
+          "description": "The mode window after, on the inks, odd; 0 is none.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "anyOf": [
+            {
+              "const": 0
+            },
+            {
+              "not": {
+                "multipleOf": 2
+              }
+            }
+          ]
+        },
+        "only": {
+          "description": "Inks kept to boxes: outside them, their pixels go to the nearest ink that isn't so kept.",
+          "type": "array",
+          "items": {
+            "description": "An ink kept to boxes.",
+            "type": "object",
+            "properties": {
+              "ink": {
+                "description": "The ink, by its index in inks; never the paper, 0.",
+                "type": "integer",
+                "minimum": 1
+              },
+              "boxes": {
+                "description": "The boxes it is kept to, each [x0, y0, x1, y1] in the frame.",
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 4,
+                  "maxItems": 4
+                }
+              }
+            },
+            "required": ["ink", "boxes"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["width", "height", "median", "mode"],
+      "additionalProperties": false
+    },
+    "key": {
+      "description": "How the picture is read for the line and the spray; needed by either.",
+      "type": ["object", "null"],
+      "properties": {
+        "width": {
+          "description": "The width the line and the spray are found at.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        },
+        "height": {
+          "description": "The height the line and the spray are found at.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        },
+        "smooth": {
+          "description": "A median window before the line is looked for, odd; 0, the default, is none.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "anyOf": [
+            {
+              "const": 0
+            },
+            {
+              "not": {
+                "multipleOf": 2
+              }
+            }
+          ]
+        },
+        "window": {
+          "description": "The neighbourhood a pixel is compared with, odd.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 255,
+          "not": {
+            "multipleOf": 2
+          }
+        }
+      },
+      "required": ["width", "height", "window"],
+      "additionalProperties": false
+    },
+    "line": {
+      "description": "The key block's line: the pixels darker than their neighbourhood.",
+      "type": ["object", "null"],
+      "properties": {
+        "threshold": {
+          "description": "How much darker than its neighbourhood a pixel of the line is, in percent of full scale.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": ["threshold"],
+      "additionalProperties": false
+    },
+    "spray": {
+      "description": "The spray: the pixels lighter than their neighbourhood, on some inks only.",
+      "type": ["object", "null"],
+      "properties": {
+        "threshold": {
+          "description": "How much lighter than its neighbourhood a fleck is, in percent of full scale.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "over": {
+          "description": "The inks a fleck may lie on, by their index in inks.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "required": ["threshold", "over"],
+      "additionalProperties": false
+    },
+    "names": {
+      "description": "Each ink's name, in the order of inks: its layer's name in a trace. Needed by curves. Each is 1 to 64 letters, digits, - or _, no two alike, and neither line nor spray, the layers over the inks.",
+      "type": ["array", "null"],
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,64}$",
+        "not": {
+          "enum": ["line", "spray"]
+        }
+      },
+      "uniqueItems": true
+    },
+    "curves": {
+      "description": "How the ink grid and the masks are traced. A tolerance or an area is in pixels of the grid it is used on: the blocks' for the inks, the key's for the line and the spray. Each is used times the coarseness, an area times it twice.",
+      "type": ["object", "null"],
+      "properties": {
+        "grid": {
+          "description": "How many of the trace's units one of the frame's is drawn as.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "decimals": {
+          "description": "The decimal places a coordinate is written to; 0 is the default.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "tolerance": {
+          "description": "How far a curve may stray from the edge of an ink.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "min_area": {
+          "description": "The area under which a patch of an ink, or a hole in one, is left out.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000000
+        },
+        "coarseness": {
+          "description": "How many times as loosely the grids are traced; 1, the default, changes nothing.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "focus": {
+          "description": "Boxes traced finer than the rest.",
+          "type": ["object", "null"],
+          "properties": {
+            "boxes": {
+              "description": "Each [x0, y0, x1, y1] in the frame.",
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -1048576,
+                  "maximum": 1048576
+                },
+                "minItems": 4,
+                "maxItems": 4
+              }
+            },
+            "detail": {
+              "description": "How many times finer: 1 is no finer.",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 16
+            }
+          },
+          "required": ["boxes", "detail"],
+          "additionalProperties": false
+        },
+        "line": {
+          "description": "The line's layer, laid over the inks and traced from line.pgm; the settings must have a line.",
+          "type": ["object", "null"],
+          "properties": {
+            "fill": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "The colour the layer is drawn in, as #RRGGBB."
+            },
+            "tolerance": {
+              "description": "How far a curve may stray from the edge of the mask, in the key's pixels.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "min_area": {
+              "description": "The area under which a patch or a hole is left out, in the key's pixels.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000000000
+            },
+            "least": {
+              "description": "The area a patch in the focus is kept from, min_area if that is smaller, whatever the coarseness. Without it or speck, min_area over the focus's detail squared. Not with speck.",
+              "type": ["number", "null"],
+              "minimum": 0,
+              "maximum": 1000000000000
+            },
+            "speck": {
+              "description": "The smallest patch kept in the focus at any coarseness: a patch in it is kept from min_area over the focus's detail squared, or speck if that is larger. Not with least.",
+              "type": ["number", "null"],
+              "minimum": 0,
+              "maximum": 1000000000000
+            }
+          },
+          "required": ["fill", "tolerance", "min_area"],
+          "additionalProperties": false,
+          "not": {
+            "properties": {
+              "least": {
+                "type": "number"
+              },
+              "speck": {
+                "type": "number"
+              }
+            },
+            "required": ["least", "speck"]
+          }
+        },
+        "spray": {
+          "description": "The spray's layer, laid over the inks and traced from spray.pgm; the settings must have a spray.",
+          "type": ["object", "null"],
+          "properties": {
+            "fill": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "The colour the layer is drawn in, as #RRGGBB."
+            },
+            "tolerance": {
+              "description": "How far a curve may stray from the edge of the mask, in the key's pixels.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "min_area": {
+              "description": "The area under which a patch or a hole is left out, in the key's pixels.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000000000
+            },
+            "least": {
+              "description": "The area a patch in the focus is kept from, min_area if that is smaller, whatever the coarseness. Without it or speck, min_area over the focus's detail squared. Not with speck.",
+              "type": ["number", "null"],
+              "minimum": 0,
+              "maximum": 1000000000000
+            },
+            "speck": {
+              "description": "The smallest patch kept in the focus at any coarseness: a patch in it is kept from min_area over the focus's detail squared, or speck if that is larger. Not with least.",
+              "type": ["number", "null"],
+              "minimum": 0,
+              "maximum": 1000000000000
+            }
+          },
+          "required": ["fill", "tolerance", "min_area"],
+          "additionalProperties": false,
+          "not": {
+            "properties": {
+              "least": {
+                "type": "number"
+              },
+              "speck": {
+                "type": "number"
+              }
+            },
+            "required": ["least", "speck"]
+          }
+        }
+      },
+      "required": ["grid", "tolerance", "min_area"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["version", "frame"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "curves": {
+            "type": "object"
+          }
+        },
+        "required": ["curves"]
+      },
+      "then": {
+        "properties": {
+          "names": {
+            "type": "array"
+          }
+        },
+        "required": ["names"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "line": {
+            "type": "object"
+          }
+        },
+        "required": ["line"]
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "type": "object"
+          }
+        },
+        "required": ["key"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "spray": {
+            "type": "object"
+          }
+        },
+        "required": ["spray"]
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "type": "object"
+          }
+        },
+        "required": ["key"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "curves": {
+            "type": "object",
+            "properties": {
+              "line": {
+                "type": "object"
+              }
+            },
+            "required": ["line"]
+          }
+        },
+        "required": ["curves"]
+      },
+      "then": {
+        "properties": {
+          "line": {
+            "type": "object"
+          }
+        },
+        "required": ["line"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "curves": {
+            "type": "object",
+            "properties": {
+              "spray": {
+                "type": "object"
+              }
+            },
+            "required": ["spray"]
+          }
+        },
+        "required": ["curves"]
+      },
+      "then": {
+        "properties": {
+          "spray": {
+            "type": "object"
+          }
+        },
+        "required": ["spray"]
+      }
+    }
+  ]
+}

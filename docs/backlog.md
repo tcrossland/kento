@@ -16,7 +16,7 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 ## Next
 
 ### Unscheduled
-- `schema/settings.schema.json`: a JSON Schema for the settings every command reads, held to `settings::parse` by a test as `tests/schema.rs` holds the trace's schema (every fixture's settings pass, an unknown key is refused) — feat — value: M, effort: M — why now: the settings are documented only in `src/settings.rs`, so a caller finds a mistake only by running kento
+(none)
 
 ## Later / maybe
 - Graded layers: a region whose bands are one tone grading evenly, traced as one layer with a grade (two ends in the frame, and stops that are each an ink at a share of the way) in place of a band per ink; linear first, then radial (a centre and a radius) for a tone that grades round a cheek or a slope — feat — value: M, effort: H — why now: when comic-spec takes up gradients round a form. A graded tone is traced today as bands, one per ink. comic-spec already draws a version 2 trace's linear grade, but nothing writes one since its Python tracer's grading pass went. That pass graded a region when one gradient came within a set multiple of its bands' error, left as bands any patch the gradient missed by far, and fitted again. Here the fit is a mean over many pixels, so its sums need a fixed order to give the same bytes everywhere. It extends the trace's format ([ADR 0001](design/0001-kento-owns-the-trace-format.md)), so it needs a new schema version and an ADR; a radial grade needs another version or a kind on the grade
