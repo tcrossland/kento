@@ -4,6 +4,8 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
 ### Added
 
 - `kento trace <settings.json> <original> -o <trace.json>` runs both stages in one go, the grids kept in memory, and writes the trace `pixels` then `curves` would.
@@ -41,5 +43,6 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - A `curves.focus` box with no area, its left not left of its right or its top not above its bottom, is refused.
 - Each release carries `kento.wasm`, kento built for WebAssembly (`wasm32-wasip2`), and its SHA-256 in `kento.wasm.sha256`.
 
-[Unreleased]: https://github.com/tcrossland/kento/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/tcrossland/kento/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/tcrossland/kento/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/tcrossland/kento/releases/tag/v0.1.0
