@@ -112,13 +112,21 @@ pub fn scored(reference: &Rgb, drawn: &Rgb, boxes: &[[f64; 4]]) -> Scores {
             structure: structure / area,
         }
     });
-    Scores {
+    let scores = Scores {
         colour: colour(reference, drawn, whole, &linear),
         structure: dissimilarity(reference, drawn, whole),
         accents: accents(reference, drawn, &linear),
         focus,
         line: None,
-    }
+    };
+    // every division is by a count of at least one, or by SSIM's denominators, which C1 and C2 keep above 0
+    debug_assert!(
+        [scores.colour, scores.structure, scores.accents]
+            .into_iter()
+            .chain(focus.into_iter().flat_map(|f| [f.colour, f.structure]))
+            .all(f64::is_finite)
+    );
+    scores
 }
 
 /// The ink grid's picture, `mapped`, scored against `picture`, the two the same size. `boxes` are the focus
@@ -148,7 +156,7 @@ pub fn mapped(picture: &Rgb, mapped: &Rgb, boxes: &[[f64; 4]], frame: [u32; 2]) 
             colour: (squares / area as f64).sqrt(),
         }
     });
-    Mapped {
+    let scores = Mapped {
         colour: colour(
             picture,
             mapped,
@@ -156,20 +164,25 @@ pub fn mapped(picture: &Rgb, mapped: &Rgb, boxes: &[[f64; 4]], frame: [u32; 2]) 
             &linear,
         ),
         focus,
-    }
+    };
+    debug_assert!(scores.colour.is_finite() && focus.is_none_or(|f| f.colour.is_finite()));
+    scores
 }
 
+/// How many times the frame's area the focus boxes may cover in all.
+pub const MOST_FOCUS_FRAMES: u64 = 4;
+
 /// Refused if the focus boxes, made whole pixels of a picture at the frame's size and cut to it as `focused` makes
-/// them, cover more than the frame's area in all: each is scored as a picture of its own, so their area is the
-/// work they add.
+/// them, cover more than `MOST_FOCUS_FRAMES` times the frame's area in all, overlaps counted each time: each is
+/// scored as a picture of its own, so their area is the work they add.
 pub fn focus_checked(boxes: &[[f64; 4]], frame: [u32; 2]) -> Result<(), Error> {
     let regions = regions(boxes, frame).unwrap_or_default();
     let covered: u64 = regions.iter().map(|r| r.pixels()).sum();
     let area = Region::whole(frame[0], frame[1]).pixels();
-    if covered > area {
+    if covered > MOST_FOCUS_FRAMES * area {
         return Err(Error::Settings(format!(
-            "curves.focus.boxes cover {covered} pixels of the frame in all, more than its {area}: each box is \
-             scored on its own"
+            "curves.focus.boxes cover {covered} pixels in all, more than {MOST_FOCUS_FRAMES} times the frame's \
+             {area}: each box is scored on its own"
         )));
     }
     Ok(())
@@ -516,29 +529,42 @@ fn most_saturated(picture: &Rgb, linear: &[f64; 256]) -> Grey {
     Grey::new(picture.width, picture.height, data)
 }
 
+/// The line's reach in whole hundredths of a pixel for a mask `width` wide, as comic-spec writes it for
+/// ImageMagick's disk, `f"{max(1.0, 1.5 * w / 1000):.2f}"`: 1.5 · w / 1000 as an `f64`, rounded to hundredths
+/// from its exact binary value, halves to even, as Python formats it, and at least 1.
+fn reach_hundredths(width: u32) -> u64 {
+    let r = 1.5 * f64::from(width) / 1000.0;
+    if r < 1.0 {
+        return 100;
+    }
+    // r is m · 2^-shift exactly, with m below 2^53 and shift at least 48, as r is under 32
+    let bits = r.to_bits();
+    let m = u128::from((bits & ((1 << 52) - 1)) | (1 << 52));
+    let shift = 1075 - ((bits >> 52) & 0x7ff) as u32;
+    let scaled = 100 * m;
+    let (whole, part, half) = (
+        scaled >> shift,
+        scaled & ((1 << shift) - 1),
+        1u128 << (shift - 1),
+    );
+    let up = part > half || (part == half && whole % 2 == 1);
+    (whole + u128::from(up)) as u64
+}
+
 /// The original's line, `original`, against the trace's, `traced`, two masks of the same size, a pixel set where
-/// it isn't 0. A pixel is near a line within r = max(1, 1.5 thousandths of the width) pixels of one of its pixels,
-/// tested in integers.
+/// it isn't 0. A pixel is near a line within r pixels of one of its pixels, r being 1.5 thousandths of the width,
+/// at least 1, rounded to hundredths as comic-spec gives it to ImageMagick (`reach_hundredths`), and tested in
+/// integers.
 pub fn line(original: &Grey, traced: &Grey) -> Line {
     assert_eq!(
         (original.width, original.height),
         (traced.width, traced.height)
     );
-    let width = u64::from(original.width);
-    // d ≤ r as 4,000,000 · d² ≤ 9 · width², r being 1.5 · width / 1000, or d² ≤ 1 where that is under 1
-    let near = move |d2: u64| {
-        if 3 * width > 2000 {
-            4_000_000 * d2 <= 9 * width * width
-        } else {
-            d2 <= 1
-        }
-    };
-    // no pixel further than this in a column can be near: r is at most 24.6 for 16,384 pixels a side
-    let reach = if 3 * width > 2000 {
-        (3 * width / 2000) as u8 + 1
-    } else {
-        2
-    };
+    let r = reach_hundredths(original.width);
+    // d ≤ r as 10,000 · d² ≤ r², r in hundredths; ImageMagick's disk keeps d² ≤ ⌊r²⌋, the same for a whole d²
+    let near = move |d2: u64| 10_000 * d2 <= r * r;
+    // no pixel further than this in a column can be near: r is at most 24.58 for 16,384 pixels a side
+    let reach = (r / 100) as u8 + 1;
     let count = |mask: &Grey| mask.data.iter().filter(|&&v| v != 0).count() as u64;
     let (there, drawn) = (count(original), count(traced));
     let kept = within(original, traced, reach, near);
@@ -770,14 +796,24 @@ mod tests {
             ]
         );
         assert_eq!(focused(&picture, &[[9.0, 0.0, 12.0, 2.0]]), None);
-        // the boxes may cover the frame once in all, and no more
-        let half = [0.0, 0.0, 4.0, 4.0];
-        assert_eq!(focus_checked(&[half, half], [8, 4]), Ok(()));
+        // a box less than a pixel across is a pixel
         assert_eq!(
-            focus_checked(&[half, half, [0.0, 0.0, 1.0, 1.0]], [8, 4]),
+            super::regions(&[[3.0, 3.0, 3.2, 3.2]], [8, 8]),
+            Some(vec![Region {
+                x: 3,
+                y: 3,
+                width: 1,
+                height: 1
+            }])
+        );
+        // the boxes may cover the frame four times in all, overlaps counted each time, and no more
+        let whole = [0.0, 0.0, 8.0, 4.0];
+        assert_eq!(focus_checked(&[whole; 4], [8, 4]), Ok(()));
+        assert_eq!(
+            focus_checked(&[whole, whole, whole, whole, [0.0, 0.0, 1.0, 1.0]], [8, 4]),
             Err(Error::Settings(
-                "curves.focus.boxes cover 33 pixels of the frame in all, more than its 32: each box is scored \
-                 on its own"
+                "curves.focus.boxes cover 129 pixels in all, more than 4 times the frame's 32: each box is \
+                 scored on its own"
                     .into()
             ))
         );
@@ -844,6 +880,14 @@ mod tests {
                 stray: 1.0
             }
         );
+        // a trace's line five rows deep about the original's one row: three rows near it, two stray
+        assert_eq!(
+            kept(&at(&[2]), &at(&[0, 1, 2, 3, 4])),
+            Line {
+                kept: 1.0,
+                stray: 0.4
+            }
+        );
         // half the trace's line where the original's is
         assert_eq!(
             kept(&at(&[2]), &at(&[2, 7])),
@@ -878,6 +922,47 @@ mod tests {
         assert_eq!(kept(&a, &b).kept, 1.0);
         let b = row_mask(2000, 9, &[4], &[101]);
         assert_eq!(kept(&a, &b).kept, 0.0);
+    }
+
+    #[test]
+    fn the_reach_is_rounded_to_hundredths_as_python_formats_it() {
+        // f"{max(1.0, 1.5 * w / 1000):.2f}" in Python: 1.125 is exact and its half goes to even; 1.995 is
+        // just above its half as an f64, 1.1325 just below
+        for (width, hundredths) in [
+            (1, 100),
+            (666, 100),
+            (667, 100),
+            (750, 112),
+            (755, 113),
+            (943, 141),
+            (1330, 200),
+            (1331, 200),
+            (2000, 300),
+            (16384, 2458),
+        ] {
+            assert_eq!(reach_hundredths(width), hundredths, "{width}");
+        }
+        // 1331 wide: r is 2.00, not 1.9965, so a line two rows off is kept
+        let all: Vec<u32> = (0..1331).collect();
+        let (a, b) = (row_mask(1331, 9, &[2], &all), row_mask(1331, 9, &[4], &all));
+        assert_eq!(line(&a, &b).kept, 1.0);
+    }
+
+    #[test]
+    fn the_ink_grid_is_scored_over_its_boxes_scaled_from_the_frame() {
+        // a grid 4 × 2 for a frame 8 × 8: the box [4, 0, 8, 8] is the grid's right half
+        let picture = flat(4, 2, [10, 20, 30]);
+        let mut mapped = picture.clone();
+        for y in 0..2 {
+            mapped.data[3 * y * 4..3 * y * 4 + 3].copy_from_slice(&[200, 200, 200]);
+        }
+        let scores = super::mapped(&picture, &mapped, &[[4.0, 0.0, 8.0, 8.0]], [8, 8]);
+        assert!(scores.colour > 0.0);
+        assert_eq!(scores.focus, Some(MappedFocus { colour: 0.0 }));
+        // the differing column is half of the left box, and a quarter of the grid
+        let left = super::mapped(&picture, &mapped, &[[0.0, 0.0, 4.0, 8.0]], [8, 8]);
+        let whole = left.focus.unwrap().colour;
+        assert!((whole * whole / 2.0 - scores.colour * scores.colour).abs() < 1e-9);
     }
 
     #[test]

@@ -100,7 +100,7 @@ wasmtime run --dir . kento.wasm draw great-wave.json -o great-wave-drawn.ppm --s
 wasmtime run --dir . kento.wasm score tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg great-wave.json --line out/line.pgm && wasmtime run --dir . kento.wasm score tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg
 ```
 
-Each prints a line of JSON, every score 0 for the same picture: `colour`, the root mean square difference in CIELAB times 100; `structure`, the structural dissimilarity, (1 − SSIM)/2; `accents`, `colour` over the original's most saturated hundredth; `focus`, over the settings' focus boxes; and `line`, how much of the original's line the trace's covers (`kept`) and how much of the trace's lies off it (`stray`).
+Each prints a line of JSON, every score 0 for the same picture but `kept`, which is 1: `colour`, the root mean square difference in CIELAB times 100; `structure`, the structural dissimilarity, (1 − SSIM)/2; `accents`, `colour` over the original's most saturated hundredth; `focus`, over the settings' focus boxes, each on its own, which may cover at most four times the frame in all; and `line`, how much of the original's line the trace's covers (`kept`) and how much of the trace's lies off it (`stray`).
 
 **Settings.** A JSON object, with every size in pixels:
 

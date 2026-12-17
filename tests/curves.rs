@@ -525,14 +525,16 @@ fn score_refuses_what_it_can_before_it_reads_the_original() {
         refused(&[&unsorted, &none]),
         "kento: settings: inks and blocks are needed to sort the pixels\n"
     );
-    // focus boxes covering more than the frame, with a trace and without
+    // focus boxes covering more than four frames, with a trace and without
     let boxed = written("boxed.json", &|s| {
-        s["curves"]["focus"]["boxes"] = serde_json::json!([[0, 0, 600, 400], [0, 0, 1, 1]]);
+        let whole = serde_json::json!([0, 0, 600, 400]);
+        s["curves"]["focus"]["boxes"] =
+            serde_json::json!([whole, whole, whole, whole, [0, 0, 1, 1]]);
     });
     for args in [vec![boxed.as_path(), &none, &trace], vec![&boxed, &none]] {
         assert_eq!(
             refused(&args),
-            "kento: settings: curves.focus.boxes cover 240001 pixels of the frame in all, more than its \
+            "kento: settings: curves.focus.boxes cover 960001 pixels in all, more than 4 times the frame's \
              240000: each box is scored on its own\n"
         );
     }

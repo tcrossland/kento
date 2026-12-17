@@ -210,9 +210,10 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   each pair of factors is made by the same steps.
 - 2026-12-17, Stage 3 — the accents' 3 × 3 median is a network of 19 exchanges (`score::median3`), not
   `window::median`, whose histogram took 4.6 s at 100 megapixels. A test checks the two give the same bytes.
-- 2026-12-17, Stage 3 — added: settings whose focus boxes cover more than the frame's area in all are refused
-  before the original is read, by `score` with or without a trace. Nothing bounded the boxes' count, and each is
-  scored as a picture of its own.
+- 2026-12-17, Stage 3 — added: settings whose focus boxes cover more than four times the frame's area in all are
+  refused before the original is read, by `score` with or without a trace. Nothing bounded the boxes' count, and
+  each is scored as a picture of its own. (Amended after the review: at first once the frame, which refused two
+  overlapping boxes `trace` accepts.)
 - 2026-12-17, Stage 3 — `kento score` scored beside ImageMagick 7: the same two pictures (kento's reference and
   drawing at the frame's size) through comic-spec's own `difference` and `line_difference`, ImageMagick's in
   brackets. Every score matches to the digits comic-spec prints, but for two that differ by 0.01:
@@ -241,6 +242,22 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   and the README and `--help` say every score is 0 for the same picture, where `kept` is 1. Suggestions: unit
   tests for the ink grid's box scaling, `stray`'s direction and a box's least pixel; the focus-area bound
   undocumented; comic-spec's line disk rounds r to hundredths; and the `expect` on the JSON guards nothing.
+- 2026-12-17, Stage 3 — the review's findings, all fixed:
+  - The line's r is now comic-spec's, `f"{max(1.0, 1.5 * w / 1000):.2f}"`, rounded from the `f64`'s exact
+    value in integers; it equals Python's at every width from 1 to 16,384, and at width 1331, where r is 2.00,
+    ImageMagick through comic-spec's `line_difference` keeps a line two rows off and kento now does too. No stage
+    hash moved: the fixtures' masks are narrow enough that r is 1 either way.
+  - The focus boxes may cover four times the frame in all. The architecture page's timings are measured again
+    with four boxes over the whole frame, and with a flat 16-bit RGBA PNG of 150 megapixels for the most memory:
+    3,456 MiB in `kento.wasm`.
+  - CLAUDE.md, the README and `--help` name `kento score`, `kept`'s 1, the boxes' bound and the second drawing
+    `--line` makes; the decision on work limits is amended.
+  - Unit tests for the ink grid's box scaling, `stray`'s direction and a box under a pixel; each of the
+    reviewer's three surviving mutants, and a box's least pixel, now fails one. `score` checks in debug builds
+    that each score is finite, and the `expect` on the JSON says what it guards.
+  - Checks on the final tree: `cargo build --release` clean; `cargo test` 264 passed (223 unit, 14 command line,
+    16 curves, 2 schema, 9 stages); clippy native and `wasm32-wasip2`, and `cargo fmt --check`, clean; the Wasm
+    unit tests (223 and 12) and the stage and curve tests on `kento.wasm` passed.
 
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
@@ -263,10 +280,14 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
 - 2026-12-17 — A score's windows are centred on every pixel, the picture's edge pixels repeated beyond it, as
   ImageMagick's edge virtual pixels do — because a focus box may be smaller than a window, and every box must have
   a score.
-- 2026-12-17 — A score's focus boxes may cover the frame once in all — because each is scored as a picture of its
-  own, and a bound on their total area bounds the work they add; an artwork's boxes are a face or a head.
-- 2026-12-17 — `kento score` has no work limit beyond the frame's size, as `pixels` has none — because its work
-  is set by the frame and the focus boxes, both bounded by the settings, not by the original's or the trace's
-  content. At 100 megapixels it takes 31 s natively and 71 s in `kento.wasm`.
+- 2026-12-17 — A score's focus boxes may cover the frame four times in all, overlaps counted each time — because
+  each is scored as a picture of its own, and a bound on their total area bounds the work they add, while boxes
+  that overlap, or a box over the whole frame beside others, still pass. (Amended after the review: at first
+  once.)
+- 2026-12-17 — `kento score` has no work limit of its own beyond those of the frame, the focus boxes and the
+  drawing — because its pixel work is set by the frame and the boxes, both bounded by the settings, and the trace's
+  drawing is held to `MOST_DRAW_STEPS` as `kento draw`'s is (at 100 megapixels, 21 layers), twice with `--line`,
+  which draws the line layer again. (Amended after the review: it said the trace's content set none of the work.)
+  At 100 megapixels, with four boxes over the whole frame, it takes 62 s natively and 145 s in `kento.wasm`.
 
 ## Corrections

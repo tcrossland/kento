@@ -60,16 +60,19 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             must be in the form kento writes. The size is held to rectify's bounds
   --mask    draw only the named layer, as a PGM of how much of each pixel it covers, 0 to 255
   score     score a trace against its original, as a line of JSON on standard output: the trace drawn
-            at the frame's size against the original rectified at it, each 0 for the same picture.
+            at the frame's size against the original rectified at it, each 0 for the same picture
+            but kept, which is 1.
             colour is the root mean square difference in CIELAB, times 100; structure is the
             structural dissimilarity, (1 - SSIM)/2; accents is colour over the original's most
             saturated hundredth; focus, when the settings' curves have focus boxes, is colour and
-            structure over them. Without a trace it scores the ink grid pixels sorts, painted in its
+            structure over them, each box scored on its own; the boxes may cover at most four times
+            the frame in all. Without a trace it scores the ink grid pixels sorts, painted in its
             inks, against the picture it was sorted from: colour, and focus's colour
   --line    the original's line, a PGM such as pixels writes, set where a pixel is over half its
             largest value: line gives how much of it the trace's line layer, drawn at its size,
             covers (kept) and how much of the trace's lies off it (stray), within 1.5 thousandths of
-            its width";
+            its width rounded to hundredths, as comic-spec gives ImageMagick. The trace is drawn a
+            second time for its line";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq)]
@@ -651,7 +654,8 @@ fn score(
             serde_json::to_string(&kento::mapped(original, &settings).map_err(failed)?)
         }
     };
-    println!("{}", written.expect("scores are finite numbers"));
+    // a struct of numbers always serialises; `score` checks in debug builds that each is finite
+    println!("{}", written.expect("scores serialise"));
     Ok(())
 }
 

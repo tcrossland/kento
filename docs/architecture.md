@@ -247,10 +247,14 @@ two are the same. Floats use `+ − × ÷`, `sqrt` and `libm`, in the order of t
 - **`focus`** scores each of the settings' focus boxes as a picture of its own, its ends rounded halves to even
   and cut to the picture: `colour` as the root of the area-weighted mean square, `structure` as the
   area-weighted mean. Without a trace, the boxes are first scaled to the ink grid's size. Settings whose boxes
-  cover more than the frame's area in all are refused, as each box adds its area to the work.
+  cover more than four times the frame's area in all, overlaps counted each time, are refused
+  (`score::MOST_FOCUS_FRAMES`), as each box adds its area to the work.
 - **`line`** compares the original's line, a mask such as `pixels` writes, with the trace's `line` layer drawn at
-  the mask's size, a pixel set where it covers at least half. A pixel is near a line within r = 1.5 thousandths of
-  the width (at least 1), tested in integers as `4,000,000 · d² ≤ 9 · w²`. `d²` comes from an exact squared
+  the mask's size, a pixel set where it covers at least half: the trace is read and drawn a second time, its own
+  `MOST_DRAW_STEPS` again. A pixel is near a line within r = 1.5 thousandths of the width, at least 1, as
+  comic-spec gives it to ImageMagick's disk: `f"{max(1.0, 1.5 * w / 1000):.2f}"`, the `f64` rounded to hundredths
+  from its exact binary value, halves to even. With r in hundredths the test is `10,000 · d² ≤ r²`, which keeps
+  what ImageMagick's disk keeps, `d² ≤ ⌊r²⌋`. `d²` comes from an exact squared
   Euclidean distance transform in integers, Felzenszwalb and Huttenlocher's two passes, so its time doesn't grow
   with r. `kept` is the share of the original's line near the trace's, and `stray` the share of the trace's far
   from the original's.
@@ -264,11 +268,15 @@ the least `max-memory-size` the run needs, to 64 MiB:
 
 | Run | Native | `kento.wasm` |
 |---|---|---|
-| A trace on a 100-megapixel frame, a focus box over all of it, and a 100-megapixel line | 31.0 s, 2.67 GB | 70.6 s, 2,368 MiB |
-| The ink grid at 100 megapixels, a focus box over all of it | 25.4 s, 2.55 GB | 59.1 s, 1,920 MiB |
+| A trace on a 100-megapixel frame from a JPEG of noise, four focus boxes each over all of it, and a 100-megapixel line | 62.4 s, 2.67 GB | 144.5 s, 2,368 MiB |
+| The same from a flat 16-bit RGBA PNG of 150 megapixels | 44.3 s, 4.10 GB | 57.6 s, 3,456 MiB |
+| The ink grid at 100 megapixels from the JPEG, four focus boxes each over all of it | 38.3 s, 2.55 GB | 116.7 s, 1,920 MiB |
+| The ink grid at 100 megapixels from the PNG | 9.6 s, 4.00 GB | 11.9 s, 3,008 MiB |
 
-Both use a 10,000 × 10,000 JPEG of noise, the most colours the accents can count. The ink grid's run is mostly
-the pixel stage's sorting. The most memory either needs is a little over half of `kento.wasm`'s 4 GiB.
+The JPEG is 10,000 × 10,000 pixels of noise, the most colours the accents can count, and its runs are the
+slowest; each box over the whole frame adds about 10 s natively and 25 s in `kento.wasm`. The PNG is 12,000 ×
+12,500, the most pixels kento decodes, in PNG's widest form, and its runs hold the most memory: 3,456 MiB of
+`kento.wasm`'s 4 GiB, most of it the decoded original.
 
 ## Modules
 
