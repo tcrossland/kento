@@ -313,6 +313,10 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
 - 2026-12-17, Stage 4 — the worst case, a 100-megapixel JPEG of noise at 256 colours, takes 7.6 s and 2.05 GB
   natively and 16.3 s and 1,920 MiB in `kento.wasm`; a 150-megapixel 16-bit PNG takes 3,008 MiB in `kento.wasm`.
   The JSON is the same natively and in Wasm.
+- 2026-12-17, Stage 4 — checks on 542d956: `cargo build --release` clean; `cargo test` 278 passed (235 unit,
+  15 command line, 17 curves, 2 schema, 9 stages), 18 `survey-` hashes added and none moved; clippy native and
+  `wasm32-wasip2`, and `cargo fmt --check`, clean; the Wasm unit tests (235 and 13) and the stage and curve tests
+  on `kento.wasm` passed.
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
   trace is half of every score, and `--levels` decides on the structure score; with rsvg's raster neither is the
