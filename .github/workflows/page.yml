@@ -8,6 +8,10 @@ name: Page
 # which runs none of it, may write to Pages, and only from a release or from main. Pages must be enabled for the
 # repository with the source "GitHub Actions", and the github-pages environment must let both main and tags v*
 # deploy: a release's run is on its tag.
+#
+# Every published release deploys, an older line's included, so a backport released after a newer version
+# replaces the page until the next deploy; start this on main to put it back. The deploy doesn't wait for
+# release.yml's stage-hash run: CI's web job holds main's page to the hashes before any release.
 on:
   release:
     types: [published]
@@ -31,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ github.event.release.tag_name || github.ref }}
+          ref: ${{ github.event.release.tag_name || github.sha }}
           persist-credentials: false
       - name: Install the toolchain rust-toolchain.toml names, with the wasm32-unknown-unknown target
         run: rustup toolchain install --no-self-update && rustup target add wasm32-unknown-unknown
