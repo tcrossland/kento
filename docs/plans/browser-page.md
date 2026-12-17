@@ -81,6 +81,8 @@ up to Opus if the build's output differs from a stage hash.
 ## Stage 3 — The page   [not started]
 Suggested model: Opus 5.5 (interaction and visual judgement).
 - [ ] Plain HTML, CSS and JavaScript modules, with kento in a Web Worker — files: `web/page/`
+- [ ] Check every number before it reaches a binding: wasm-bindgen wraps a JavaScript number into a `u32`
+  modulo 2^32 (2^32 + 64 arrives as 64), and a `u64` takes only a BigInt
 - [ ] Open an image by picker or drop, or one of kento's fixture pictures
 - [ ] Open an image from a URL, fetched by the page itself with no server of kento's in between. Its bytes pass
   through kento's own decoder, as a file's do, under the same limits. A host that doesn't allow cross-origin reads
@@ -153,6 +155,13 @@ Suggested model: Sonnet 5.5 (workflow and docs, checked once deployed).
   for `web/`: clean. `cargo test --release`: 315 passed. `kento.wasm`, `--test stages --test curves`: 33 passed.
   The web job's command, `KENTO_WEB=web/test/kento.mjs cargo test --release --test stages --test curves` with
   its 14 skips: 19 passed, the stage hashes in 17 s. The workflow file parses as YAML.
+- 2026-12-17 — Stage 2 review, 030f95a..7bf8bcb, thorough (a CI guard changed): `/code-review high` found no
+  important issues; the reviewer (Sonnet, high effort, 4 min 53 s, 104,873 tokens) found no Critical or Warning,
+  and five Suggestions. Taken: `score` refuses a line or a diff without a trace, as the command line does; the
+  web job passes the wasm-bindgen version through `env`; the local one-liner reads that version from the lock.
+  Moved to Stage 3: checking every number before it reaches a binding. Left: a check that `web/pkg/` is newer
+  than the build, and pinning Node, which the job prints. No re-run: no Warning was fixed. After the fixes,
+  `web/` fmt and clippy are clean, and the stage hashes pass through Node.
 
 ## Decisions
 - 2026-12-17 — The diff's white point, `score::DIFFERENCE_AT`, is 0.5 in Lab on `colour`'s scale: half of black
