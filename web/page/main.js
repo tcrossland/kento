@@ -6,7 +6,9 @@
 const MOST_FILE = 512 * 1024 * 1024; // kento refuses an original over this, and reads no further
 const LONGEST = 1600; // the frame's longest side: a change then traces in about 0.3 s and scores in 1.5 s
 const WAIT = 250; // ms after the last change before a run starts
-const VIDEO_SITES = ["youtube.com", "youtu.be", "vimeo.com"]; // pages people paste for a picture they saw there
+// video sites whose pages hold no still the page can fetch: Vimeo's need its API, and a YouTube address that names
+// no video has none
+const VIDEO_SITES = ["vimeo.com", "youtube.com", "youtu.be", "youtube-nocookie.com"];
 const $ = (id) => document.getElementById(id);
 
 let module; // kento's module, compiled once
@@ -486,6 +488,30 @@ async function body(response) {
   return bytes;
 }
 
+/** A YouTube video's id, from any of its addresses, or null. */
+function youtube(address) {
+  const host = address.hostname.toLowerCase().replace(/^(www|m|music)\./, "");
+  const id =
+    host === "youtu.be"
+      ? address.pathname.slice(1)
+      : host === "youtube.com" || host === "youtube-nocookie.com"
+        ? address.searchParams.get("v") ?? address.pathname.match(/^\/(?:shorts|embed|live|v)\/([^/]+)/)?.[1]
+        : null;
+  return id && /^[\w-]{11}$/.test(id) ? id : null;
+}
+
+/** A YouTube video's thumbnail, the still YouTube shows for it, from i.ytimg.com, which lets other pages read it:
+ * the full-size one, or the smaller one a video without it always has. */
+async function still(id) {
+  for (const file of ["maxresdefault.jpg", "hqdefault.jpg"]) {
+    try {
+      return await fetched(new URL(`https://i.ytimg.com/vi/${id}/${file}`));
+    } catch (error) {
+      if (file === "hqdefault.jpg") throw error;
+    }
+  }
+}
+
 async function fetched(address) {
   let response;
   try {
@@ -516,6 +542,16 @@ $("from-url").addEventListener("submit", async (event) => {
     return;
   }
   const host = address.hostname.toLowerCase();
+  const id = youtube(address);
+  if (id) {
+    opening("Fetching the video's still…");
+    try {
+      await open(await still(id), `youtube-${id}.jpg`);
+    } catch (error) {
+      opening(error.message, true);
+    }
+    return;
+  }
   if (VIDEO_SITES.some((site) => host === site || host.endsWith(`.${site}`))) {
     opening("That's a video page, not a picture. kento traces a still picture: take a screenshot of the frame you want, then open the file.", true);
     return;
