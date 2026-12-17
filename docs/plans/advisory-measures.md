@@ -150,8 +150,8 @@ Then:
 - Write `scripts/trace_art.baseline.csv` again from kento's scores.
 - Re-check `STRUCTURE_BAR` and `COLOUR_BAR`, which are the noise between two builds of ImageMagick. kento's scores
   have none, so what the bars guard against is comic-spec's choice.
-- Take `EDGED = .072` with `kento measure` (Stage 5's Deviations): it sorts all 24 cached artworks as their entries
-  say.
+- Change `EDGED` from .075 to .072 with `kento measure` (Stage 5's Deviations): it sorts all 24 cached artworks as
+  their entries say. `LINED` stays at .075.
 - Drop ImageMagick from the tracer's install text (`docs/tracing.md`), its `SystemExit`s and CI: `ci.yml`'s
   install and version check, and `trace-check.yml`'s install of ImageMagick and librsvg, its version check and
   `imagemagick.txt`. `ci.yml` and `pages.yml` keep librsvg for comic-spec's own PNG output.
@@ -459,6 +459,13 @@ Then:
 - 2026-12-17, Stage 6 — checks on 6aa0f23: `cargo build --release` clean; `cargo test` 288 passed (243 unit,
   16 command line, 18 curves, 2 schema, 9 stages), no hash moved; clippy native and `wasm32-wasip2`, and
   `cargo fmt --check`, clean. No code changed since bd6e6b4, so the Wasm test runs there still stand.
+- 2026-12-17, Stage 6 — review of 8edabae..6bc51fc, light (`low`), `minnel:code-reviewer` on `sonnet` (18 s,
+  23,970 tokens); no `/code-review` at this depth. No Critical findings and no Warnings. It found every function and constant the
+  hand-over names in comic-spec's script, and the rectify table matching these Deviations. Suggestions: say
+  `EDGED` moves from .075 to .072, beside `LINED` on its line, taken; and check the hand-over's claims about
+  comic-spec's workflows and `docs/tracing.md`, which it did not read. Those were read in this session:
+  `ci.yml` installs ImageMagick and checks its version, `trace-check.yml` installs ImageMagick and librsvg and
+  writes `imagemagick.txt`, and `pages.yml` installs librsvg alone. No re-run is due.
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
   trace is half of every score, and `--levels` decides on the structure score; with rsvg's raster neither is the
