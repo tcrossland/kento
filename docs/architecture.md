@@ -483,6 +483,11 @@ from the test fixtures, into `web/page/examples/`. Neither folder is tracked; se
 - **What it offers to take away** is the SVG, the settings, and the commands that make the same SVG from them:
   `kento trace` and `kento svg`, or with a budget `kento pixels`, `kento curves --budget` and `kento svg`. The page
   runs kento's own library, so the SVG is the command line's, byte for byte.
+- **Publishing.** `.github/workflows/page.yml` builds the page with `web/build.sh` and deploys it to GitHub Pages,
+  from the tag when a release is published and from `main` when started by hand, never from a pull request. The build
+  job holds a read-only token; only the deploy job may write to Pages. A release whose tag differs from the version
+  in `Cargo.lock` isn't deployed. The page names its build in its footer: the release's version, or `main`'s version
+  and commit. The `github-pages` environment must let both `main` and tags `v*` deploy.
 
 ## Modules
 

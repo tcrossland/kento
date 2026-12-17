@@ -537,6 +537,12 @@ document.addEventListener("drop", async (event) => {
   if (file) await open(new Uint8Array(await file.arrayBuffer()), file.name);
 });
 
+// the line naming the build, which web/build.sh writes; a page without one says nothing
+fetch("version.txt")
+  .then((r) => (r.ok ? r.text() : ""))
+  .then((text) => ($("version").textContent = text.trim().slice(0, 200)))
+  .catch(() => {});
+
 try {
   say("Loading kento…");
   module = await WebAssembly.compileStreaming(fetch("pkg/kento_web_bg.wasm"));

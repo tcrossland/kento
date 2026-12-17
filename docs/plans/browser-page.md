@@ -1,6 +1,6 @@
 # Plan: a browser page for kento   (approved 2026-12-17)
 
-**Status:** in progress — Stage 3 of 4
+**Status:** in progress — Stage 4 of 4
 
 ## Goal
 
@@ -78,7 +78,7 @@ up to Opus if the build's output differs from a stage hash.
 - Acceptance: the Node test passes on the same hashes as the native builds and `kento.wasm`. A standard review
   finds nothing Critical.
 
-## Stage 3 — The page   [current]
+## Stage 3 — The page   [done]
 Suggested model: Opus 5.5 (interaction and visual judgement).
 - [x] Plain HTML, CSS and JavaScript modules, with kento in a Web Worker — files: `web/page/`
 - [x] Check every number before it reaches a binding: wasm-bindgen wraps a JavaScript number into a `u32`
@@ -107,14 +107,15 @@ Suggested model: Opus 5.5 (interaction and visual judgement).
 - Acceptance: checked in the browser at desktop width and 375 px, in light and dark. The SVG and settings it
   offers make the same SVG through `kento trace`. A standard review finds nothing Critical.
 
-## Stage 4 — Publish   [not started]
+## Stage 4 — Publish   [current]
 Suggested model: Sonnet 5.5 (workflow and docs, checked once deployed).
-- [ ] A workflow that builds `web/` and the page and deploys to GitHub Pages, on each release and on demand,
+- [x] A workflow that builds `web/` and the page and deploys to GitHub Pages, on each release and on demand,
   never on a pull request. The page names the kento version it was built from — files:
   `.github/workflows/page.yml`
-- [ ] Pages enabled for the repository with the source "GitHub Actions", a step in the repository's settings
+- [x] Pages enabled for the repository with the source "GitHub Actions", a step in the repository's settings
   that the maintainer takes
-- [ ] README: a link near the top and a line in "Try it". CHANGELOG Added. The backlog item goes.
+- [x] README: a link near the top and a line in "Try it". CHANGELOG Added.
+- [ ] The backlog item goes, when the plan closes once the live page is checked
 - Acceptance: the live page traces a fixture. A standard review of the workflow, which holds deploy permissions,
   finds nothing Critical.
 
@@ -191,6 +192,14 @@ Suggested model: Sonnet 5.5 (workflow and docs, checked once deployed).
   gives up on a worker it runs nothing until a picture is opened, which resets the count and starts afresh. Left:
   counting a worker script that fails to load, which nothing restarts, so it doesn't loop. Checked after: the
   page loads and traces, and opening the discs traces them.
+
+- 2026-12-17 — Stage 4: Pages was already on, with the source "GitHub Actions", and its `github-pages`
+  environment let only `main` deploy. A release's run is on its tag, so the environment also needs tags `v*`, a
+  rule in the repository's settings that the maintainer adds. Deploying by hand runs only from `main`. The
+  workflow pins `actions/upload-pages-artifact` at v5.0.0 (2026-04-10) rather than v5.0.1, released the day it
+  was written, and `actions/deploy-pages` at v5.0.1 (2026-09-01); both MIT, read from their own repositories.
+  The page names its build from `Cargo.lock`'s version (no binding gives it, as Stage 2 records): a release's
+  version, checked against its tag, or `main`'s version and commit. The backlog's line goes when the plan closes.
 
 ## Decisions
 - 2026-12-17 — The diff's white point, `score::DIFFERENCE_AT`, is 0.5 in Lab on `colour`'s scale: half of black

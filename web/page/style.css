@@ -165,6 +165,7 @@ output { font-variant-numeric: tabular-nums; color: var(--soft); }
 .take p { margin: 12px 0 0; font-size: 15px; }
 .foot { color: var(--soft); font-size: 14px; border-top: 1px solid var(--line); margin-top: 24px; }
 .foot p { margin: 0; max-width: 60em; }
+.foot p + p { margin-top: 6px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 

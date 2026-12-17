@@ -1,0 +1,74 @@
+name: Page
+
+# Builds the browser page (web/page, ADR 0004) and deploys it to GitHub Pages: from the tag when a release is
+# published, and from main when started by hand. Never on a pull request. The page names the build it shows:
+# the release's version, or main's version and commit.
+#
+# The build runs kento's code and its dependencies' build scripts with a read-only token; only the deploy job,
+# which runs none of it, may write to Pages, and only from a release or from main. Pages must be enabled for the
+# repository with the source "GitHub Actions", and the github-pages environment must let both main and tags v*
+# deploy: a release's run is on its tag.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false   # a deploy under way finishes; the next waits
+
+jobs:
+  build:
+    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: 0
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name || github.ref }}
+          persist-credentials: false
+      - name: Install the toolchain rust-toolchain.toml names, with the wasm32-unknown-unknown target
+        run: rustup toolchain install --no-self-update && rustup target add wasm32-unknown-unknown
+      - name: Name the build, checking a release's tag against the version kento's lock holds
+        run: |
+          version=$(awk '/^name = "kento"$/ { getline; gsub(/"/, "", $3); print $3 }' Cargo.lock)
+          if [ -n "$TAG" ]; then
+            if [ "$TAG" != "v$version" ]; then
+              echo "the release is $TAG, and Cargo.lock holds kento $version" >&2
+              exit 1
+            fi
+            echo "PAGE_VERSION=kento $version" >> "$GITHUB_ENV"
+          else
+            echo "PAGE_VERSION=kento $version, main at $(git rev-parse --short=12 HEAD)" >> "$GITHUB_ENV"
+          fi
+      # No cache: the page is built from nothing but the commit and the locked dependencies.
+      - name: Install wasm-bindgen-cli at the version web/Cargo.lock pins
+        run: |
+          bindgen=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/"/, "", $3); print $3 }' web/Cargo.lock)
+          test -n "$bindgen"
+          cargo install wasm-bindgen-cli --version "$bindgen" --locked
+      - name: Build the page
+        run: ./web/build.sh && cat web/page/version.txt
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
+        with:
+          path: web/page
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      pages: write      # to deploy
+      id-token: write   # to prove to Pages the deploy comes from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
