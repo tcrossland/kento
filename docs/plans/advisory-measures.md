@@ -456,6 +456,9 @@ Then:
   `--help` already describe every command; read through, nothing changed but rectify's new section.
 - 2026-12-17, Stage 6 — the hand-over list is a section of this plan, so it is archived with it, and names
   comic-spec's functions rather than its line numbers. No CHANGELOG line: nothing a user sees changes.
+- 2026-12-17, Stage 6 — checks on 6aa0f23: `cargo build --release` clean; `cargo test` 288 passed (243 unit,
+  16 command line, 18 curves, 2 schema, 9 stages), no hash moved; clippy native and `wasm32-wasip2`, and
+  `cargo fmt --check`, clean. No code changed since bd6e6b4, so the Wasm test runs there still stand.
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
   trace is half of every score, and `--levels` decides on the structure score; with rsvg's raster neither is the
