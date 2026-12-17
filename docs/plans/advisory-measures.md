@@ -233,6 +233,14 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   `wasm32-wasip2`, and `cargo fmt --check` clean. In Wasm: the unit tests under Wasmtime 51.0.1 passed (221 and
   12), and the stage and curve tests on `kento.wasm` passed against the same hashes. The README's commands ran as
   written on `kento.wasm`. The 100-megapixel timings and Wasm memory are in the architecture page.
+- 2026-12-17, Stage 3 — review of 23c3c0f..82e613f, thorough (`high`): `/code-review` at `high` (in this
+  session, five nits), then `minnel:code-reviewer` on `sonnet` (937 s, 145,882 tokens). No Critical findings.
+  Four Warnings: the architecture page understates the Wasm memory (a flat 16-bit RGBA PNG of 150 megapixels
+  needs 3.5 GiB, not a little over half of 4 GiB); its decision that a score's work depends only on the frame is
+  false for the trace (layers times pixels, and `--line` draws twice); CLAUDE.md doesn't name `kento score`;
+  and the README and `--help` say every score is 0 for the same picture, where `kept` is 1. Suggestions: unit
+  tests for the ink grid's box scaling, `stray`'s direction and a box's least pixel; the focus-area bound
+  undocumented; comic-spec's line disk rounds r to hundredths; and the `expect` on the JSON guards nothing.
 
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
