@@ -1,6 +1,6 @@
 # Plan: the advisory measures   (approved 2026-12-16)
 
-**Status:** in progress — Stage 5 of 6
+**Status:** in progress — Stage 6 of 6
 
 ## Goal
 
@@ -99,7 +99,7 @@ directly.
 - Acceptance: a picture of N flat colours gives them back exactly; hashes the same everywhere; the fixtures'
   palettes set beside ImageMagick's in Deviations.
 
-## Stage 5 — Kind measures   [current]
+## Stage 5 — Kind measures   [done]
 Suggested model: Sonnet 5.5 for the code; Opus 5.5 for the re-check if any artwork's kind moves.
 - [x] `kento measure <settings.json> <original> --size WxH`, JSON on standard output, all five measures
 - [x] `colour`: the median of HCL chroma, max − min of the channels, in integers
@@ -112,16 +112,49 @@ Suggested model: Sonnet 5.5 for the code; Opus 5.5 for the re-check if any artwo
 - Acceptance: hand-worked cases; hashes the same everywhere; the sixteen kinds unchanged, or new thresholds
   proposed for comic-spec to take.
 
-## Stage 6 — Docs, memory and the hand-over   [not started]
+## Stage 6 — Docs, memory and the hand-over   [current]
 Suggested model: Sonnet 5.5 (documentation and measuring).
-- [ ] Each new command's worst case measured in `kento.wasm` with `max-memory-size` (ADR 0002)
-- [ ] Architecture and README describe every new command
-- [ ] A hand-over list for comic-spec: each ImageMagick and `rsvg-convert` call and the command that replaces
+- [x] Each new command's worst case measured in `kento.wasm` with `max-memory-size` (ADR 0002)
+- [x] Architecture and README describe every new command
+- [x] A hand-over list for comic-spec: each ImageMagick and `rsvg-convert` call and the command that replaces
       it, the stdlib PNG writer, rewriting the baseline, re-checking `STRUCTURE_BAR` and `COLOUR_BAR`, and
       dropping `--pixels magick`
 - Acceptance: the Definition of Done; the release is cut when the maintainer says.
 
 ---
+
+## Hand-over to comic-spec
+
+What `scripts/trace_art.py` changes to drop ImageMagick and `rsvg-convert`, once a kento release carries these
+commands. The functions are comic-spec's as of 2026-12-17. Pass every size in full (`--size 400x253`): Python's
+`round` is half-to-even, and kento rounds no size it is given.
+
+| comic-spec | Today | With kento |
+|---|---|---|
+| `reference` | `rectify()` then `-resize W×H!` at the frame's size | `kento rectify -o <picture.ppm>`, at the frame's size by default. kento refuses `denoise`, so `altered(denoise=0)` changes nothing |
+| `staged`'s `1-rectify.png` | the same at twice the frame's width | `kento rectify --size W×H` |
+| `drawn`, `score`, `difference`, `saturated` | rsvg draws the trace; ImageMagick takes RMSE in Lab and DSSIM, and makes the accents mask after a 3 × 3 median | `kento score <settings> <original> <trace>`: `colour`, `structure` and `accents`. No picture or mask is written |
+| `focus_score`, `focus_difference` | rsvg draws the trace; ImageMagick crops each box | the same call's `focus` |
+| `line_reference`, `line_score`, `line_difference` | ImageMagick writes the mask as PNG; rsvg draws the line; ImageMagick thresholds, dilates and takes means | the mask from `kento pixels` (`line.pgm`), or written as a PGM by Python, then `kento score … --line <line.pgm>`: `kept` and `stray` |
+| `mapped_colour`, `mapped_focus`, and so `palette_scores` | `quantise` by ImageMagick, then its RMSE in Lab | `kento score <settings> <original>`, no trace, on the `drafted` settings: `colour`, and `focus` |
+| `surveyed` | a 3 × 3 median and `-colors N` at `SURVEY_WIDTH` | `kento survey --colours N --size 400×H` (`max(POOL, N)` with accents); each share is a colour's count over `pixels` |
+| `focus_surveyed` | the boxes' smoothed pixels in a strip, then `-colors POOL` | `kento survey --colours POOL --size 400×H --focus` |
+| `measured`, `gradient` | three ImageMagick calls, and `gradient` in Python | `kento measure --size 600×H` on the `bare` settings (no `levelled`, saturation 100); `gradient` goes |
+| `drawn_pixels` (`--diffs`) | rsvg draws, then ImageMagick resizes to W × H | `kento draw <trace> -o <picture.ppm> --size W×H`, the size exactly, so no resize |
+| `staged`'s `4-<level>.png` | rsvg draws, then ImageMagick puts it beside the reference | `kento draw --size W×H`, the panes put side by side in Python |
+| `staged`'s grids and masks, `diff_picture`, `line_reference` | ImageMagick writes PNG | a PNG writer on the standard library (`zlib` is imported already) |
+| `quantise`, `_mapped` and `key` under `--pixels magick` | ImageMagick sorts the pixels | dropped with `--pixels magick`. `denoise` stays refused, as kento has none |
+
+Then:
+
+- Write `scripts/trace_art.baseline.csv` again from kento's scores.
+- Re-check `STRUCTURE_BAR` and `COLOUR_BAR`, which are the noise between two builds of ImageMagick. kento's scores
+  have none, so what the bars guard against is comic-spec's choice.
+- Change `EDGED` from .075 to .072 with `kento measure` (Stage 5's Deviations): it sorts all 24 cached artworks as
+  their entries say. `LINED` stays at .075.
+- Drop ImageMagick from the tracer's install text (`docs/tracing.md`), its `SystemExit`s and CI: `ci.yml`'s
+  install and version check, and `trace-check.yml`'s install of ImageMagick and librsvg, its version check and
+  `imagemagick.txt`. `ci.yml` and `pages.yml` keep librsvg for comic-spec's own PNG output.
 
 ## Deviations
 - 2026-12-16, Stage 1 — checks run on macOS aarch64 on the tree of commit 4d75fe6: `cargo build --release` clean;
@@ -411,6 +444,28 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   16 command line, 18 curves, 2 schema, 9 stages), no hash moved; clippy native and `wasm32-wasip2`, and
   `cargo fmt --check`, clean; the Wasm unit tests (243 and 14) and the stage and curve tests on `kento.wasm`
   passed.
+- 2026-12-17, Stage 5 — merged as PR #28 (8edabae) once CI passed on ab62b0c: Linux x86_64 and aarch64 and Wasm,
+  so the 8 `measure-` hashes are the same on every platform.
+- 2026-12-17, Stage 6 — draw, score, survey and measure had their worst cases measured in their own stages;
+  `kento rectify` had none. Measured on macOS aarch64, the Wasm memory the least `max-memory-size` that runs, to
+  64 MiB: a 100-megapixel JPEG of noise at 10,000 × 10,000, 4.5 s and 1.97 GB natively and 5.7 s and 1,920 MiB in
+  `kento.wasm`; the same at 16,384 × 6,103, 4.0 s and 1.50 GB, and 5.1 s and 1,472 MiB; a flat 16-bit RGBA PNG of
+  150 megapixels at 10,000 × 10,000, 3.2 s and 2.53 GB, and 4.2 s and 3,008 MiB. Each PPM is the same natively
+  and in Wasm. The architecture page has them under "Making the reference".
+- 2026-12-17, Stage 6 — the README, the architecture page's command paragraphs, sections and module table, and
+  `--help` already describe every command; read through, nothing changed but rectify's new section.
+- 2026-12-17, Stage 6 — the hand-over list is a section of this plan, so it is archived with it, and names
+  comic-spec's functions rather than its line numbers. No CHANGELOG line: nothing a user sees changes.
+- 2026-12-17, Stage 6 — checks on 6aa0f23: `cargo build --release` clean; `cargo test` 288 passed (243 unit,
+  16 command line, 18 curves, 2 schema, 9 stages), no hash moved; clippy native and `wasm32-wasip2`, and
+  `cargo fmt --check`, clean. No code changed since bd6e6b4, so the Wasm test runs there still stand.
+- 2026-12-17, Stage 6 — review of 8edabae..6bc51fc, light (`low`), `minnel:code-reviewer` on `sonnet` (18 s,
+  23,970 tokens); no `/code-review` at this depth. No Critical findings and no Warnings. It found every function and constant the
+  hand-over names in comic-spec's script, and the rectify table matching these Deviations. Suggestions: say
+  `EDGED` moves from .075 to .072, beside `LINED` on its line, taken; and check the hand-over's claims about
+  comic-spec's workflows and `docs/tracing.md`, which it did not read. Those were read in this session:
+  `ci.yml` installs ImageMagick and checks its version, `trace-check.yml` installs ImageMagick and librsvg and
+  writes `imagemagick.txt`, and `pages.yml` installs librsvg alone. No re-run is due.
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
   trace is half of every score, and `--levels` decides on the structure score; with rsvg's raster neither is the
