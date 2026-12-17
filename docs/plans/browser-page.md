@@ -82,6 +82,10 @@ up to Opus if the build's output differs from a stage hash.
 Suggested model: Opus 5.5 (interaction and visual judgement).
 - [ ] Plain HTML, CSS and JavaScript modules, with kento in a Web Worker — files: `web/page/`
 - [ ] Open an image by picker or drop, or one of kento's fixture pictures
+- [ ] Open an image from a URL, fetched by the page itself with no server of kento's in between. Its bytes pass
+  through kento's own decoder, as a file's do, under the same limits. A host that doesn't allow cross-origin reads
+  (CORS) is refused with a message saying so, and suggests downloading the image and opening the file. GitHub
+  Pages and `raw.githubusercontent.com` allow them (`Access-Control-Allow-Origin: *`, checked 2026-12-17)
 - [ ] Controls:
   - the number of inks, with `survey` suggesting a palette and each swatch editable;
   - detail (the blocks' size);
