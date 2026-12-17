@@ -574,8 +574,15 @@ fn survey_refuses_what_it_can_before_it_reads_the_original() {
     settings["curves"]["focus"]["boxes"] = serde_json::json!([[700, 0, 800, 100]]);
     let off = dir.join("off.json");
     std::fs::write(&off, settings.to_string()).unwrap();
-    let boxless =
-        "kento: --focus surveys the settings' focus boxes, and none has a pixel in the picture\n";
+    // five boxes over the whole frame cover the picture five times
+    settings["curves"]["focus"]["boxes"] = serde_json::json!(vec![[0, 0, 600, 400]; 5]);
+    let five = dir.join("five.json");
+    std::fs::write(&five, settings.to_string()).unwrap();
+    // a box that rounds away in a frame of one pixel still covers much of the picture at a larger size
+    settings["frame"] = serde_json::json!([1, 1]);
+    settings["curves"]["focus"]["boxes"] = serde_json::json!(vec![[0.6, 0.0, 1.0, 1.0]; 11]);
+    let thin = dir.join("thin.json");
+    std::fs::write(&thin, settings.to_string()).unwrap();
     for (settings, more, said) in [
         (
             &bare,
@@ -592,8 +599,28 @@ fn survey_refuses_what_it_can_before_it_reads_the_original() {
             vec!["--colours", "8", "--size", "16385x1"],
             "kento: the size is 16385 × 1: it must be at most 16384 a side and 100000000 pixels in all\n",
         ),
-        (&bare, vec!["--colours", "8", "--focus"], boxless),
-        (&off, vec!["--colours", "8", "--focus"], boxless),
+        (
+            &bare,
+            vec!["--colours", "8", "--focus"],
+            "kento: --focus surveys curves.focus.boxes, and the settings have none\n",
+        ),
+        (
+            &off,
+            vec!["--colours", "8", "--focus"],
+            "kento: --focus surveys curves.focus.boxes, and none has a pixel in the picture\n",
+        ),
+        (
+            &five,
+            vec!["--colours", "8", "--focus"],
+            "kento: --focus surveys curves.focus.boxes, which cover 1200000 pixels in all at 600 × 400, \
+             more than 4 times the picture's 240000\n",
+        ),
+        (
+            &thin,
+            vec!["--colours", "8", "--focus", "--size", "1000x1000"],
+            "kento: --focus surveys curves.focus.boxes, which cover 4400000 pixels in all at 1000 × 1000, \
+             more than 4 times the picture's 1000000\n",
+        ),
     ] {
         let mut args = vec![Path::new("survey"), settings, &none];
         args.extend(more.iter().map(Path::new));

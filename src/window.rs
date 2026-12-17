@@ -374,6 +374,18 @@ mod tests {
     }
 
     #[test]
+    fn the_median_of_three_is_the_windows_median() {
+        for (seed, width, height) in [(1, 13, 9), (2, 1, 7), (3, 7, 1), (4, 2, 2), (5, 40, 33)] {
+            let picture = Rgb::new(
+                width,
+                height,
+                noise((width * height * 3) as usize, seed, 256),
+            );
+            assert_eq!(median3(&picture), median(picture.clone(), 3), "seed {seed}");
+        }
+    }
+
+    #[test]
     fn the_mode_is_the_most_frequent_label_and_the_lowest_wins_a_tie() {
         // The centre sees three each of 0, 1 and 2: a three-way tie, which the lowest, 0, wins, though the
         // centre's own label is 1.

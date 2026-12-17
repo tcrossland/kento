@@ -78,7 +78,7 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             rectify makes at WxH, the frame's size if --size is not given, smoothed by a 3 x 3
             median, its colours reduced to at most N by Wu's quantiser and each pixel counted to the
             nearest, the colours lightest first, each with its count. Colours alike in the top six
-            bits of every channel are one colour. Its settings need no inks or blocks
+            bits of every channel share a box of the quantiser. Its settings need no inks or blocks
   --colours how many colours at most, 1 to 256
   --focus   count only the pixels in the settings' focus boxes, scaled from the frame, each once";
 

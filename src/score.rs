@@ -679,18 +679,6 @@ mod tests {
     }
 
     #[test]
-    fn the_median_of_three_is_the_windows_median() {
-        for (seed, width, height) in [(1, 13, 9), (2, 1, 7), (3, 7, 1), (4, 2, 2), (5, 40, 33)] {
-            let picture = Rgb::new(width, height, noise(seed, (width * height * 3) as usize));
-            assert_eq!(
-                median3(&picture),
-                crate::window::median(picture.clone(), 3),
-                "seed {seed}"
-            );
-        }
-    }
-
-    #[test]
     fn the_accents_are_a_hundredth_rounded_to_even() {
         let counts: Vec<u64> = [1, 49, 50, 100, 149, 150, 250, 350, 10_000]
             .map(accented)

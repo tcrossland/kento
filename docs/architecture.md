@@ -298,14 +298,16 @@ them with ImageMagick's `-colors`, for a person to choose inks from.
 
 - **The picture** is the reference at the size asked for, smoothed by a 3 × 3 median per channel, the median the
   accents use. With `--focus`, the focus boxes are scaled from the frame to the size and made whole pixels as the
-  scores make them, and a pixel in any box is counted once.
+  scores make them, and a pixel in any box is counted once. Boxes that cover more than four times the picture
+  in all, overlaps counted each time, are refused before the original is read: they are bounded at the size
+  asked for, where the mask is made, since a box that rounds away in the frame may still cover the picture.
 - **The colours** come from Wu's variance-minimising quantiser over a histogram of six bits a channel, 65³ cells
   of moments: the count, the channels' sums and the sum of their squares, made cumulative. The box of greatest
   variance is cut next, at the cut that leaves the least variance, until there are N or none can be cut. Wu
-  works in floats; here the moments are integers and each comparison is exact, a variance by cross-multiplying
-  in 128 bits and a cut's score in 192. Ties go to the earlier box, the earlier cut, and red, then green. Each
-  colour is its box's mean, rounded halves up. Colours alike in the top six bits of every channel are one colour,
-  so a grey picture gives at most 64.
+  works in floats; here the moments are integers and each comparison is exact, variances and cuts' scores alike
+  cross-multiplied in 192 bits. Ties go to the earlier box, the earlier cut, and red, then green. Each
+  colour is its box's mean, rounded halves up. Colours alike in the top six bits of every channel share a box,
+  so a grey picture gives at most 64 colours, though their pixels may still be counted under two.
 - **The counts** give each counted pixel to its nearest colour by squared distance in sRGB, the first among
   equals, worked once for each colour present. Colours left with no pixel are dropped, and the rest go lightest
   first, by luma in ten-thousandths, then by their bytes.
@@ -315,7 +317,7 @@ the nearest of ImageMagick's on the same picture. ImageMagick's quantiser is its
 than the colours do.
 
 A survey's time and memory grow with its size, at most the frame's bounds, and with the colours present, each
-given to its nearest of at most 256. At the largest, measured as the scores are:
+given to its nearest of at most 256. Its focus boxes add at most four times the picture's fills. At the largest, measured as the scores are:
 
 | Run | Native | `kento.wasm` |
 |---|---|---|

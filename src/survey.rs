@@ -37,7 +37,7 @@ const SIDE: usize = (1 << BITS) + 1;
 
 /// The colours of `picture` where `counted` is set (every pixel without it), reduced to at most `colours`. The
 /// picture has at most `settings::MOST_SIZE_PIXELS` pixels, which every bound below is worked from.
-pub fn surveyed(picture: &Rgb, counted: Option<&[bool]>, colours: u32) -> Survey {
+pub(crate) fn surveyed(picture: &Rgb, counted: Option<&[bool]>, colours: u32) -> Survey {
     assert!((1..=MOST_COLOURS).contains(&colours), "validated colours");
     // how many of each colour were counted: 2^24 counts, so each colour present is worked on once
     let mut tally = vec![0u32; 1 << 24];
@@ -75,7 +75,7 @@ pub fn surveyed(picture: &Rgb, counted: Option<&[bool]>, colours: u32) -> Survey
 }
 
 /// A mask of the pixels of a picture `width` × `height` in any of `regions`, each set once however many hold it.
-pub fn within(regions: &[Region], width: u32, height: u32) -> Vec<bool> {
+pub(crate) fn within(regions: &[Region], width: u32, height: u32) -> Vec<bool> {
     let mut mask = vec![false; width as usize * height as usize];
     for r in regions {
         for y in r.y..r.y + r.height {
@@ -470,6 +470,11 @@ mod tests {
         let moments = histogram(&tally_of(&picture(&greens)));
         let (kept, _) = cut(&moments, whole).unwrap();
         assert_eq!(kept.hi, [64, 1, 64]);
+        // green and blue differ by the same, red not at all: green is cut
+        let both = [([10, 0, 0], 5), ([10, 255, 255], 5)];
+        let moments = histogram(&tally_of(&picture(&both)));
+        let (kept, _) = cut(&moments, whole).unwrap();
+        assert_eq!(kept.hi, [64, 1, 64]);
         // nothing to cut: one colour
         let moments = histogram(&tally_of(&picture(&[([10; 3], 5)])));
         assert_eq!(cut(&moments, whole), None);
@@ -561,6 +566,37 @@ mod tests {
         assert!(mask[5 + 1] && mask[5 * 2 + 3] && mask[5 * 3 + 4] && !mask[4] && !mask[5 * 3]);
         let p = Rgb::new(5, 4, vec![9; 60]);
         assert_eq!(surveyed(&p, Some(&mask), 4), survey(&[("#090909", 11)], 11));
+    }
+
+    #[test]
+    fn the_most_pixels_overflow_nothing() {
+        // 10^8 pixels, the most a picture has, at the cube's corners and on a million colours spread through it:
+        // a test build checks every sum and product for overflow
+        const MOST: u32 = 100_000_000;
+        let mut tally = vec![0u32; 1 << 24];
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        for _ in 0..1_000_000 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            tally[(seed >> 40) as usize] += 1;
+        }
+        let corners: Vec<usize> = (0..8)
+            .map(|k| key([k & 1, k >> 1 & 1, k >> 2 & 1].map(|on| on as u8 * 255)))
+            .collect();
+        for (k, &corner) in corners.iter().enumerate() {
+            tally[corner] += (MOST - 1_000_000) / 8 + u32::from(k == 0) * ((MOST - 1_000_000) % 8);
+        }
+        assert_eq!(
+            tally.iter().map(|&n| u64::from(n)).sum::<u64>(),
+            u64::from(MOST)
+        );
+        assert_eq!(quantised(&tally, MOST_COLOURS as usize).len(), 256);
+        // and two colours of half each come back as they are
+        let mut tally = vec![0u32; 1 << 24];
+        tally[key([0; 3])] = MOST / 2;
+        tally[key([255; 3])] = MOST / 2;
+        assert_eq!(quantised(&tally, 256), [[0; 3], [255; 3]]);
     }
 
     #[test]
