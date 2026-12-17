@@ -217,6 +217,12 @@ Suggested model: Sonnet 5.5 (workflow and docs, checked once deployed).
   video has no full-size one. The id is read from `watch?v=`, `youtu.be/`, `/shorts/`, `/embed/`, `/live/` and
   `/v/` addresses, and must be 11 characters. A YouTube address naming no video, and a Vimeo one, are still refused
   as a video's page. Checked in the browser pane: the example video's still opened and traced.
+- 2026-12-17 — Stage 4: an MP4's address (36 MB, with `Access-Control-Allow-Origin: *`) was fetched whole before
+  it was refused, with "Fetching the picture…" and no progress meanwhile. A file is now refused from its first 12
+  bytes unless they are a JPEG's or a PNG's, the message naming a video (MP4, QuickTime, WebM, AVI), WebP, GIF,
+  AVIF or HEIC; a fetch shows the MiB it has so far. The same check runs on a file opened from the disc. Two
+  messages given within 60 ms could show the older one, its timer firing last; a newer one now cancels it.
+  Checked in the browser pane: the MP4 refused in about 0.1 s, and the Great Wave by its address still opened.
 
 ## Decisions
 - 2026-12-17 — The diff's white point, `score::DIFFERENCE_AT`, is 0.5 in Lab on `colour`'s scale: half of black

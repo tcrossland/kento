@@ -43,13 +43,16 @@ function say(text, refused = false) {
 }
 
 /** Says how opening a picture went, beside the controls that open one; nothing hides it when there's no news. */
+let showing = 0; // the timer that puts the last message in place
 function opening(text, refused = false) {
   const line = $("open-status");
-  // emptied first, so the same message given again still shows a change and is read out again
+  // emptied first, so the same message given again still shows a change and is read out again; a message given
+  // before this one and not yet in place is dropped
+  clearTimeout(showing);
   line.textContent = "";
   line.hidden = text === "";
   line.classList.toggle("refused", refused);
-  if (text !== "") setTimeout(() => (line.textContent = text), 60);
+  if (text !== "") showing = setTimeout(() => (line.textContent = text), 60);
 }
 
 function start() {
@@ -423,6 +426,8 @@ function framed([width, height]) {
 async function open(bytes, file, given = null) {
   try {
     if (bytes.length > MOST_FILE) throw new Error("That picture is over 512 MiB, the most kento reads.");
+    const why = unreadable(bytes.subarray(0, 12));
+    if (why) throw new Error(why);
     const frame = given ? given.frame : framed(await measured(bytes));
     opening("");
     original = bytes;
@@ -465,10 +470,26 @@ async function open(bytes, file, given = null) {
 }
 
 /** A response's body, refused once it passes MOST_FILE. */
+/** Why the bytes a file starts with aren't a JPEG or PNG, or "" when they are one, or too few to tell. */
+function unreadable(start) {
+  const at = (offset, text) => [...text].every((c, i) => start[offset + i] === c.charCodeAt(0));
+  if (start.length < 12) return "";
+  if (start[0] === 0xff && start[1] === 0xd8 && start[2] === 0xff) return "";
+  if (start[0] === 0x89 && at(1, "PNG")) return "";
+  const video = "That's a video file, not a picture. kento traces a still picture: take a screenshot of the frame you want, then open the file.";
+  if (at(4, "ftyp")) return /^(avif|avis|heic|heix|mif1)$/.test(String.fromCharCode(...start.slice(8, 12))) ? "That's an AVIF or HEIC picture; kento takes JPEG and PNG. Save it as a PNG, then open that." : video;
+  if (start[0] === 0x1a && start[1] === 0x45 && start[2] === 0xdf && start[3] === 0xa3) return video;
+  if (at(0, "RIFF") && at(8, "AVI ")) return video;
+  if (at(0, "RIFF") && at(8, "WEBP")) return "That's a WebP picture; kento takes JPEG and PNG. Save it as a PNG, then open that.";
+  if (at(0, "GIF8")) return "That's a GIF; kento takes JPEG and PNG. Save the frame you want as a PNG, then open that.";
+  return "That isn't a picture this page can read: kento takes JPEG and PNG.";
+}
+
 async function body(response) {
   const reader = response.body.getReader();
   const chunks = [];
   let total = 0;
+  let shown = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -478,12 +499,31 @@ async function body(response) {
       throw new Error("That picture is over 512 MiB, the most kento reads.");
     }
     chunks.push(value);
+    // a file that isn't a JPEG or PNG is refused from its first bytes, not once all of it has come
+    if (total - value.length < 12 && total >= 12) {
+      const why = unreadable(concatenated(chunks, 12));
+      if (why) {
+        await reader.cancel();
+        throw new Error(why);
+      }
+    }
+    const mib = Math.floor(total / 2 ** 20);
+    if (mib > shown) {
+      shown = mib;
+      $("open-status").textContent = `Fetching the picture… ${mib} MiB`;
+    }
   }
-  const bytes = new Uint8Array(total);
+  return concatenated(chunks, total);
+}
+
+/** The first `length` bytes of the chunks, in one array. */
+function concatenated(chunks, length) {
+  const bytes = new Uint8Array(length);
   let at = 0;
   for (const chunk of chunks) {
-    bytes.set(chunk, at);
-    at += chunk.length;
+    if (at >= length) break;
+    bytes.set(chunk.subarray(0, length - at), at);
+    at += Math.min(chunk.length, length - at);
   }
   return bytes;
 }
