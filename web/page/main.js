@@ -70,7 +70,8 @@ const seconds = () => `${((performance.now() - began) / 1000).toFixed(1)} s`;
 
 function received(message) {
   if (message.type === "crash") {
-    // the instance is unusable after a trap: start afresh
+    // the instance is unusable after a trap: start afresh, without the request that trapped
+    waiting.delete(message.id);
     running = null;
     start();
     say(`kento stopped (${message.message}); it has been started again.`, true);
@@ -85,6 +86,8 @@ function received(message) {
     case "after": {
       paint($("after"), message.picture);
       trace = message.trace;
+      scores = null; // until this trace's arrive, so a pin never pairs it with the last one's
+      $("pin").disabled = true;
       $("get-svg").disabled = false;
       $("get-settings").disabled = false;
       coarser = message.by === null ? "" : `, ${message.by} times as coarse to fit the budget`;
@@ -94,6 +97,7 @@ function received(message) {
     case "scores":
       paint($("diff"), message.picture);
       scores = message.scores;
+      $("pin").disabled = false;
       showScores();
       say(`Traced and scored in ${seconds()}: ${trace.length.toLocaleString("en-GB")} bytes of trace${coarser}.`);
       break;
@@ -404,12 +408,10 @@ async function open(bytes, file, given = null) {
     $("scores").replaceChildren();
     $("pin-caption").textContent = "Pin a trace, then change a setting, to see what the change did.";
     $("stage-list").replaceChildren();
+    // a new worker, so no request queued for the last picture answers for this one
     waiting.clear();
-    if (running !== null) {
-      running = null;
-      start();
-    }
-    worker.postMessage({ type: "open", bytes });
+    running = null;
+    start();
     if (given) {
       settings = given;
       controls();
