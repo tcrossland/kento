@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use kento::decode::MOST_BYTES;
+use kento::error::Refusal;
 use kento::netpbm::MOST_GRID_BYTES;
 use kento::{Error, Stages};
 
@@ -20,6 +21,9 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
                     [--accents N | --more N]
        kento measure <settings.json> <original> [--size WxH]
        kento --help | --version
+
+  Any command also takes --errors json: a refusal is then one line of JSON on standard error, its
+  kind, its message and, where there are any, its particulars (see the README).
 
   pixels    decode an original, rectify it (its region, corners, levels and saturation), resize it
             to the blocks' and the key's sizes and sort its pixels into inks (a median, each pixel's
@@ -645,14 +649,92 @@ fn is_option(arg: &OsStr) -> bool {
     bytes.len() > 1 && bytes[0] == b'-'
 }
 
-fn read(path: &Path) -> Result<Vec<u8>, String> {
-    std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))
+/// Why a command that ran was refused: kento's own refusal, or what the command line found, with its kind.
+#[derive(Debug)]
+enum Failed {
+    Refused(Error),
+    /// `kind` as `--errors json` names it: `file` for a file that can't be read or written.
+    Said {
+        kind: &'static str,
+        why: String,
+    },
+}
+
+impl Failed {
+    fn file(path: &Path, e: std::io::Error) -> Failed {
+        Failed::Said {
+            kind: "file",
+            why: format!("{}: {e}", path.display()),
+        }
+    }
+
+    /// The refusal in the form asked for, without a newline.
+    fn shown(&self, form: Form) -> String {
+        match (self, form) {
+            (Failed::Refused(e), Form::Text) => format!("kento: {e}"),
+            (Failed::Refused(e), Form::Json) => e.json(),
+            (Failed::Said { why, .. }, Form::Text) => format!("kento: {why}"),
+            (Failed::Said { kind, why }, Form::Json) => Refusal::new(kind, why.clone()).line(),
+        }
+    }
+}
+
+impl From<Error> for Failed {
+    fn from(e: Error) -> Failed {
+        Failed::Refused(e)
+    }
+}
+
+impl std::fmt::Display for Failed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Failed::Refused(e) => write!(f, "{e}"),
+            Failed::Said { why, .. } => write!(f, "{why}"),
+        }
+    }
+}
+
+/// How a refusal is written to standard error: `kento: ` and its message, or a line of JSON (`--errors json`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Form {
+    Text,
+    Json,
+}
+
+/// The arguments without `--errors` and its value, which any command takes anywhere, and the form it asks for.
+/// `--mask`'s value is a layer's name, which may be `--errors`, so it is passed on as it is.
+fn errors_form(args: &[OsString]) -> Result<(Vec<OsString>, Form), String> {
+    let mut rest = Vec::with_capacity(args.len());
+    let mut form = Form::Text;
+    let mut given = args.iter();
+    while let Some(arg) = given.next() {
+        if arg == "--mask" {
+            rest.push(arg.clone());
+            rest.extend(given.next().cloned());
+            continue;
+        }
+        if arg != "--errors" {
+            rest.push(arg.clone());
+            continue;
+        }
+        form = match given.next().map(|v| v.to_string_lossy()) {
+            Some(v) if v == "text" => Form::Text,
+            Some(v) if v == "json" => Form::Json,
+            Some(other) => return Err(format!("--errors is text or json, not {other}")),
+            None => return Err("--errors needs text or json".into()),
+        };
+    }
+    Ok((rest, form))
+}
+
+fn read(path: &Path) -> Result<Vec<u8>, Failed> {
+    std::fs::read(path).map_err(|e| Failed::file(path, e))
 }
 
 /// The file's bytes, but no more than one past `most`: enough for `decode` to refuse a longer file, which is never
 /// read whole, however long it is or if it has no end.
-fn read_at_most(path: &Path, most: u64) -> Result<Vec<u8>, String> {
-    let failed = |e: std::io::Error| format!("{}: {e}", path.display());
+fn read_at_most(path: &Path, most: u64) -> Result<Vec<u8>, Failed> {
+    let failed = |e: std::io::Error| Failed::file(path, e);
     let file = std::fs::File::open(path).map_err(failed)?;
     let length = file.metadata().map_err(failed)?.len();
     let mut bytes = Vec::with_capacity(length.min(most + 1) as usize);
@@ -663,32 +745,34 @@ fn read_at_most(path: &Path, most: u64) -> Result<Vec<u8>, String> {
 }
 
 /// The settings in the file at `path`.
-fn settings_at(path: &Path) -> Result<kento::Settings, String> {
-    let text = String::from_utf8(read(path)?)
-        .map_err(|_| format!("{}: not UTF-8 text", path.display()))?;
-    kento::settings::parse(&text).map_err(|e| e.to_string())
+fn settings_at(path: &Path) -> Result<kento::Settings, Failed> {
+    let text = String::from_utf8(read(path)?).map_err(|_| Failed::Said {
+        kind: "settings",
+        why: format!("{}: not UTF-8 text", path.display()),
+    })?;
+    Ok(kento::settings::parse(&text)?)
 }
 
-fn pixels(settings: &Path, original: &Path, out: &Path, stages: bool) -> Result<(), String> {
+fn pixels(settings: &Path, original: &Path, out: &Path, stages: bool) -> Result<(), Failed> {
     let settings = settings_at(settings)?;
     // before the original is read, which may be large
-    kento::sortable(&settings).map_err(|e| e.to_string())?;
+    kento::sortable(&settings)?;
     let original = read_at_most(original, MOST_BYTES)?;
     let keep = if stages {
         Stages::Kept
     } else {
         Stages::Skipped
     };
-    let made = kento::pixels(original, &settings, keep).map_err(|e| e.to_string())?;
+    let made = kento::pixels(original, &settings, keep)?;
     written(out, made.outputs.iter().chain(&made.stages))
 }
 
 /// Writes each file into `dir`, which is made if there is none.
-fn written<'a>(dir: &Path, files: impl Iterator<Item = &'a kento::File>) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+fn written<'a>(dir: &Path, files: impl Iterator<Item = &'a kento::File>) -> Result<(), Failed> {
+    std::fs::create_dir_all(dir).map_err(|e| Failed::file(dir, e))?;
     for (name, bytes) in files {
         let path = dir.join(name);
-        std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        std::fs::write(&path, bytes).map_err(|e| Failed::file(&path, e))?;
     }
     Ok(())
 }
@@ -701,20 +785,22 @@ fn curves(
     out: &Path,
     stages: Option<&Path>,
     work: bool,
-) -> Result<(), String> {
+) -> Result<(), Failed> {
     let settings = settings_at(settings)?;
-    let grid = |name: &str| read_at_most(&dir.join(name), MOST_GRID_BYTES).map_err(Error::Grid);
+    let grid = |name: &str| {
+        read_at_most(&dir.join(name), MOST_GRID_BYTES).map_err(|f| Error::Grid(f.to_string()))
+    };
     let keep = if stages.is_some() {
         Stages::Kept
     } else {
         Stages::Skipped
     };
     // the whole trace is made before anything is written, so a run refused for its grids or its work writes no file
-    let made = kento::curves(&settings, grid, keep, work).map_err(|e| e.to_string())?;
+    let made = kento::curves(&settings, grid, keep, work)?;
     if let Some(stages) = stages {
         written(stages, made.stages.iter())?;
     }
-    std::fs::write(out, made.trace).map_err(|e| format!("{}: {e}", out.display()))?;
+    std::fs::write(out, made.trace).map_err(|e| Failed::file(out, e))?;
     // once the trace is written, so a run that fails reports no work
     if work {
         for (name, effort) in &made.effort {
@@ -726,26 +812,27 @@ fn curves(
 
 /// The finest trace of the grids in `dir` within `search`'s budget, and how many times coarser than the settings
 /// it is, written to standard output once the trace is written.
-fn searched(settings: &Path, dir: &Path, out: &Path, search: Search) -> Result<(), String> {
+fn searched(settings: &Path, dir: &Path, out: &Path, search: Search) -> Result<(), Failed> {
     let settings = settings_at(settings)?;
-    let grid = |name: &str| read_at_most(&dir.join(name), MOST_GRID_BYTES).map_err(Error::Grid);
-    let found =
-        kento::search(&settings, grid, search.budget, search.finest).map_err(|e| e.to_string())?;
-    std::fs::write(out, found.trace).map_err(|e| format!("{}: {e}", out.display()))?;
+    let grid = |name: &str| {
+        read_at_most(&dir.join(name), MOST_GRID_BYTES).map_err(|f| Error::Grid(f.to_string()))
+    };
+    let found = kento::search(&settings, grid, search.budget, search.finest)?;
+    std::fs::write(out, found.trace).map_err(|e| Failed::file(out, e))?;
     // serde_json writes the shortest digits that read back as the same double
     println!("{}", serde_json::json!({ "by": found.by }));
     Ok(())
 }
 
 /// Both stages on an original, the grids never written.
-fn trace(settings: &Path, original: &Path, out: &Path) -> Result<(), String> {
+fn trace(settings: &Path, original: &Path, out: &Path) -> Result<(), Failed> {
     let settings = settings_at(settings)?;
     // before the original is read, which may be large
-    kento::traceable(&settings).map_err(|e| e.to_string())?;
-    kento::sortable(&settings).map_err(|e| e.to_string())?;
+    kento::traceable(&settings)?;
+    kento::sortable(&settings)?;
     let original = read_at_most(original, MOST_BYTES)?;
-    let made = kento::trace(original, &settings).map_err(|e| e.to_string())?;
-    std::fs::write(out, made).map_err(|e| format!("{}: {e}", out.display()))
+    let made = kento::trace(original, &settings)?;
+    std::fs::write(out, made).map_err(|e| Failed::file(out, e))
 }
 
 /// The original rectified and resized, written as a PPM.
@@ -754,13 +841,13 @@ fn rectify(
     original: &Path,
     out: &Path,
     size: Option<[u32; 2]>,
-) -> Result<(), String> {
+) -> Result<(), Failed> {
     let settings = settings_at(settings)?;
     // before the original is read, which may be large
-    kento::picture_size(&settings, size).map_err(|e| e.to_string())?;
+    kento::picture_size(&settings, size)?;
     let original = read_at_most(original, MOST_BYTES)?;
-    let made = kento::picture(original, &settings, size).map_err(|e| e.to_string())?;
-    std::fs::write(out, kento::netpbm::ppm(&made)).map_err(|e| format!("{}: {e}", out.display()))
+    let made = kento::picture(original, &settings, size)?;
+    std::fs::write(out, kento::netpbm::ppm(&made)).map_err(|e| Failed::file(out, e))
 }
 
 /// The trace drawn, written as a PPM, or as a PGM of one layer's coverage.
@@ -769,25 +856,25 @@ fn draw(
     out: &Path,
     size: Option<[u32; 2]>,
     mask: Option<&str>,
-) -> Result<(), String> {
+) -> Result<(), Failed> {
     use kento::draw::{MOST_TRACE_FILE, Picture, drawn, size_checked};
     // before the trace is read, which may be large
     if let Some(size) = size {
-        size_checked("the size", size).map_err(|e| e.to_string())?;
+        size_checked("the size", size)?;
     }
     let text = read_at_most(trace, MOST_TRACE_FILE)?;
-    let bytes = match drawn(&text, size, mask).map_err(|e| e.to_string())? {
+    let bytes = match drawn(&text, size, mask)? {
         Picture::Colour(rgb) => kento::netpbm::ppm(&rgb),
         Picture::Mask(grey) => kento::netpbm::pgm(&grey, 255),
     };
-    std::fs::write(out, bytes).map_err(|e| format!("{}: {e}", out.display()))
+    std::fs::write(out, bytes).map_err(|e| Failed::file(out, e))
 }
 
 /// The trace written as an SVG.
-fn svg(trace: &Path, out: &Path) -> Result<(), String> {
+fn svg(trace: &Path, out: &Path) -> Result<(), Failed> {
     let text = read_at_most(trace, kento::draw::MOST_TRACE_FILE)?;
-    let written = kento::svg::svg(&text).map_err(|e| e.to_string())?;
-    std::fs::write(out, written).map_err(|e| format!("{}: {e}", out.display()))
+    let written = kento::svg::svg(&text)?;
+    std::fs::write(out, written).map_err(|e| Failed::file(out, e))
 }
 
 /// A trace scored against its original, or without one the ink grid against its picture, as a line of JSON on
@@ -797,21 +884,20 @@ fn score(
     original: &Path,
     trace: Option<&Path>,
     line: Option<&Path>,
-) -> Result<(), String> {
+) -> Result<(), Failed> {
     let settings = settings_at(settings)?;
-    let failed = |e: Error| e.to_string();
     let written = match trace {
         Some(trace) => {
             // before the trace and the original are read, which may be large
-            let frame = kento::picture_size(&settings, None).map_err(failed)?;
+            let frame = kento::picture_size(&settings, None)?;
             let boxes = kento::focus_boxes(&settings);
-            kento::score::focus_checked(boxes, frame).map_err(failed)?;
+            kento::score::focus_checked(boxes, frame)?;
             let text = read_at_most(trace, kento::draw::MOST_TRACE_FILE)?;
             let line = match line {
                 Some(path) => {
                     let bytes = read_at_most(path, MOST_GRID_BYTES)?;
                     let name = path.display().to_string();
-                    let (mask, most) = kento::netpbm::read_pgm(&name, bytes).map_err(failed)?;
+                    let (mask, most) = kento::netpbm::read_pgm(&name, bytes)?;
                     let bits = mask
                         .data
                         .iter()
@@ -824,18 +910,18 @@ fn score(
                 }
                 None => None,
             };
-            let traced = kento::traced(&settings, &text, line.as_ref()).map_err(failed)?;
+            let traced = kento::traced(&settings, &text, line.as_ref())?;
             drop(text);
             let original = read_at_most(original, MOST_BYTES)?;
-            let scores = kento::score(original, &settings, traced).map_err(failed)?;
+            let scores = kento::score(original, &settings, traced)?;
             serde_json::to_string(&scores)
         }
         None => {
-            kento::sortable(&settings).map_err(failed)?;
+            kento::sortable(&settings)?;
             let boxes = kento::focus_boxes(&settings);
-            kento::score::focus_checked(boxes, settings.frame).map_err(failed)?;
+            kento::score::focus_checked(boxes, settings.frame)?;
             let original = read_at_most(original, MOST_BYTES)?;
-            serde_json::to_string(&kento::mapped(original, &settings).map_err(failed)?)
+            serde_json::to_string(&kento::mapped(original, &settings)?)
         }
     };
     // a struct of numbers always serialises, a non-finite one as null; `score` and `mapped` check in debug
@@ -852,13 +938,12 @@ fn survey(
     colours: u32,
     choice: kento::Choice,
     focus: bool,
-) -> Result<(), String> {
+) -> Result<(), Failed> {
     let settings = settings_at(settings)?;
-    let failed = |e: Error| e.to_string();
     // before the original is read, which may be large
-    kento::survey_checked(&settings, size, colours, choice, focus).map_err(failed)?;
+    kento::survey_checked(&settings, size, colours, choice, focus)?;
     let original = read_at_most(original, MOST_BYTES)?;
-    let found = kento::survey(original, &settings, size, colours, choice, focus).map_err(failed)?;
+    let found = kento::survey(original, &settings, size, colours, choice, focus)?;
     // integers and strings always serialise
     println!(
         "{}",
@@ -867,13 +952,12 @@ fn survey(
     Ok(())
 }
 
-fn measure(settings: &Path, original: &Path, size: Option<[u32; 2]>) -> Result<(), String> {
+fn measure(settings: &Path, original: &Path, size: Option<[u32; 2]>) -> Result<(), Failed> {
     let settings = settings_at(settings)?;
-    let failed = |e: Error| e.to_string();
     // before the original is read, which may be large
-    kento::measure_checked(&settings, size).map_err(failed)?;
+    kento::measure_checked(&settings, size)?;
     let original = read_at_most(original, MOST_BYTES)?;
-    let found = kento::measure(original, &settings, size).map_err(failed)?;
+    let found = kento::measure(original, &settings, size)?;
     // each measure is a finite share, which serialises
     println!(
         "{}",
@@ -900,6 +984,14 @@ fn effort_line(name: &str, effort: &kento::trace::Effort) -> String {
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let (args, form) = match errors_form(&args) {
+        Ok(found) => found,
+        Err(why) => {
+            eprintln!("kento: {why}\n\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    let finished = |ran| finished(ran, form);
     match asked(&args) {
         Ok(Asked::Help) => {
             println!("{USAGE}");
@@ -973,18 +1065,21 @@ fn main() -> ExitCode {
             size,
         }) => finished(measure(&settings, &original, size)),
         Err(why) => {
-            eprintln!("kento: {why}\n\n{USAGE}");
+            match form {
+                Form::Text => eprintln!("kento: {why}\n\n{USAGE}"),
+                Form::Json => eprintln!("{}", Refusal::new("usage", why).line()),
+            }
             ExitCode::from(2)
         }
     }
 }
 
-/// The exit code for a command that ran: its failure printed, if it had one.
-fn finished(ran: Result<(), String>) -> ExitCode {
+/// The exit code for a command that ran: its failure printed in `form`, if it had one.
+fn finished(ran: Result<(), Failed>, form: Form) -> ExitCode {
     match ran {
         Ok(()) => ExitCode::SUCCESS,
-        Err(why) => {
-            eprintln!("kento: {why}");
+        Err(failed) => {
+            eprintln!("{}", failed.shown(form));
             ExitCode::FAILURE
         }
     }
@@ -1568,6 +1663,57 @@ mod tests {
         ] {
             assert_eq!(asked(&args(line)).unwrap_err(), said, "{line}");
         }
+    }
+
+    #[test]
+    fn errors_is_taken_out_wherever_it_is() {
+        let form = |line: &str| errors_form(&args(line));
+        assert_eq!(
+            form("--errors json svg t.json -o t.svg"),
+            Ok((args("svg t.json -o t.svg"), Form::Json))
+        );
+        assert_eq!(
+            form("svg t.json --errors json -o t.svg"),
+            Ok((args("svg t.json -o t.svg"), Form::Json))
+        );
+        assert_eq!(
+            form("svg t.json -o t.svg --errors text"),
+            Ok((args("svg t.json -o t.svg"), Form::Text))
+        );
+        assert_eq!(
+            form("svg t.json -o t.svg"),
+            Ok((args("svg t.json -o t.svg"), Form::Text))
+        );
+        assert_eq!(
+            form("svg t.json -o t.svg --errors").unwrap_err(),
+            "--errors needs text or json"
+        );
+        assert_eq!(
+            form("svg t.json -o t.svg --errors xml").unwrap_err(),
+            "--errors is text or json, not xml"
+        );
+        // a value that isn't UTF-8 is named, not taken for no value (made as Unix makes one; WASI has no such
+        // constructor)
+        #[cfg(unix)]
+        {
+            let mut given = args("svg t.json -o t.svg --errors");
+            given.push(std::os::unix::ffi::OsStringExt::from_vec(
+                b"\xffjson".to_vec(),
+            ));
+            assert_eq!(
+                errors_form(&given).unwrap_err(),
+                "--errors is text or json, not \u{fffd}json"
+            );
+        }
+        // a layer named --errors, given to --mask, stays the mask's
+        assert_eq!(
+            form("draw t.json -o d.pgm --mask --errors --errors json"),
+            Ok((args("draw t.json -o d.pgm --mask --errors"), Form::Json))
+        );
+        assert_eq!(
+            form("draw t.json -o d.pgm --mask --errors"),
+            Ok((args("draw t.json -o d.pgm --mask --errors"), Form::Text))
+        );
     }
 
     #[test]

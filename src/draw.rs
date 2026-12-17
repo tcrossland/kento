@@ -17,7 +17,7 @@
 
 use serde::Deserialize;
 
-use crate::error::Error;
+use crate::error::{Error, Limit};
 use crate::fit::MOST_TRACE_BYTES;
 use crate::raster::{Grey, Rgb};
 use crate::settings::{Ink, within_sides, within_size};
@@ -150,7 +150,7 @@ fn drawn_or_none(
                 };
             };
             if named.next().is_some() {
-                return Err(Error::Trace(format!("two layers are named {name}")));
+                return Err(Error::trace(format!("two layers are named {name}")));
             }
             canvas.cover(layer)?;
             let coverage = canvas.coverage(|c| ((255 * c + FULL / 2) >> 17) as u8);
@@ -172,25 +172,25 @@ fn drawn_or_none(
 /// reads, and each layer's fill.
 fn read(text: &[u8]) -> Result<(Trace, Vec<Ink>), Error> {
     if text.len() as u64 > MOST_TRACE_FILE {
-        return Err(Error::Trace(format!("it is over {MOST_TRACE_FILE} bytes")));
+        return Err(Error::trace(format!("it is over {MOST_TRACE_FILE} bytes")));
     }
     let trace: Trace =
-        serde_json::from_slice(text).map_err(|e| Error::Trace(shown(&e.to_string(), 160)))?;
+        serde_json::from_slice(text).map_err(|e| Error::trace(shown(&e.to_string(), 160)))?;
     for (what, side) in [("width", trace.width), ("height", trace.height)] {
         if !(1..=MOST_UNITS).contains(&side) {
-            return Err(Error::Trace(format!(
+            return Err(Error::trace(format!(
                 "its {what} is {side}: it must be 1 to {MOST_UNITS}"
             )));
         }
     }
     if trace.layers.is_empty() {
-        return Err(Error::Trace("it has no layers".into()));
+        return Err(Error::trace("it has no layers"));
     }
     let mut fills = Vec::with_capacity(trace.layers.len());
     for layer in &trace.layers {
         let plain = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
         if !(1..=64).contains(&layer.name.len()) || !layer.name.bytes().all(plain) {
-            return Err(Error::Trace(format!(
+            return Err(Error::trace(format!(
                 "a layer is named \"{}\": a name is 1 to 64 letters, digits, - and _",
                 shown(&layer.name, 64)
             )));
@@ -203,11 +203,13 @@ fn read(text: &[u8]) -> Result<(Trace, Vec<Ink>), Error> {
             _ => Err(String::new()),
         };
         fills.push(fill.map_err(|_| {
-            Error::Trace(format!(
-                "layer {}: its fill is \"{}\": a fill is #RRGGBB, in capitals",
-                layer.name,
-                shown(&layer.fill, 64)
-            ))
+            Error::layer(
+                &layer.name,
+                format!(
+                    "its fill is \"{}\": a fill is #RRGGBB, in capitals",
+                    shown(&layer.fill, 64)
+                ),
+            )
         })?);
     }
     Ok((trace, fills))
@@ -268,11 +270,14 @@ impl Canvas {
 
     /// Charges `steps` to the run, refused once they don't fit.
     fn charge(&mut self, steps: u64) -> Result<(), Error> {
-        self.left = self.left.checked_sub(steps).ok_or_else(|| {
-            Error::Work(format!(
+        self.left = self.left.checked_sub(steps).ok_or_else(|| Error::Work {
+            why: format!(
                 "drawing would take more than {} steps, the most a run may",
                 self.most
-            ))
+            ),
+            layer: None,
+            limit: Limit::DrawSteps,
+            most: self.most,
         })?;
         Ok(())
     }
@@ -283,7 +288,7 @@ impl Canvas {
         self.charge(self.width as u64 * self.height as u64)?;
         self.cells.clear();
         self.cells.resize(row * self.height as usize, 0);
-        let bad = |why: String| Error::Trace(format!("layer {}: {why}", layer.name));
+        let bad = |why: String| Error::layer(&layer.name, why);
         self.charge(layer.d.len() as u64)?;
         let (mut start, mut at) = ((0, 0), (0, 0));
         walk(layer, |step| {
@@ -607,7 +612,7 @@ enum Step {
 /// `schema/trace.schema.json` gives it: loops, each `M` and a point, runs of `c`, `l`, `h` and `v` relative to the
 /// last point, and `z`.
 fn walk(layer: &Layer, mut step: impl FnMut(Step) -> Result<(), Error>) -> Result<(), Error> {
-    let bad = |why: String| Error::Trace(format!("layer {}: {why}", layer.name));
+    let bad = |why: String| Error::layer(&layer.name, why);
     let mut path = Path {
         text: layer.d.as_bytes(),
         at: 0,
@@ -1133,12 +1138,14 @@ mod tests {
         let each = 16 + 12 + 4 * POINT_STEPS + 4 * LINE_STEPS + 16;
         let steps = each + 4 * CELL_STEPS + each + 2 * CELL_STEPS;
         assert_eq!(steps, 540);
-        let said = drawn_within(text.as_bytes(), None, None, steps - 1)
-            .unwrap_err()
-            .to_string();
+        let refused = drawn_within(text.as_bytes(), None, None, steps - 1).unwrap_err();
         assert_eq!(
-            said,
+            refused.to_string(),
             "work: drawing would take more than 539 steps, the most a run may"
+        );
+        assert_eq!(
+            refused.json(),
+            r#"{"refused":"work","message":"work: drawing would take more than 539 steps, the most a run may","limit":"draw-steps","most":539}"#
         );
         assert!(drawn_within(text.as_bytes(), None, None, steps).is_ok());
     }

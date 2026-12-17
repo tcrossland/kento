@@ -512,6 +512,33 @@ one try frees for the next.
 | 1 | Bad settings, a size asked for that is out of bounds or a layer that isn't there, an original, a trace or a grid that can't be read, a run past its work limits, a search with no trace within its budget, or a file that can't be written |
 | 2 | A mistake on the command line |
 
+### Refusals as JSON
+
+With `--errors json`, given anywhere among a command's arguments, a refusal's line on standard error is one JSON
+object in place of `kento: ` and its message. Under WASI 0.2 a program's exit is only success or failure, so the
+line is how a caller running `kento.wasm` tells one refusal from another without reading the words. A refusal is
+always the last line: `--work`'s lines are written only by a run that succeeds. The exit codes are as above.
+Without the flag, or with `--errors text`, the messages are unchanged. `--mask`'s value is a layer's name, so
+`--mask --errors` masks a layer named `--errors`.
+
+Each line has `refused`, the kind, and `message`, the text `kento: ` is followed by in the text form; for `usage`,
+the reason without the usage. The keys come in the order below, and those a refusal hasn't are left out.
+
+| `refused` | When | Also |
+|---|---|---|
+| `settings` | The settings are bad | |
+| `original` | The original can't be decoded | |
+| `trace` | A trace can't be read, or isn't in the schema's form | `layer`, when it is one layer's fill or path data; a bad name is quoted only in the message |
+| `grid` | A grid can't be read, or isn't the one the settings describe | |
+| `work` | A run would pass a work limit | `layer` (the curve stage's), `limit` (`visits`, `points`, `loop-points`, `trace-bytes`, `stage-bytes` or `draw-steps`) and `most`, the limit |
+| `asked` | A size or layer asked for is out of bounds or missing | |
+| `budget` | A search can't give what it was asked for | `coarsest` and `budget`, in bytes, when the coarsest trace is over the budget |
+| `file` | A file can't be read or written | |
+| `usage` | The arguments can't be parsed (exit 2) | |
+
+`Error` (`src/error.rs`) carries the particulars beside its message, and `Error::json` writes the line, through
+serde, so it is the same bytes everywhere. A panic is not a refusal, and isn't written this way.
+
 ## How each step stays the same everywhere
 
 Two builds of an image library can round a few pixels differently, and along the edge where two close inks meet,

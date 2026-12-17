@@ -264,10 +264,13 @@ fn search_within(
     let (mut lo, mut hi) = (finest, COARSEST);
     let mut best = kept.tried(hi, allowed)?;
     if weight(&best) > budget {
-        return Err(Error::Budget(format!(
-            "the coarsest trace, {COARSEST} times as coarse, is {} bytes, over the budget of {budget}",
-            weight(&best)
-        )));
+        let coarsest = weight(&best);
+        return Err(Error::Budget {
+            why: format!(
+                "the coarsest trace, {COARSEST} times as coarse, is {coarsest} bytes, over the budget of {budget}"
+            ),
+            over: Some(error::Over { coarsest, budget }),
+        });
     }
     let first = kept.tried(lo, allowed)?;
     if weight(&first) <= budget {
@@ -318,9 +321,12 @@ impl<'a> Kept<'a> {
         let (curves, names) = traceable(settings)?;
         sortable(settings)?;
         if !(FINEST..=COARSEST).contains(&finest) {
-            return Err(Error::Budget(format!(
-                "the finest coarseness tried is {finest}: it must be from {FINEST} to {COARSEST}"
-            )));
+            return Err(Error::Budget {
+                why: format!(
+                    "the finest coarseness tried is {finest}: it must be from {FINEST} to {COARSEST}"
+                ),
+                over: None,
+            });
         }
         let frame = Frame::of(settings, curves);
         let floor = curves.coarseness * finest;
@@ -385,12 +391,25 @@ impl<'a> Kept<'a> {
 
 /// A run's refusal, naming the layer it was tracing and the limit `over` it would have passed in `allowed`.
 fn refusal(name: &str, over: fit::Over, allowed: &fit::Allowance, keep: Stages) -> Error {
-    let (what, most) = match over {
-        fit::Over::Visits => ("visit more than {} points", allowed.visits),
-        fit::Over::Points => ("hold more than {} points", allowed.points),
-        fit::Over::Trace => ("write more than {} bytes of path data", allowed.trace_bytes),
-        fit::Over::Stages => ("write more than {} bytes of stages", allowed.stage_bytes),
-        fit::Over::Loop => ("find a loop of more than {} points", allowed.loop_points),
+    use error::Limit;
+    let (what, most, limit) = match over {
+        fit::Over::Visits => ("visit more than {} points", allowed.visits, Limit::Visits),
+        fit::Over::Points => ("hold more than {} points", allowed.points, Limit::Points),
+        fit::Over::Trace => (
+            "write more than {} bytes of path data",
+            allowed.trace_bytes,
+            Limit::TraceBytes,
+        ),
+        fit::Over::Stages => (
+            "write more than {} bytes of stages",
+            allowed.stage_bytes,
+            Limit::StageBytes,
+        ),
+        fit::Over::Loop => (
+            "find a loop of more than {} points",
+            allowed.loop_points,
+            Limit::LoopPoints,
+        ),
     };
     // the stages fit and hold every loop, the trace only those it keeps
     let every = if keep == Stages::Kept && matches!(over, fit::Over::Visits | fit::Over::Points) {
@@ -399,9 +418,12 @@ fn refusal(name: &str, over: fit::Over, allowed: &fit::Allowance, keep: Stages) 
         ""
     };
     let what = what.replace("{}", &most.to_string());
-    Error::Work(format!(
-        "tracing {name} would {what}, the most a run may{every}"
-    ))
+    Error::Work {
+        why: format!("tracing {name} would {what}, the most a run may{every}"),
+        layer: Some(name.to_string()),
+        limit,
+        most,
+    }
 }
 
 /// The trace's frame: its width and height in its units, the settings' frame times the grid.
@@ -1527,9 +1549,9 @@ mod tests {
         };
         // the loops kept hold what the finest try holds, no more
         assert!(Kept::find(&settings, files(&grids), 0.25, allowed(points)).is_ok());
-        let said = search_within(&settings, files(&grids), 1 << 30, 0.25, allowed(points - 1))
-            .unwrap_err()
-            .to_string();
+        let refused = search_within(&settings, files(&grids), 1 << 30, 0.25, allowed(points - 1))
+            .unwrap_err();
+        let said = refused.to_string();
         assert!(
             said.ends_with(&format!(
                 "would hold more than {} points, the most a run may",
@@ -1537,6 +1559,17 @@ mod tests {
             )),
             "{said}"
         );
+        // and as --errors json writes it: the layer, the limit and its value beside the same words
+        let line: serde_json::Value = serde_json::from_str(&refused.json()).unwrap();
+        let layer = line["layer"].as_str().unwrap();
+        assert!(
+            said.starts_with(&format!("work: tracing {layer} would")),
+            "{said}"
+        );
+        assert_eq!(line["refused"], "work");
+        assert_eq!(line["message"], said);
+        assert_eq!(line["limit"], "points");
+        assert_eq!(line["most"], points - 1);
     }
 
     /// The pixel stage's settings alone: no `names`, no `curves`.

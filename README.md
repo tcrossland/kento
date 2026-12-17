@@ -136,6 +136,14 @@ It prints a line of JSON: `colour`, the middle pixel's chroma (max − min of it
 
 Unknown keys are refused. Each field is described in [`src/settings.rs`](src/settings.rs), and `tests/fixtures/curves/*/settings.json` hold examples.
 
+**Refusals.** A command kento refuses exits 1, or 2 for a mistake in its arguments, and writes `kento: ` and the reason to standard error. With `--errors json`, given anywhere among a command's arguments, it writes the reason as one line of JSON instead: its kind, the message, and where kento knows them, the layer, the limit and the sizes, so a caller needn't read them out of the words. Under WASI 0.2 a program's exit is only success or failure, so this is how a caller running `kento.wasm` tells one refusal from another:
+
+```json
+{"refused":"budget","message":"budget: the coarsest trace, 8 times as coarse, is 1066 bytes, over the budget of 1065","coarsest":1066,"budget":1065}
+```
+
+The kinds and their fields are listed in [the architecture page](docs/architecture.md#refusals-as-json).
+
 ## First user
 
 [comic-spec](https://github.com/tcrossland/comic-spec) draws comic strips from text and can hang a traced artwork in a panel. Its tracer, `scripts/trace_art.py`, runs both stages through `kento.wasm` in process, with the `wasmtime` Python package ([ADR 0002](docs/design/0002-comic-spec-runs-kento-wasm.md)).

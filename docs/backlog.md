@@ -16,7 +16,6 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 ## Next
 
 ### 0.3.0
-- Refusals as JSON on standard error (`--errors json`): what was refused and why, such as the limit and the layer, beside the message — feat — value: L, effort: L — why now: under WASI 0.2 a refusal reaches its caller only as failure and text, so comic-spec tells refusals apart by their wording
 - Bound the settings file's size as `draw::MOST_TRACE_FILE` bounds a trace: `read` in `src/main.rs` reads it whole — debt — value: L, effort: L — why now: `schema/settings.schema.json` invites settings written by hand or by other callers, and the untrusted-input invariant names the original and the trace but not the settings, so a settings file is read whole however large
 - Measure whether dropping the spare copy of the ink grid in `blocks.rs` lowers the peak memory — debt — value: L, effort: L — why now: a measurement, small beside the rest of 0.3.0; the pixel-stage plan's Stage 7 review judged it unlikely to lower the peak, so change nothing unless it does
 
