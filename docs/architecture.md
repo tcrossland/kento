@@ -465,7 +465,9 @@ from the test fixtures, into `web/page/examples/`. Neither folder is tracked; se
 - **Nothing leaves the machine.** The picture is read from a file, a drop, or an address the page fetches itself, and
   its bytes go to kento's own decoder under the same limits as the command line's. The browser reads the picture too,
   but only to find its width and height, before kento's limits apply. An address whose host doesn't allow
-  cross-origin reads (CORS) is refused with a message that says to download the picture and open the file.
+  cross-origin reads (CORS) is refused with a message that says to download the picture and open the file, and a
+  YouTube or Vimeo address with one that says it is a video's page, not a picture. These messages show under the
+  address, where it was given.
 - **kento runs in a Web Worker** (`worker.js`), so the page stays responsive. The page compiles the module once and
   hands it to each worker. A run rectifies the picture (before), runs the pixel stage, traces it with `curves`, or
   with `search` under a budget, and draws the trace (after). It then scores the trace with its diff, and compares it

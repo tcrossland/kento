@@ -207,6 +207,11 @@ Suggested model: Sonnet 5.5 (workflow and docs, checked once deployed).
   published release deploys, an older line's included, and that the deploy doesn't wait for `release.yml`. No
   re-run: the Warning is a setting, not a code fix. Still open: the tag rule, the first deploy by hand from `main`
   after merging, and the live page's check.
+- 2026-12-17 — Stage 4, a fix found in use: a YouTube address seemed to do nothing. The page refused it, but the
+  refusal went to the status line under the picture, which already showed the same message. Problems opening a
+  picture now show under the address field, emptied first so a repeated message still shows, and a YouTube or
+  Vimeo address is refused as a video's page. Checked in the browser pane: both messages show there, and a good
+  open clears them.
 
 ## Decisions
 - 2026-12-17 — The diff's white point, `score::DIFFERENCE_AT`, is 0.5 in Lab on `colour`'s scale: half of black

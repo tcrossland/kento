@@ -6,6 +6,7 @@
 const MOST_FILE = 512 * 1024 * 1024; // kento refuses an original over this, and reads no further
 const LONGEST = 1600; // the frame's longest side: a change then traces in about 0.3 s and scores in 1.5 s
 const WAIT = 250; // ms after the last change before a run starts
+const VIDEO_SITES = ["youtube.com", "youtu.be", "vimeo.com"]; // pages people paste for a picture they saw there
 const $ = (id) => document.getElementById(id);
 
 let module; // kento's module, compiled once
@@ -37,6 +38,16 @@ function whole(value, least, most, what) {
 function say(text, refused = false) {
   $("status").textContent = text;
   $("status").classList.toggle("refused", refused);
+}
+
+/** Says how opening a picture went, beside the controls that open one; nothing hides it when there's no news. */
+function opening(text, refused = false) {
+  const line = $("open-status");
+  // emptied first, so the same message given again still shows a change and is read out again
+  line.textContent = "";
+  line.hidden = text === "";
+  line.classList.toggle("refused", refused);
+  if (text !== "") setTimeout(() => (line.textContent = text), 60);
 }
 
 function start() {
@@ -411,6 +422,7 @@ async function open(bytes, file, given = null) {
   try {
     if (bytes.length > MOST_FILE) throw new Error("That picture is over 512 MiB, the most kento reads.");
     const frame = given ? given.frame : framed(await measured(bytes));
+    opening("");
     original = bytes;
     name = file;
     trace = null;
@@ -446,7 +458,7 @@ async function open(bytes, file, given = null) {
       suggest();
     }
   } catch (error) {
-    say(error.message, true);
+    opening(error.message, true);
   }
 }
 
@@ -480,7 +492,7 @@ async function fetched(address) {
     response = await fetch(address, { mode: "cors", credentials: "omit" });
   } catch {
     throw new Error(
-      "That site can't be reached, or doesn't let other pages read its pictures (it sends no CORS header). Download the picture and open the file instead.",
+      "Couldn't read a picture at that address: the site can't be reached, or doesn't let other pages read its files (it sends no CORS header). The address must be the picture file itself, a JPEG or PNG; or download the picture and open the file.",
     );
   }
   if (!response.ok) throw new Error(`The site answered ${response.status} ${response.statusText}.`);
@@ -500,15 +512,20 @@ $("from-url").addEventListener("submit", async (event) => {
     address = new URL($("url").value);
     if (!["http:", "https:"].includes(address.protocol)) throw new Error();
   } catch {
-    say("That isn't a web address: give one starting https://.", true);
+    opening("That isn't a web address: give one starting https://.", true);
     return;
   }
-  say("Fetching the picture…");
+  const host = address.hostname.toLowerCase();
+  if (VIDEO_SITES.some((site) => host === site || host.endsWith(`.${site}`))) {
+    opening("That's a video page, not a picture. kento traces a still picture: take a screenshot of the frame you want, then open the file.", true);
+    return;
+  }
+  opening("Fetching the picture…");
   try {
     const file = decodeURIComponent(address.pathname.split("/").pop() || "picture");
     await open(await fetched(address), file);
   } catch (error) {
-    say(error.message, true);
+    opening(error.message, true);
   }
 });
 
