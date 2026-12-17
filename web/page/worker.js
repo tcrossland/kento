@@ -123,7 +123,13 @@ self.onmessage = ({ data }) => {
     else if (data.type === "svg") svgOf(data);
     post({ id: data.id, type: "done" });
   } catch (thrown) {
-    if (typeof thrown === "string") post({ id: data.id, type: "refused", message: JSON.parse(thrown).message });
+    let refusal = null;
+    try {
+      refusal = typeof thrown === "string" ? JSON.parse(thrown).message : null;
+    } catch {
+      // a string that isn't kento's line of JSON: not a refusal
+    }
+    if (typeof refusal === "string") post({ id: data.id, type: "refused", message: refusal });
     else post({ id: data.id, type: "crash", message: String(thrown) });
   }
 };

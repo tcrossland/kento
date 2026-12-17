@@ -22,6 +22,7 @@ let scores = null;
 let pinned = null; // { trace, scores }
 let timer;
 let began = 0;
+let crashes = 0; // since the last request that finished: a worker that can't start isn't started for ever
 let coarser = ""; // what the budget's search found, said beside the size
 
 /** A whole number from least to most, or an error naming it: a binding never sees one out of range. */
@@ -73,6 +74,11 @@ function received(message) {
     // the instance is unusable after a trap: start afresh, without the request that trapped
     waiting.delete(message.id);
     running = null;
+    if (++crashes > 2) {
+      worker.terminate();
+      say(`kento couldn't start (${message.message}). Reload the page to try again.`, true);
+      return;
+    }
     start();
     say(`kento stopped (${message.message}); it has been started again.`, true);
     return;
@@ -129,6 +135,7 @@ function received(message) {
       say(message.message, true);
       break;
     case "done":
+      crashes = 0;
       waiting.delete(message.id);
       if (message.id === running) running = null;
       break;
@@ -142,7 +149,11 @@ function change() {
 }
 
 function run() {
-  if (!original || !settings || settings.inks.length < 2) return;
+  if (!original || !settings) return;
+  if (settings.inks.length < 2) {
+    say("Choose at least two inks: the paper and one more.", true);
+    return;
+  }
   let budget = null;
   try {
     whole(settings.frame[0], 1, 16384, "The frame's width");
