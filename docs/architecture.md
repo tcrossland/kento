@@ -248,7 +248,9 @@ two are the same. Floats use `+ − × ÷`, `sqrt` and `libm`, in the order of t
   and cut to the picture: `colour` as the root of the area-weighted mean square, `structure` as the
   area-weighted mean. Without a trace, the boxes are first scaled to the ink grid's size. Settings whose boxes
   cover more than four times the frame's area in all, overlaps counted each time, are refused
-  (`score::MOST_FOCUS_FRAMES`), as each box adds its area to the work.
+  (`score::MOST_FOCUS_FRAMES`), as each box adds its area to the work. A box and the frame are each counted with
+  5 pixels more every way, the reach of SSIM's windows, since a box's structure costs a row's margin whatever its
+  width: boxes a pixel wide would otherwise cost three times four whole boxes.
 - **`line`** compares the original's line, a mask such as `pixels` writes, with the trace's `line` layer drawn at
   the mask's size, a pixel set where it covers at least half: the trace is read and drawn a second time, its own
   `MOST_DRAW_STEPS` again. A pixel is near a line within r = 1.5 thousandths of the width, at least 1, as
@@ -274,9 +276,14 @@ the least `max-memory-size` the run needs, to 64 MiB:
 | The ink grid at 100 megapixels from the PNG | 9.6 s, 4.00 GB | 11.9 s, 3,008 MiB |
 
 The JPEG is 10,000 × 10,000 pixels of noise, the most colours the accents can count, and its runs are the
-slowest; each box over the whole frame adds about 10 s natively and 25 s in `kento.wasm`. The PNG is 12,000 ×
+slowest. Each box over the whole frame adds about 10 s natively and 25 s in `kento.wasm` to a trace's score,
+  and about 4 s and 19 s to the ink grid's, which scores only its colour. The PNG is 12,000 ×
 12,500, the most pixels kento decodes, in PNG's widest form, and its runs hold the most memory: 3,456 MiB of
 `kento.wasm`'s 4 GiB, most of it the decoded original.
+
+Boxes as thin as the bound allows cost less than four whole ones. With the JPEG's trace and line, 3,640 boxes
+1 pixel wide and 10,000 tall take 36.2 s natively and 68.9 s in `kento.wasm`; as many 10,000 wide and 1 tall
+take 24.3 s; and 3,312,400 boxes of 1 pixel take 22.3 s.
 
 ## Modules
 

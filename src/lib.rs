@@ -640,6 +640,9 @@ pub fn traced(
 ) -> Result<Traced, Error> {
     let frame = picture_size(settings, None)?;
     score::focus_checked(focus_boxes(settings), frame)?;
+    if let Some(there) = line {
+        draw::size_checked("the line's size", [there.width, there.height])?;
+    }
     let drawn = match draw::drawn(trace, Some(frame), None)? {
         draw::Picture::Colour(drawn) => drawn,
         draw::Picture::Mask(_) => unreachable!("a trace without a mask is drawn in colour"),
@@ -647,7 +650,6 @@ pub fn traced(
     let line = match line {
         Some(there) => {
             let size = [there.width, there.height];
-            draw::size_checked("the line's size", size)?;
             let traced = match draw::drawn_layer(trace, size, settings::OVERS[0])? {
                 // a pixel is the line's where the layer covers at least half of it
                 Some(coverage) => {

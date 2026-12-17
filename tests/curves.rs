@@ -534,8 +534,9 @@ fn score_refuses_what_it_can_before_it_reads_the_original() {
     for args in [vec![boxed.as_path(), &none, &trace], vec![&boxed, &none]] {
         assert_eq!(
             refused(&args),
-            "kento: settings: curves.focus.boxes cover 960001 pixels in all, more than 4 times the frame's \
-             240000: each box is scored on its own\n"
+            "kento: settings: curves.focus.boxes cover 1000521 pixels in all, each with 5 more every way for \
+             SSIM's windows, more than 4 times the frame's 250100 counted the same way: each box is scored on \
+             its own\n"
         );
     }
     // a trace that can't be drawn, and a line too large, before the original is read

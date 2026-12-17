@@ -213,7 +213,8 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
 - 2026-12-17, Stage 3 — added: settings whose focus boxes cover more than four times the frame's area in all are
   refused before the original is read, by `score` with or without a trace. Nothing bounded the boxes' count, and
   each is scored as a picture of its own. (Amended after the review: at first once the frame, which refused two
-  overlapping boxes `trace` accepts.)
+  overlapping boxes `trace` accepts. Amended after the re-run: each box and the frame are counted with 5 pixels
+  more every way.)
 - 2026-12-17, Stage 3 — `kento score` scored beside ImageMagick 7: the same two pictures (kento's reference and
   drawing at the frame's size) through comic-spec's own `difference` and `line_difference`, ImageMagick's in
   brackets. Every score matches to the digits comic-spec prints, but for two that differ by 0.01:
@@ -252,9 +253,9 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
     3,456 MiB in `kento.wasm`.
   - CLAUDE.md, the README and `--help` name `kento score`, `kept`'s 1, the boxes' bound and the second drawing
     `--line` makes; the decision on work limits is amended.
-  - Unit tests for the ink grid's box scaling, `stray`'s direction and a box under a pixel; each of the
-    reviewer's three surviving mutants, and a box's least pixel, now fails one. `score` checks in debug builds
-    that each score is finite, and the `expect` on the JSON says what it guards.
+  - Unit tests for the ink grid's box scaling, `stray`'s direction and a box under a pixel; the reviewer's three
+    surviving mutants, one of them a box's least pixel, now each fail one. `score` checks in debug builds that
+    each score is finite, and the `expect` on the JSON says what it guards.
   - Checks on the tree of e147ecc: `cargo build --release` clean; `cargo test` 264 passed (223 unit, 14 command line,
     16 curves, 2 schema, 9 stages); clippy native and `wasm32-wasip2`, and `cargo fmt --check`, clean; the Wasm
     unit tests (223 and 12) and the stage and curve tests on `kento.wasm` passed.
@@ -291,8 +292,10 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   a score.
 - 2026-12-17 — A score's focus boxes may cover the frame four times in all, overlaps counted each time — because
   each is scored as a picture of its own, and a bound on their total area bounds the work they add, while boxes
-  that overlap, or a box over the whole frame beside others, still pass. (Amended after the review: at first
-  once.)
+  that overlap, or a box over the whole frame beside others, still pass. Each box and the frame are counted with
+  the 5 pixels SSIM's windows reach beyond them every way, because a box's structure costs a row's margin
+  whatever its width: by area alone, 40,000 boxes a pixel wide and 10,000 tall passed and took 185 s natively.
+  (Amended after the review: at first once. Amended after the re-run: the margin.)
 - 2026-12-17 — `kento score` has no work limit of its own beyond those of the frame, the focus boxes and the
   drawing — because its pixel work is set by the frame and the boxes, both bounded by the settings, and the trace's
   drawing is held to `MOST_DRAW_STEPS` as `kento draw`'s is (at 100 megapixels, 21 layers), twice with `--line`,

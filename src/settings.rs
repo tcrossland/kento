@@ -229,7 +229,8 @@ pub struct Curves {
 #[serde(deny_unknown_fields)]
 pub struct Focus {
     /// `[x0, y0, x1, y1]` in the frame. `kento score` scores each on its own, and refuses boxes that cover more
-    /// than `score::MOST_FOCUS_FRAMES` times the frame in all.
+    /// than `score::MOST_FOCUS_FRAMES` times the frame in all, each box and the frame with SSIM's window margin
+    /// (`score::focus_checked`).
     pub boxes: Vec<[f64; 4]>,
     /// How many times finer: 1 is no finer.
     pub detail: f64,

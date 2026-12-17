@@ -169,20 +169,26 @@ pub fn mapped(picture: &Rgb, mapped: &Rgb, boxes: &[[f64; 4]], frame: [u32; 2]) 
     scores
 }
 
-/// How many times the frame's area the focus boxes may cover in all.
+/// How many times the frame's area, with its windows' margin, the focus boxes may cover in all.
 pub const MOST_FOCUS_FRAMES: u64 = 4;
 
 /// Refused if the focus boxes, made whole pixels of a picture at the frame's size and cut to it as `focused` makes
-/// them, cover more than `MOST_FOCUS_FRAMES` times the frame's area in all, overlaps counted each time: each is
-/// scored as a picture of its own, so their area is the work they add.
+/// them, cover more than `MOST_FOCUS_FRAMES` times the frame's area in all, overlaps counted each time. Each is
+/// scored as a picture of its own, and its windows reach `REACH` beyond it every way, so a box and the frame are
+/// each counted with that margin: a thin box costs SSIM a row's margin whatever its width.
 pub fn focus_checked(boxes: &[[f64; 4]], frame: [u32; 2]) -> Result<(), Error> {
     let regions = regions(boxes, frame).unwrap_or_default();
-    let covered: u64 = regions.iter().map(|r| r.pixels()).sum();
-    let area = Region::whole(frame[0], frame[1]).pixels();
+    let margined = |width: u32, height: u32| {
+        let reach = 2 * REACH as u64;
+        (u64::from(width) + reach) * (u64::from(height) + reach)
+    };
+    let covered: u64 = regions.iter().map(|r| margined(r.width, r.height)).sum();
+    let area = margined(frame[0], frame[1]);
     if covered > MOST_FOCUS_FRAMES * area {
         return Err(Error::Settings(format!(
-            "curves.focus.boxes cover {covered} pixels in all, more than {MOST_FOCUS_FRAMES} times the frame's \
-             {area}: each box is scored on its own"
+            "curves.focus.boxes cover {covered} pixels in all, each with {REACH} more every way for SSIM's \
+             windows, more than {MOST_FOCUS_FRAMES} times the frame's {area} counted the same way: each box is \
+             scored on its own"
         )));
     }
     Ok(())
@@ -806,17 +812,22 @@ mod tests {
                 height: 1
             }])
         );
-        // the boxes may cover the frame four times in all, overlaps counted each time, and no more
+        // the boxes may cover the frame four times in all, overlaps counted each time, and no more, each box
+        // and the frame with 5 more every way: (8 + 10) · (4 + 10) = 252
         let whole = [0.0, 0.0, 8.0, 4.0];
         assert_eq!(focus_checked(&[whole; 4], [8, 4]), Ok(()));
         assert_eq!(
             focus_checked(&[whole, whole, whole, whole, [0.0, 0.0, 1.0, 1.0]], [8, 4]),
             Err(Error::Settings(
-                "curves.focus.boxes cover 129 pixels in all, more than 4 times the frame's 32: each box is \
-                 scored on its own"
+                "curves.focus.boxes cover 1129 pixels in all, each with 5 more every way for SSIM's windows, \
+                 more than 4 times the frame's 252 counted the same way: each box is scored on its own"
                     .into()
             ))
         );
+        // a box a pixel wide counts 11 · 14 = 154, so six pass and seven don't, though they cover 28 of 32
+        let thin = [0.0, 0.0, 1.0, 4.0];
+        assert_eq!(focus_checked(&[thin; 6], [8, 4]), Ok(()));
+        assert!(focus_checked(&[thin; 7], [8, 4]).is_err());
         // one box the same, the other wholly different: the colour is the different one's, weighted by its share
         let mut drawn = picture.clone();
         for y in 2..4 {

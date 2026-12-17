@@ -66,7 +66,7 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             structural dissimilarity, (1 - SSIM)/2; accents is colour over the original's most
             saturated hundredth; focus, when the settings' curves have focus boxes, is colour and
             structure over them, each box scored on its own; the boxes may cover at most four times
-            the frame in all. Without a trace it scores the ink grid pixels sorts, painted in its
+            the frame in all, each box and the frame counted with 5 pixels more every way. Without a trace it scores the ink grid pixels sorts, painted in its
             inks, against the picture it was sorted from: colour, and focus's colour
   --line    the original's line, a PGM such as pixels writes, set where a pixel is over half its
             largest value: line gives how much of it the trace's line layer, drawn at its size,
@@ -654,7 +654,8 @@ fn score(
             serde_json::to_string(&kento::mapped(original, &settings).map_err(failed)?)
         }
     };
-    // a struct of numbers always serialises; `score` checks in debug builds that each is finite
+    // a struct of numbers always serialises, a non-finite one as null; `score` and `mapped` check in debug
+    // builds that the colour, structure and accents scores are finite
     println!("{}", written.expect("scores serialise"));
     Ok(())
 }
