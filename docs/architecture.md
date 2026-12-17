@@ -465,7 +465,11 @@ from the test fixtures, into `web/page/examples/`. Neither folder is tracked; se
 - **Nothing leaves the machine.** The picture is read from a file, a drop, or an address the page fetches itself, and
   its bytes go to kento's own decoder under the same limits as the command line's. The browser reads the picture too,
   but only to find its width and height, before kento's limits apply. An address whose host doesn't allow
-  cross-origin reads (CORS) is refused with a message that says to download the picture and open the file.
+  cross-origin reads (CORS) is refused with a message that says to download the picture and open the file, and a
+  Vimeo address with one that says it is a video's page, not a picture. A YouTube video's address opens the video's
+  thumbnail, the still YouTube shows for it, which `i.ytimg.com` lets other pages read. A file that isn't a JPEG or
+  PNG, a video's among them, is refused from its first 12 bytes, named where they tell what it is, rather than once
+  all of it has come. These messages show under the address, where it was given.
 - **kento runs in a Web Worker** (`worker.js`), so the page stays responsive. The page compiles the module once and
   hands it to each worker. A run rectifies the picture (before), runs the pixel stage, traces it with `curves`, or
   with `search` under a budget, and draws the trace (after). It then scores the trace with its diff, and compares it
@@ -483,6 +487,11 @@ from the test fixtures, into `web/page/examples/`. Neither folder is tracked; se
 - **What it offers to take away** is the SVG, the settings, and the commands that make the same SVG from them:
   `kento trace` and `kento svg`, or with a budget `kento pixels`, `kento curves --budget` and `kento svg`. The page
   runs kento's own library, so the SVG is the command line's, byte for byte.
+- **Publishing.** `.github/workflows/page.yml` builds the page with `web/build.sh` and deploys it to GitHub Pages,
+  from the tag when a release is published and from `main` when started by hand, never from a pull request. The build
+  job holds a read-only token; only the deploy job may write to Pages. A release whose tag differs from the version
+  in `Cargo.lock` isn't deployed. The page names its build in its footer: the release's version, or `main`'s version
+  and commit. The `github-pages` environment must let both `main` and tags `v*` deploy.
 
 ## Modules
 

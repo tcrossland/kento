@@ -26,3 +26,15 @@ or the lock-agreement step in ci.yml have moved. See [[kento-wasm-notes]], [[ken
   -1 becomes 4294967295 and is refused for size only). A Stage 3 page must validate, or bind as f64 and check.
 - Fresh-bytes risk: `web/pkg/` is gitignored, so a local `KENTO_WEB` run can pass on a stale build; CI rebuilds.
 - Panics in wasm32-unknown-unknown trap and leave the instance unusable; no panic hook yet. Stage 3 concern.
+
+## Stage 4: page.yml (75204bb..2ee01f0, thorough, 2026-12-17)
+
+- Checked: action SHAs match their tags (use `gh api repos/<r>/git/matching-refs/tags/<prefix>`; `git/ref/tags/<t>`
+  404s here, and `contents/x?ref=` needs quoting in zsh). upload-pages-artifact excludes dotfiles by default and
+  wraps upload-artifact; both actions MIT. Pages API: build_type workflow; environment policies: branch `main` only.
+- Job-level `permissions` replace the top level, so the deploy job holds only pages and id-token; `needs` a skipped
+  build skips deploy, so a dispatch from a non-main ref does nothing.
+- Release run is on the tag: environment needs a tag rule `v*` (API: deployment-branch-policies, type `tag`). A
+  Warning to set before the first release, not a code fault; a dispatch from main works without it.
+- Not guarded: re-publishing an older release deploys the older page over the newer; the deploy runs no tests (CI's
+  web job covers main, release.yml covers the tag, independently).

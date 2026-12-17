@@ -8,6 +8,7 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 - `kento score --diff <picture.pgm>` writes where a trace differs from its original, as distances in CIELAB on a fixed scale.
 - `kento compare <a.json> <b.json> -o <picture.ppm>` shows where two traces differ, as comic-spec's `--diffs` pictures do, and prints the pixels that differ and their share.
+- A page in the browser, [tcrossland.github.io/kento](https://tcrossland.github.io/kento/), that traces a picture with kento's library on the visitor's machine. It shows the trace beside the picture, where they differ and the scores, and gives the SVG, the settings and the commands that make the same SVG.
 
 ## [0.3.0] - 2026-12-17
 

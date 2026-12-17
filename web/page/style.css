@@ -40,6 +40,8 @@ h2 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
 .url { display: flex; gap: 8px; width: min(100%, 420px); }
 .url input { flex: 1; }
 .examples { margin: 0; color: var(--soft); }
+.open-status { margin: 0; max-width: 34em; font-size: 15px; }
+.open-status.refused { color: var(--accent); }
 
 button, .button, input, output { font: inherit; }
 button, .button {
@@ -165,6 +167,7 @@ output { font-variant-numeric: tabular-nums; color: var(--soft); }
 .take p { margin: 12px 0 0; font-size: 15px; }
 .foot { color: var(--soft); font-size: 14px; border-top: 1px solid var(--line); margin-top: 24px; }
 .foot p { margin: 0; max-width: 60em; }
+.foot p + p { margin-top: 6px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 

@@ -1,6 +1,6 @@
 # Plan: a browser page for kento   (approved 2026-12-17)
 
-**Status:** in progress — Stage 3 of 4
+**Status:** in progress — Stage 4 of 4
 
 ## Goal
 
@@ -78,7 +78,7 @@ up to Opus if the build's output differs from a stage hash.
 - Acceptance: the Node test passes on the same hashes as the native builds and `kento.wasm`. A standard review
   finds nothing Critical.
 
-## Stage 3 — The page   [current]
+## Stage 3 — The page   [done]
 Suggested model: Opus 5.5 (interaction and visual judgement).
 - [x] Plain HTML, CSS and JavaScript modules, with kento in a Web Worker — files: `web/page/`
 - [x] Check every number before it reaches a binding: wasm-bindgen wraps a JavaScript number into a `u32`
@@ -107,14 +107,15 @@ Suggested model: Opus 5.5 (interaction and visual judgement).
 - Acceptance: checked in the browser at desktop width and 375 px, in light and dark. The SVG and settings it
   offers make the same SVG through `kento trace`. A standard review finds nothing Critical.
 
-## Stage 4 — Publish   [not started]
+## Stage 4 — Publish   [current]
 Suggested model: Sonnet 5.5 (workflow and docs, checked once deployed).
-- [ ] A workflow that builds `web/` and the page and deploys to GitHub Pages, on each release and on demand,
+- [x] A workflow that builds `web/` and the page and deploys to GitHub Pages, on each release and on demand,
   never on a pull request. The page names the kento version it was built from — files:
   `.github/workflows/page.yml`
-- [ ] Pages enabled for the repository with the source "GitHub Actions", a step in the repository's settings
+- [x] Pages enabled for the repository with the source "GitHub Actions", a step in the repository's settings
   that the maintainer takes
-- [ ] README: a link near the top and a line in "Try it". CHANGELOG Added. The backlog item goes.
+- [x] README: a link near the top and a line in "Try it". CHANGELOG Added.
+- [ ] The backlog item goes, when the plan closes once the live page is checked
 - Acceptance: the live page traces a fixture. A standard review of the workflow, which holds deploy permissions,
   finds nothing Critical.
 
@@ -191,6 +192,44 @@ Suggested model: Sonnet 5.5 (workflow and docs, checked once deployed).
   gives up on a worker it runs nothing until a picture is opened, which resets the count and starts afresh. Left:
   counting a worker script that fails to load, which nothing restarts, so it doesn't loop. Checked after: the
   page loads and traces, and opening the discs traces them.
+
+- 2026-12-17 — Stage 4: Pages was already on, with the source "GitHub Actions", and its `github-pages`
+  environment let only `main` deploy. A release's run is on its tag, so the environment also needs tags `v*`, a
+  rule in the repository's settings that the maintainer adds. Deploying by hand runs only from `main`. The
+  workflow pins `actions/upload-pages-artifact` at v5.0.0 (2026-04-10) rather than v5.0.1, released the day it
+  was written, and `actions/deploy-pages` at v5.0.1 (2026-09-01); both MIT, read from their own repositories.
+  The page names its build from `Cargo.lock`'s version (no binding gives it, as Stage 2 records): a release's
+  version, checked against its tag, or `main`'s version and commit. The backlog's line goes when the plan closes.
+- 2026-12-17 — Stage 4 review, 75204bb..2ee01f0, thorough (deploy permissions): `/code-review high` found one
+  important issue, the `v*` tag rule the `github-pages` environment needs before a release can deploy, a setting
+  for the maintainer. The reviewer (Sonnet, high effort, 1 min 56 s, 55,148 tokens) rated it a Warning, with no
+  Critical and three Suggestions. Taken: a run started by hand builds `github.sha`; the workflow says that every
+  published release deploys, an older line's included, and that the deploy doesn't wait for `release.yml`. No
+  re-run: the Warning is a setting, not a code fix. Still open: the tag rule, the first deploy by hand from `main`
+  after merging, and the live page's check.
+- 2026-12-17 — Stage 4, a fix found in use: a YouTube address seemed to do nothing. The page refused it, but the
+  refusal went to the status line under the picture, which already showed the same message. Problems opening a
+  picture now show under the address field, emptied first so a repeated message still shows, and a YouTube or
+  Vimeo address is refused as a video's page. Checked in the browser pane: both messages show there, and a good
+  open clears them.
+- 2026-12-17 — Stage 4: a YouTube video's address now opens its thumbnail from `i.ytimg.com`, which sends
+  `Access-Control-Allow-Origin: *` (read with curl): `maxresdefault.jpg`, 1,280 by 720, or `hqdefault.jpg` when a
+  video has no full-size one. The id is read from `watch?v=`, `youtu.be/`, `/shorts/`, `/embed/`, `/live/` and
+  `/v/` addresses, and must be 11 characters. A YouTube address naming no video, and a Vimeo one, are still refused
+  as a video's page. Checked in the browser pane: the example video's still opened and traced.
+- 2026-12-17 — Stage 4: an MP4's address (36 MB, with `Access-Control-Allow-Origin: *`) was fetched whole before
+  it was refused, with "Fetching the picture…" and no progress meanwhile. A file is now refused from its first 12
+  bytes unless they are a JPEG's or a PNG's, the message naming a video (MP4, QuickTime, WebM, AVI), WebP, GIF,
+  AVIF or HEIC; a fetch shows the MiB it has so far. The same check runs on a file opened from the disc. Two
+  messages given within 60 ms could show the older one, its timer firing last; a newer one now cancels it.
+  Checked in the browser pane: the MP4 refused in about 0.1 s, and the Great Wave by its address still opened.
+- 2026-12-17 — Stage 4, asked: could an article's address open its first picture? Not from a static page. The
+  Guardian's article sends no `Access-Control-Allow-Origin`, so the browser won't let the page read it, and reading
+  it through a proxy would send the address to a server, which the page promises not to do. The picture's own
+  address works: `i.guim.co.uk` sends `Access-Control-Allow-Origin: *`, and `fetch` asks for `*/*`, so it is
+  served as a JPEG, not the WebP a browser's own request gets. That one opened and traced at 1,200 by 1,200. The
+  messages for an address the page can't read, and for one that answers with a web page, now say to copy the
+  picture's own address.
 
 ## Decisions
 - 2026-12-17 — The diff's white point, `score::DIFFERENCE_AT`, is 0.5 in Lab on `colour`'s scale: half of black

@@ -6,6 +6,9 @@
 const MOST_FILE = 512 * 1024 * 1024; // kento refuses an original over this, and reads no further
 const LONGEST = 1600; // the frame's longest side: a change then traces in about 0.3 s and scores in 1.5 s
 const WAIT = 250; // ms after the last change before a run starts
+// video sites whose pages hold no still the page can fetch: Vimeo's need its API, and a YouTube address that names
+// no video has none
+const VIDEO_SITES = ["vimeo.com", "youtube.com", "youtu.be", "youtube-nocookie.com"];
 const $ = (id) => document.getElementById(id);
 
 let module; // kento's module, compiled once
@@ -37,6 +40,19 @@ function whole(value, least, most, what) {
 function say(text, refused = false) {
   $("status").textContent = text;
   $("status").classList.toggle("refused", refused);
+}
+
+/** Says how opening a picture went, beside the controls that open one; nothing hides it when there's no news. */
+let showing = 0; // the timer that puts the last message in place
+function opening(text, refused = false) {
+  const line = $("open-status");
+  // emptied first, so the same message given again still shows a change and is read out again; a message given
+  // before this one and not yet in place is dropped
+  clearTimeout(showing);
+  line.textContent = "";
+  line.hidden = text === "";
+  line.classList.toggle("refused", refused);
+  if (text !== "") showing = setTimeout(() => (line.textContent = text), 60);
 }
 
 function start() {
@@ -410,7 +426,10 @@ function framed([width, height]) {
 async function open(bytes, file, given = null) {
   try {
     if (bytes.length > MOST_FILE) throw new Error("That picture is over 512 MiB, the most kento reads.");
+    const why = unreadable(bytes.subarray(0, 12));
+    if (why) throw new Error(why);
     const frame = given ? given.frame : framed(await measured(bytes));
+    opening("");
     original = bytes;
     name = file;
     trace = null;
@@ -446,15 +465,32 @@ async function open(bytes, file, given = null) {
       suggest();
     }
   } catch (error) {
-    say(error.message, true);
+    opening(error.message, true);
   }
 }
 
 /** A response's body, refused once it passes MOST_FILE. */
+/** Why the bytes a file starts with aren't a JPEG or PNG, or "" when they are one, or too few to tell. */
+function unreadable(start) {
+  const at = (offset, text) => [...text].every((c, i) => start[offset + i] === c.charCodeAt(0));
+  if (start.length < 12) return "";
+  if (start[0] === 0xff && start[1] === 0xd8 && start[2] === 0xff) return "";
+  if (start[0] === 0x89 && at(1, "PNG")) return "";
+  const video = "That's a video file, not a picture. kento traces a still picture: take a screenshot of the frame you want, then open the file.";
+  if (at(4, "ftyp")) return /^(avif|avis|heic|heix|mif1)$/.test(String.fromCharCode(...start.slice(8, 12))) ? "That's an AVIF or HEIC picture; kento takes JPEG and PNG. Save it as a PNG, then open that." : video;
+  if (start[0] === 0x1a && start[1] === 0x45 && start[2] === 0xdf && start[3] === 0xa3) return video;
+  if (at(0, "RIFF") && at(8, "AVI ")) return video;
+  if (at(0, "RIFF") && at(8, "WEBP")) return "That's a WebP picture; kento takes JPEG and PNG. Save it as a PNG, then open that.";
+  if (at(0, "GIF8")) return "That's a GIF; kento takes JPEG and PNG. Save the frame you want as a PNG, then open that.";
+  if (/^\s*</.test(String.fromCharCode(...start.slice(0, 12)))) return "That's a web page, not a picture. If it's a page with the picture in it, right-click the picture, choose Copy Image Address, and give that instead.";
+  return "That isn't a picture this page can read: kento takes JPEG and PNG.";
+}
+
 async function body(response) {
   const reader = response.body.getReader();
   const chunks = [];
   let total = 0;
+  let shown = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -464,14 +500,57 @@ async function body(response) {
       throw new Error("That picture is over 512 MiB, the most kento reads.");
     }
     chunks.push(value);
+    // a file that isn't a JPEG or PNG is refused from its first bytes, not once all of it has come
+    if (total - value.length < 12 && total >= 12) {
+      const why = unreadable(concatenated(chunks, 12));
+      if (why) {
+        await reader.cancel();
+        throw new Error(why);
+      }
+    }
+    const mib = Math.floor(total / 2 ** 20);
+    if (mib > shown) {
+      shown = mib;
+      $("open-status").textContent = `Fetching the picture… ${mib} MiB`;
+    }
   }
-  const bytes = new Uint8Array(total);
+  return concatenated(chunks, total);
+}
+
+/** The first `length` bytes of the chunks, in one array. */
+function concatenated(chunks, length) {
+  const bytes = new Uint8Array(length);
   let at = 0;
   for (const chunk of chunks) {
-    bytes.set(chunk, at);
-    at += chunk.length;
+    if (at >= length) break;
+    bytes.set(chunk.subarray(0, length - at), at);
+    at += Math.min(chunk.length, length - at);
   }
   return bytes;
+}
+
+/** A YouTube video's id, from any of its addresses, or null. */
+function youtube(address) {
+  const host = address.hostname.toLowerCase().replace(/^(www|m|music)\./, "");
+  const id =
+    host === "youtu.be"
+      ? address.pathname.slice(1)
+      : host === "youtube.com" || host === "youtube-nocookie.com"
+        ? address.searchParams.get("v") ?? address.pathname.match(/^\/(?:shorts|embed|live|v)\/([^/]+)/)?.[1]
+        : null;
+  return id && /^[\w-]{11}$/.test(id) ? id : null;
+}
+
+/** A YouTube video's thumbnail, the still YouTube shows for it, from i.ytimg.com, which lets other pages read it:
+ * the full-size one, or the smaller one a video without it always has. */
+async function still(id) {
+  for (const file of ["maxresdefault.jpg", "hqdefault.jpg"]) {
+    try {
+      return await fetched(new URL(`https://i.ytimg.com/vi/${id}/${file}`));
+    } catch (error) {
+      if (file === "hqdefault.jpg") throw error;
+    }
+  }
 }
 
 async function fetched(address) {
@@ -480,7 +559,7 @@ async function fetched(address) {
     response = await fetch(address, { mode: "cors", credentials: "omit" });
   } catch {
     throw new Error(
-      "That site can't be reached, or doesn't let other pages read its pictures (it sends no CORS header). Download the picture and open the file instead.",
+      "Couldn't read that address: the site can't be reached, or doesn't let other pages read it (it sends no CORS header). If it's a page with the picture in it, right-click the picture, choose Copy Image Address, and give that instead. Or download the picture and open the file.",
     );
   }
   if (!response.ok) throw new Error(`The site answered ${response.status} ${response.statusText}.`);
@@ -500,15 +579,30 @@ $("from-url").addEventListener("submit", async (event) => {
     address = new URL($("url").value);
     if (!["http:", "https:"].includes(address.protocol)) throw new Error();
   } catch {
-    say("That isn't a web address: give one starting https://.", true);
+    opening("That isn't a web address: give one starting https://.", true);
     return;
   }
-  say("Fetching the picture…");
+  const host = address.hostname.toLowerCase();
+  const id = youtube(address);
+  if (id) {
+    opening("Fetching the video's still…");
+    try {
+      await open(await still(id), `youtube-${id}.jpg`);
+    } catch (error) {
+      opening(error.message, true);
+    }
+    return;
+  }
+  if (VIDEO_SITES.some((site) => host === site || host.endsWith(`.${site}`))) {
+    opening("That's a video page, not a picture. kento traces a still picture: take a screenshot of the frame you want, then open the file.", true);
+    return;
+  }
+  opening("Fetching the picture…");
   try {
     const file = decodeURIComponent(address.pathname.split("/").pop() || "picture");
     await open(await fetched(address), file);
   } catch (error) {
-    say(error.message, true);
+    opening(error.message, true);
   }
 });
 
@@ -536,6 +630,12 @@ document.addEventListener("drop", async (event) => {
   const file = event.dataTransfer.files[0];
   if (file) await open(new Uint8Array(await file.arrayBuffer()), file.name);
 });
+
+// the line naming the build, which web/build.sh writes; a page without one says nothing
+fetch("version.txt")
+  .then((r) => (r.ok ? r.text() : ""))
+  .then((text) => ($("version").textContent = text.trim().slice(0, 200)))
+  .catch(() => {});
 
 try {
   say("Loading kento…");
