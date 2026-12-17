@@ -227,6 +227,12 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   | png-line-spray | 6.54 (6.53) | 0.0771 (0.0771) | 1.58 (1.59) | 0.868, 0.000 (0.868, 0.000) |
   | png-no-windows | 5.27 (5.27) | 0.0710 (0.0710) | 1.58 (1.59) | |
   | png-discs | 2.93 (2.93) | 0.0225 (0.0225) | 10.84 (10.84) | |
+- 2026-12-17, Stage 3 — checks on the tree of 890f916: `cargo build --release` clean; `cargo test` 262 passed
+  (221 unit, 14 command line, 16 curves, 2 schema, 9 stages); `KENTO_BLESS=1 cargo test --release --test stages`
+  added 16 `score-` hashes and moved none; `cargo clippy --all-targets -- -D warnings`, the same for
+  `wasm32-wasip2`, and `cargo fmt --check` clean. In Wasm: the unit tests under Wasmtime 51.0.1 passed (221 and
+  12), and the stage and curve tests on `kento.wasm` passed against the same hashes. The README's commands ran as
+  written on `kento.wasm`. The 100-megapixel timings and Wasm memory are in the architecture page.
 
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
