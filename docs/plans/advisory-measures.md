@@ -1,6 +1,6 @@
 # Plan: the advisory measures   (approved 2026-12-16)
 
-**Status:** in progress — Stage 3 of 6
+**Status:** in progress — Stage 4 of 6
 
 ## Goal
 
@@ -68,7 +68,7 @@ choices). Sonnet 5.5 would do once the rasteriser's design is written down.
 - Acceptance: a square, a hole and a disc drawn to hand-worked coverage; hashes the same everywhere; the fixture
   traces drawn and looked at beside rsvg-convert's.
 
-## Stage 3 — Scores   [current]
+## Stage 3 — Scores   [done]
 Suggested model: Opus 5.5 (Lab and SSIM defined in floats every platform agrees on, and how they are written).
 - [x] `kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>]`, JSON on standard output
 - [x] The reference: Stage 1 at the frame's size. The trace: drawn by Stage 2
@@ -87,7 +87,7 @@ Suggested model: Opus 5.5 (Lab and SSIM defined in floats every platform agrees 
 - Acceptance: identical pictures score 0; hand-worked cases for each score; the JSON's bytes hashed and the same
   everywhere; the fixtures' scores set beside ImageMagick's in Deviations.
 
-## Stage 4 — Palette survey   [not started]
+## Stage 4 — Palette survey   [current]
 Suggested model: Opus 5.5 (the quantiser's integer form and its ties). Sonnet 5.5 if Wu's quantiser ports
 directly.
 - [ ] `kento survey <settings.json> <original> --size WxH --colours N [--focus]`, JSON on standard output
@@ -282,6 +282,8 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
     16 curves, 2 schema, 9 stages); clippy native and `wasm32-wasip2`, and `cargo fmt --check`, clean; the Wasm
     unit tests (223 and 12) and the stage and curve tests on `kento.wasm` passed. No stage hash moved.
 
+- 2026-12-17, Stage 3 — merged as PR #26 (ca6a923) once CI passed on 67b2c54: Linux x86_64 and aarch64 and
+  Wasm, so the 16 `score-` hashes are the same on every platform.
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
   trace is half of every score, and `--levels` decides on the structure score; with rsvg's raster neither is the
