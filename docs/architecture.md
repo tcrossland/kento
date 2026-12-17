@@ -27,6 +27,12 @@ memory, as the same PGM bytes `pixels` writes, so its trace is the one `pixels` 
 checks that on every curve case. It checks that the settings have `curves` and `names` before it decodes the
 original, and keeps no stages: run the two commands for those.
 
+Every command reads one settings file, version 1, which `settings::parse` reads and checks before any pixel work.
+[`schema/settings.schema.json`](../schema/settings.schema.json) describes it, so a caller can check a file before
+running kento. The schema says what JSON Schema can: each key, its type and bounds, and what one key needs of
+another. Its description lists what only the parser checks, such as an index naming an ink that isn't there or
+corners that aren't convex.
+
 The trace's format is kento's ([ADR 0001](design/0001-kento-owns-the-trace-format.md)), and
 [`schema/trace.schema.json`](../schema/trace.schema.json) defines it: a width and a height, and layers from the
 bottom up, each a name, a `#RRGGBB` fill and SVG path data.
@@ -401,7 +407,7 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 | `survey.rs` | A palette survey: Wu's quantiser in integers, each pixel counted to its nearest colour, and the accents or more inks chosen from it |
 | `measure.rs` | The kind measures: chroma, the line's share, and the gradients' ranks and spread |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
-| `settings.rs` | The settings schema for every command and `parse`, which refuses an unknown key and checks every value before any pixel work |
+| `settings.rs` | The settings every command reads, which `schema/settings.schema.json` describes, and `parse`, which refuses an unknown key and checks every value before any pixel work |
 | `decode.rs` | JPEG and PNG to 8-bit RGB, with the size limits |
 | `rectify.rs` | The crop, the corners pulled square, the levels and the saturation |
 | `resize.rs` | Lanczos3 resizing in fixed point |
@@ -571,8 +577,11 @@ which is pure Rust.
   JSON. A choice must be some of the colours it was chosen among, with their counts.
 - **The measure cases** measure each curve case's original at 600 pixels wide, as comic-spec does, and hash each
   line of JSON.
-- **The schema test**, `tests/schema.rs`, checks `schema/trace.schema.json` against JSON Schema 2020-12, every
-  fixture trace against the schema, and that the schema refuses what kento never writes.
+- **The schema test**, `tests/schema.rs`, checks both schemas against JSON Schema 2020-12. Every fixture trace
+  must pass the trace's schema, and it must refuse what kento never writes. The settings' schema must take every
+  settings `settings::parse` reads among the fixtures and the test's own, and name every key the parser knows and
+  no other. A table of refused settings holds it to the parser: those both refuse, and those only the parser
+  refuses, which the schema must pass.
 - **The fuzz targets**, in `fuzz/`, feed arbitrary bytes to the three readers of untrusted input: `decode`
   (an original, JPEG or PNG), `draw` (a trace, drawn at 64 × 48, so the time goes to the parser and the
   drawing's steps) and `read_pgm` (a grid). Each ignores the reader's `Result`, so only a panic, an input that
