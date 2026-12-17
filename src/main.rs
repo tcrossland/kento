@@ -16,6 +16,7 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
        kento draw <trace.json> -o <picture.ppm> [--size WxH] [--mask <layer>]
        kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>]
        kento survey <settings.json> <original> --colours N [--size WxH] [--focus]
+                    [--accents N | --more N]
        kento measure <settings.json> <original> [--size WxH]
        kento --help | --version
 
@@ -82,6 +83,13 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             bits of every channel share a box of the quantiser. Its settings need no inks or blocks
   --colours how many colours at most, 1 to 256
   --focus   count only the pixels in the settings' focus boxes, scaled from the frame, each once
+  --accents write at most N of the colours, chosen to keep small shapes far in colour from the
+            rest: the commonest first, then each time the one whose share's square root times its
+            squared Oklab distance from the nearest chosen is greatest. Colours under 0.2% of the
+            pixels counted are left out, unless all are. Lightest first, 1 to 256
+  --more    write at most N colours to add to the settings' inks, chosen as --accents chooses
+            them, the inks counting as chosen and never offered, and no colour under 0.2%. In the
+            order chosen, 1 to 256
   measure   what kind of picture an original is, as a line of JSON on standard output, of the
             picture rectify makes at WxH, the frame's size if --size is not given, its levels and
             saturation included: colour, the middle pixel's chroma; line, the share of pixels
@@ -137,6 +145,7 @@ enum Asked {
         original: PathBuf,
         size: Option<[u32; 2]>,
         colours: u32,
+        choice: kento::Choice,
         focus: bool,
     },
     Measure {
@@ -174,6 +183,10 @@ struct Parsed {
     line: Option<PathBuf>,
     /// The number that followed `--colours`.
     colours: Option<u32>,
+    /// The number that followed `--accents`.
+    accents: Option<u32>,
+    /// The number that followed `--more`.
+    more: Option<u32>,
     /// Whether `--focus` was given.
     focus: bool,
 }
@@ -210,7 +223,7 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
     let (mut paths, mut out, mut stages, mut work, mut size) =
         (Vec::new(), None, None, false, None);
     let (mut budget, mut finest, mut mask, mut line) = (None, None, None, None);
-    let (mut colours, mut focus) = (None, false);
+    let (mut colours, mut accents, mut more, mut focus) = (None, None, None, false);
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         let mut value = |option: &str, what: &str| {
@@ -264,19 +277,26 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
                 mask = Some(name.to_string());
             }
             Some("--line") if takes.line => line = Some(value("--line", "mask")?),
-            Some("--colours") if takes.survey => {
-                let given = rest.next().ok_or("--colours needs a number of colours")?;
+            Some(option @ ("--colours" | "--accents" | "--more")) if takes.survey => {
+                let given = rest
+                    .next()
+                    .ok_or_else(|| format!("{option} needs a number of colours"))?;
                 // digits alone: `u32::from_str` would take a leading `+`
                 let read = given
                     .to_str()
                     .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-                    .and_then(|n| n.parse::<u32>().ok());
-                colours = Some(read.ok_or_else(|| {
-                    format!(
-                        "--colours takes a whole number of colours, not {}",
-                        given.to_string_lossy()
-                    )
-                })?);
+                    .and_then(|n| n.parse::<u32>().ok())
+                    .ok_or_else(|| {
+                        format!(
+                            "{option} takes a whole number of colours, not {}",
+                            given.to_string_lossy()
+                        )
+                    })?;
+                *match option {
+                    "--colours" => &mut colours,
+                    "--accents" => &mut accents,
+                    _ => &mut more,
+                } = Some(read);
             }
             Some("--focus") if takes.survey => focus = true,
             _ if is_option(arg) => {
@@ -296,6 +316,8 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
         mask,
         line,
         colours,
+        accents,
+        more,
         focus,
     })
 }
@@ -518,6 +540,8 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 stages,
                 size,
                 colours,
+                accents,
+                more,
                 focus,
                 ..
             } = parsed(
@@ -542,11 +566,20 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 )
             })?;
             let colours = colours.ok_or("survey needs --colours N")?;
+            let choice = match (accents, more) {
+                (None, None) => kento::Choice::All,
+                (Some(n), None) => kento::Choice::Accents(n),
+                (None, Some(n)) => kento::Choice::More(n),
+                (Some(_), Some(_)) => {
+                    return Err("survey takes --accents or --more, not both".into());
+                }
+            };
             Ok(Asked::Survey {
                 settings,
                 original,
                 size,
                 colours,
+                choice,
                 focus,
             })
         }
@@ -791,14 +824,15 @@ fn survey(
     original: &Path,
     size: Option<[u32; 2]>,
     colours: u32,
+    choice: kento::Choice,
     focus: bool,
 ) -> Result<(), String> {
     let settings = settings_at(settings)?;
     let failed = |e: Error| e.to_string();
     // before the original is read, which may be large
-    kento::survey_checked(&settings, size, colours, focus).map_err(failed)?;
+    kento::survey_checked(&settings, size, colours, choice, focus).map_err(failed)?;
     let original = read_at_most(original, MOST_BYTES)?;
-    let found = kento::survey(original, &settings, size, colours, focus).map_err(failed)?;
+    let found = kento::survey(original, &settings, size, colours, choice, focus).map_err(failed)?;
     // integers and strings always serialise
     println!(
         "{}",
@@ -903,8 +937,9 @@ fn main() -> ExitCode {
             original,
             size,
             colours,
+            choice,
             focus,
-        }) => finished(survey(&settings, &original, size, colours, focus)),
+        }) => finished(survey(&settings, &original, size, colours, choice, focus)),
         Ok(Asked::Measure {
             settings,
             original,
@@ -1315,6 +1350,29 @@ mod tests {
                 original: "o.jpg".into(),
                 size: Some([400, 269]),
                 colours: 8,
+                choice: kento::Choice::All,
+                focus: true,
+            })
+        );
+        assert_eq!(
+            asked(&args("survey s.json o.jpg --colours 64 --accents 8")),
+            Ok(Asked::Survey {
+                settings: "s.json".into(),
+                original: "o.jpg".into(),
+                size: None,
+                colours: 64,
+                choice: kento::Choice::Accents(8),
+                focus: false,
+            })
+        );
+        assert_eq!(
+            asked(&args("survey s.json o.jpg --more 2 --colours 64 --focus")),
+            Ok(Asked::Survey {
+                settings: "s.json".into(),
+                original: "o.jpg".into(),
+                size: None,
+                colours: 64,
+                choice: kento::Choice::More(2),
                 focus: true,
             })
         );
@@ -1325,6 +1383,7 @@ mod tests {
                 original: "o.jpg".into(),
                 size: None,
                 colours: 0,
+                choice: kento::Choice::All,
                 focus: false,
             })
         );
@@ -1354,8 +1413,24 @@ mod tests {
                 "survey s.json o.jpg --colours 8 --stages",
                 "survey keeps no stages",
             ),
-            // only survey takes colours and focus
+            (
+                "survey s.json o.jpg --colours 64 --accents 8 --more 2",
+                "survey takes --accents or --more, not both",
+            ),
+            (
+                "survey s.json o.jpg --colours 64 --accents",
+                "--accents needs a number of colours",
+            ),
+            (
+                "survey s.json o.jpg --colours 64 --more -2",
+                "--more takes a whole number of colours, not -2",
+            ),
+            // only survey takes colours, focus, accents and more
             ("score s.json o.jpg --focus", "unknown option --focus"),
+            (
+                "measure s.json o.jpg --accents 8",
+                "unknown option --accents",
+            ),
             (
                 "rectify s.json o.jpg -o r.ppm --colours 8",
                 "unknown option --colours",

@@ -74,6 +74,128 @@ pub(crate) fn surveyed(picture: &Rgb, counted: Option<&[bool]>, colours: u32) ->
     }
 }
 
+/// The share of the pixels counted under which a colour is a speck, never chosen as an accent or an ink:
+/// comic-spec's `LEAST`.
+const LEAST: f64 = 0.002;
+
+/// At most `n` of a survey's colours, chosen to keep a picture's accents (`--accents`), as comic-spec's
+/// `far_apart` chooses them: the commonest first, then each time the colour whose weight times its squared
+/// distance in Oklab from the nearest colour chosen is greatest, the weight being the square root of its share.
+/// A graded ground takes few of them, its tones being near each other, and a small saturated shape takes one. A
+/// colour under `LEAST` of the pixels counted is left out, unless that leaves none. The earlier colour wins a tie.
+/// Lightest first, as the survey is, each with its count of the survey: the pixels it would take from the colours
+/// left out aren't counted.
+pub(crate) fn accents(found: &Survey, n: usize) -> Survey {
+    let mut pool: Vec<&Counted> = found
+        .colours
+        .iter()
+        .filter(|c| share(found, c) >= LEAST)
+        .collect();
+    if pool.is_empty() {
+        pool = found.colours.iter().collect();
+    }
+    // the commonest, the earlier of equals: a share's order is its count's
+    let mut commonest = None::<usize>;
+    for (i, c) in pool.iter().enumerate() {
+        if commonest.is_none_or(|k| c.pixels > pool[k].pixels) {
+            commonest = Some(i);
+        }
+    }
+    let picks = chosen(found, &pool, &[], commonest, n);
+    Survey {
+        pixels: found.pixels,
+        colours: (0..pool.len())
+            .filter(|i| picks.contains(i))
+            .map(|i| pool[i].clone())
+            .collect(),
+    }
+}
+
+/// At most `n` more colours of a survey to add to `inks` (`--more`), as comic-spec's `further` chooses them: each
+/// time the colour whose weight times its squared distance in Oklab from the nearest ink or colour chosen is
+/// greatest, as `accents` weighs them. A colour under `LEAST` of the pixels counted, or one of the inks, is left
+/// out. In the order chosen, each with its count of the survey.
+pub(crate) fn more(found: &Survey, inks: &[[u8; 3]], n: usize) -> Survey {
+    let pool: Vec<&Counted> = found
+        .colours
+        .iter()
+        .filter(|c| share(found, c) >= LEAST && !inks.contains(&bytes_of(&c.colour)))
+        .collect();
+    let picks = chosen(found, &pool, inks, None, n);
+    Survey {
+        pixels: found.pixels,
+        colours: picks.into_iter().map(|i| pool[i].clone()).collect(),
+    }
+}
+
+/// The share of the survey's pixels a colour has, as comic-spec divides it: by the count, or by 1 if none.
+fn share(found: &Survey, c: &Counted) -> f64 {
+    c.pixels as f64 / found.pixels.max(1) as f64
+}
+
+/// The indices into `pool` of at most `n` colours, in the order chosen: `first` if given, then each time the
+/// colour not yet chosen whose `sqrt(share) × d²` is greatest, `d²` its squared distance in Oklab from the
+/// nearest of `inks` and the colours chosen, or 1 while there are none. The earlier colour wins a tie. Every
+/// float is IEEE 754's basic arithmetic, `sqrt` or `libm`, and is only compared.
+fn chosen(
+    found: &Survey,
+    pool: &[&Counted],
+    inks: &[[u8; 3]],
+    first: Option<usize>,
+    n: usize,
+) -> Vec<usize> {
+    let linear = crate::blocks::linear_table();
+    let lab = |c: [u8; 3]| crate::blocks::in_oklab(c, &linear);
+    let at: Vec<[f64; 3]> = pool.iter().map(|c| lab(bytes_of(&c.colour))).collect();
+    let weight: Vec<f64> = pool.iter().map(|c| share(found, c).sqrt()).collect();
+    // each colour's squared distance from the nearest ink or colour chosen so far: the least of them, whatever
+    // order they were chosen in
+    let mut near = vec![f64::INFINITY; pool.len()];
+    let nearer = |near: &mut [f64], from: [f64; 3]| {
+        for (d, &a) in near.iter_mut().zip(&at) {
+            let e = squared(a, from);
+            if e < *d {
+                *d = e;
+            }
+        }
+    };
+    for &ink in inks {
+        nearer(&mut near, lab(ink));
+    }
+    let mut picks: Vec<usize> = Vec::new();
+    let most = n.min(pool.len());
+    if let Some(i) = first.filter(|_| most > 0) {
+        picks.push(i);
+        nearer(&mut near, at[i]);
+    }
+    while picks.len() < most {
+        let any = !inks.is_empty() || !picks.is_empty();
+        let mut best = None::<(usize, f64)>;
+        for i in (0..pool.len()).filter(|i| !picks.contains(i)) {
+            let score = weight[i] * if any { near[i] } else { 1.0 };
+            if best.is_none_or(|(_, b)| score > b) {
+                best = Some((i, score));
+            }
+        }
+        let (i, _) = best.expect("fewer chosen than the pool holds");
+        picks.push(i);
+        nearer(&mut near, at[i]);
+    }
+    picks
+}
+
+/// The squared distance between two colours in Oklab, its channels summed in order.
+fn squared(a: [f64; 3], b: [f64; 3]) -> f64 {
+    let d = |i: usize| (a[i] - b[i]) * (a[i] - b[i]);
+    d(0) + d(1) + d(2)
+}
+
+/// A survey's colour as its bytes: kento writes each as `#RRGGBB`.
+fn bytes_of(colour: &str) -> [u8; 3] {
+    let v = u32::from_str_radix(&colour[1..], 16).expect("a survey's colour is #RRGGBB");
+    [(v >> 16) as u8, (v >> 8) as u8, v as u8]
+}
+
 /// A mask of the pixels of a picture `width` × `height` in any of `regions`, each set once however many hold it.
 pub(crate) fn within(regions: &[Region], width: u32, height: u32) -> Vec<bool> {
     let mut mask = vec![false; width as usize * height as usize];
@@ -390,6 +512,82 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    /// A graded ground of five dull tones, as comic-spec's tests of `far_apart` have it, in thousandths.
+    const GROUND: [(&str, u64); 5] = [
+        ("#F0E8D8", 300),
+        ("#E0D8C8", 250),
+        ("#D0C8B8", 200),
+        ("#C0B8A8", 150),
+        ("#B0A898", 90),
+    ];
+
+    #[test]
+    fn accents_keep_a_small_red_a_graded_ground_would_take() {
+        // comic-spec's `test_inks_far_apart_keep_an_accent_a_graded_ground_would_take`, its shares as counts
+        let mut colours = vec![GROUND[0], GROUND[1], ("#C02020", 8)];
+        colours.extend(&GROUND[2..]);
+        colours.push(("#101010", 1));
+        let found = survey(&colours, 1000);
+        // the commonest, the red disc though it is under a hundredth of the picture, and the ground's other end,
+        // lightest first with their counts
+        assert_eq!(
+            accents(&found, 3),
+            survey(&[("#F0E8D8", 300), ("#C02020", 8), ("#B0A898", 90)], 1000)
+        );
+        // a speck is no accent, however many are asked for
+        let all = survey(&colours[..colours.len() - 1], 1000);
+        assert_eq!(accents(&found, 7), all);
+        assert_eq!(accents(&found, 64), all);
+        assert_eq!(accents(&found, 1), survey(&[("#F0E8D8", 300)], 1000));
+    }
+
+    #[test]
+    fn accents_of_few_colours_or_none() {
+        assert_eq!(accents(&survey(&[], 0), 4), survey(&[], 0));
+        // nothing but specks: all are kept
+        let specks = survey(&[("#FFFFFF", 1), ("#000000", 1)], 1000);
+        assert_eq!(accents(&specks, 4), specks);
+        let level = survey(&[("#808080", 2), ("#C02020", 1), ("#2020C0", 1)], 4);
+        assert_eq!(accents(&level, 1), survey(&[("#808080", 2)], 4));
+        // the earlier wins a tie
+        let tied = survey(&[("#404040", 1), ("#C0C0C0", 1)], 2);
+        assert_eq!(accents(&tied, 1), survey(&[("#404040", 1)], 2));
+    }
+
+    #[test]
+    fn more_inks_are_the_colours_furthest_from_those_had() {
+        // comic-spec's `test_the_colours_added_are_the_ones_furthest_from_those_had`, its shares as counts
+        let pool = survey(
+            &[
+                ("#F0E8D0", 500),
+                ("#EEE6CE", 200),
+                ("#D0402F", 200),
+                ("#2F5F9F", 99),
+                ("#00FF00", 1),
+            ],
+            1000,
+        );
+        let cream = [0xF0, 0xE8, 0xD0];
+        // the near cream last of all, in the order chosen
+        assert_eq!(
+            more(&pool, &[cream], 2),
+            survey(&[("#2F5F9F", 99), ("#D0402F", 200)], 1000)
+        );
+        // a speck is no ink
+        assert_eq!(
+            more(&pool, &[cream], 9),
+            survey(&[("#2F5F9F", 99), ("#D0402F", 200), ("#EEE6CE", 200)], 1000)
+        );
+        // one it has is not offered
+        assert_eq!(
+            more(&pool, &[cream, [0xD0, 0x40, 0x2F]], 1),
+            survey(&[("#2F5F9F", 99)], 1000)
+        );
+        // with no inks the first is the commonest
+        assert_eq!(more(&pool, &[], 1), survey(&[("#F0E8D0", 500)], 1000));
+        assert_eq!(more(&survey(&[], 0), &[cream], 3), survey(&[], 0));
     }
 
     #[test]

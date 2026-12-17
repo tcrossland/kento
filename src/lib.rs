@@ -707,16 +707,28 @@ pub fn mapped(original: Vec<u8>, settings: &Settings) -> Result<score::Mapped, E
     ))
 }
 
-/// The pixels a survey counts, refused before the original is read if the size or `colours` is out of bounds,
-/// or with `focus` if there are no focus boxes, none has a pixel in the picture, or they cover more than
+/// Which of a survey's colours are written (`survey`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice {
+    /// Every colour found.
+    All,
+    /// At most this many of them, chosen to keep the picture's accents (`survey::accents`).
+    Accents(u32),
+    /// At most this many more of them, to add to the settings' inks (`survey::more`).
+    More(u32),
+}
+
+/// The pixels a survey counts. Refused before the original is read if the size, `colours` or the count `choice`
+/// asks for is out of bounds, or `choice` asks for more inks and the settings have none. With `focus`, refused
+/// too if there are no focus boxes, none has a pixel in the picture, or they cover more than
 /// `score::MOST_FOCUS_FRAMES` times the picture in all, overlaps counted each time. With `focus`, the settings'
-/// focus boxes scaled from
-/// the frame to the picture's size and made whole pixels as comic-spec's `box_pixels` makes them; without it,
-/// none, for every pixel.
+/// focus boxes scaled from the frame to the picture's size and made whole pixels as comic-spec's `box_pixels`
+/// makes them; without it, none, for every pixel.
 pub fn survey_checked(
     settings: &Settings,
     size: Option<[u32; 2]>,
     colours: u32,
+    choice: Choice,
     focus: bool,
 ) -> Result<Option<Vec<score::Region>>, Error> {
     let [width, height] = picture_size(settings, size)?;
@@ -725,6 +737,26 @@ pub fn survey_checked(
             "the colours asked for are {colours}: they must be 1 to {}",
             survey::MOST_COLOURS
         )));
+    }
+    match choice {
+        Choice::All => {}
+        Choice::Accents(n) | Choice::More(n) if !(1..=survey::MOST_COLOURS).contains(&n) => {
+            let flag = if matches!(choice, Choice::Accents(_)) {
+                "--accents"
+            } else {
+                "--more"
+            };
+            return Err(Error::Asked(format!(
+                "{flag} asks for {n} colours: it must be 1 to {}",
+                survey::MOST_COLOURS
+            )));
+        }
+        Choice::More(_) if settings.inks.is_empty() => {
+            return Err(Error::Asked(
+                "--more adds to the settings' inks, and the settings have none".into(),
+            ));
+        }
+        Choice::Accents(_) | Choice::More(_) => {}
     }
     if !focus {
         return Ok(None);
@@ -768,19 +800,29 @@ pub fn survey_checked(
 
 /// A first palette for the original (`survey::Survey`): the picture `picture` makes at `size`, smoothed by a
 /// 3 × 3 median, its colours reduced to at most `colours` by Wu's quantiser and each counted pixel given to the
-/// nearest. With `focus`, only the pixels in the focus boxes are counted, each once. The settings need no inks or
-/// blocks. The bytes of the original are taken.
+/// nearest. With `focus`, only the pixels in the focus boxes are counted, each once. `choice` says which of the
+/// colours found are written. The settings need no inks or blocks, but for `Choice::More`. The bytes of the
+/// original are taken.
 pub fn survey(
     original: Vec<u8>,
     settings: &Settings,
     size: Option<[u32; 2]>,
     colours: u32,
+    choice: Choice,
     focus: bool,
 ) -> Result<survey::Survey, Error> {
-    let regions = survey_checked(settings, size, colours, focus)?;
+    let regions = survey_checked(settings, size, colours, choice, focus)?;
     let smoothed = window::median3(&picture(original, settings, size)?);
     let counted = regions.map(|regions| survey::within(&regions, smoothed.width, smoothed.height));
-    Ok(survey::surveyed(&smoothed, counted.as_deref(), colours))
+    let found = survey::surveyed(&smoothed, counted.as_deref(), colours);
+    Ok(match choice {
+        Choice::All => found,
+        Choice::Accents(n) => survey::accents(&found, n as usize),
+        Choice::More(n) => {
+            let inks: Vec<[u8; 3]> = settings.inks.iter().map(|ink| ink.0).collect();
+            survey::more(&found, &inks, n as usize)
+        }
+    })
 }
 
 /// Refused before the original is read if the size is out of bounds.
