@@ -200,6 +200,13 @@ Suggested model: Sonnet 5.5 (workflow and docs, checked once deployed).
   was written, and `actions/deploy-pages` at v5.0.1 (2026-09-01); both MIT, read from their own repositories.
   The page names its build from `Cargo.lock`'s version (no binding gives it, as Stage 2 records): a release's
   version, checked against its tag, or `main`'s version and commit. The backlog's line goes when the plan closes.
+- 2026-12-17 — Stage 4 review, 75204bb..2ee01f0, thorough (deploy permissions): `/code-review high` found one
+  important issue, the `v*` tag rule the `github-pages` environment needs before a release can deploy, a setting
+  for the maintainer. The reviewer (Sonnet, high effort, 1 min 56 s, 55,148 tokens) rated it a Warning, with no
+  Critical and three Suggestions. Taken: a run started by hand builds `github.sha`; the workflow says that every
+  published release deploys, an older line's included, and that the deploy doesn't wait for `release.yml`. No
+  re-run: the Warning is a setting, not a code fix. Still open: the tag rule, the first deploy by hand from `main`
+  after merging, and the live page's check.
 
 ## Decisions
 - 2026-12-17 — The diff's white point, `score::DIFFERENCE_AT`, is 0.5 in Lab on `colour`'s scale: half of black
