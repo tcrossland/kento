@@ -4,6 +4,10 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
+### Added
+
+- `kento survey --accents N` chooses N of the surveyed colours to keep a picture's small, distinct shapes, and `--more N` chooses N to add to the settings' inks, the same choice on every machine.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added

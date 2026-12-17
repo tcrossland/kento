@@ -16,7 +16,6 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 ## Next
 
 ### Unscheduled
-- `kento survey --accents N`: choose N of the surveyed colours to keep a picture's accents, as comic-spec's `far_apart` and `further` choose them (the commonest first, then each time the colour whose share to the power .5 times its squared Oklab distance from the nearest chosen is greatest), with `libm` and a fixed order — feat — value: M, effort: M — why now: comic-spec makes that choice in Python with `**`, the platform's `pow`, which isn't correctly rounded on macOS, so a near tie can suggest other inks on macOS than on Linux from the same survey
 - Fuzz the untrusted readers: the JPEG and PNG headers and size limits, `kento draw`'s trace parser and `read_pgm`, each as a fuzz target with the fixtures as its seed corpus — chore — value: M, effort: M — why now: the invariants call originals, traces and grids untrusted, and only hand-made bad inputs test that; fuzzing moves no output byte. cargo-fuzz needs a nightly compiler, and its licence is to be read before it is added
 - `schema/settings.schema.json`: a JSON Schema for the settings every command reads, held to `settings::parse` by a test as `tests/schema.rs` holds the trace's schema (every fixture's settings pass, an unknown key is refused) — feat — value: M, effort: M — why now: the settings are documented only in `src/settings.rs`, so a caller finds a mistake only by running kento
 

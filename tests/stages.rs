@@ -415,8 +415,9 @@ fn score_hashed(case: &str, original: &str) -> Vec<(String, String)> {
     found
 }
 
-/// Runs `kento survey` on a curve case's original as comic-spec surveys it, 400 pixels wide: with 8 colours and
-/// with 64, and with 64 over its focus boxes where its settings have some. Gives each line of JSON with its hash.
+/// Runs `kento survey` on a curve case's original as comic-spec surveys it, 400 pixels wide: with 8 colours, with
+/// 64, and 8 accents of 64; and where its settings have focus boxes, with 64 over them and 2 more inks of those 64.
+/// Gives each line of JSON with its hash.
 fn survey_hashed(case: &str, original: &str) -> Vec<(String, String)> {
     let fixture = Path::new(FIXTURES).join("curves").join(case);
     let (settings, original) = (
@@ -428,19 +429,31 @@ fn survey_hashed(case: &str, original: &str) -> Vec<(String, String)> {
     let [width, height] = [0, 1].map(|i| read["frame"][i].as_u64().unwrap());
     // comic-spec's round(400·h/w), its halves to even; no fixture's frame gives a half
     let size = format!("400x{}", (800 * height + width) / (2 * width));
+    // each run's file, its flags, and the run whose colours it chooses among, if any
     let mut runs = vec![
-        ("8.json", vec!["--colours", "8"]),
-        ("64.json", vec!["--colours", "64"]),
+        ("8.json", vec!["--colours", "8"], None),
+        ("64.json", vec!["--colours", "64"], None),
+        (
+            "accents-8.json",
+            vec!["--colours", "64", "--accents", "8"],
+            Some("64.json"),
+        ),
     ];
     if read["curves"]["focus"]["boxes"]
         .as_array()
         .is_some_and(|b| !b.is_empty())
     {
-        runs.push(("focus-64.json", vec!["--colours", "64", "--focus"]));
+        runs.push(("focus-64.json", vec!["--colours", "64", "--focus"], None));
+        runs.push((
+            "focus-more-2.json",
+            vec!["--colours", "64", "--focus", "--more", "2"],
+            Some("focus-64.json"),
+        ));
     }
+    let mut written = std::collections::BTreeMap::new();
     let mut found: Vec<(String, String)> = runs
-        .into_iter()
-        .map(|(file, more)| {
+        .iter()
+        .map(|(file, more, _)| {
             let mut args = vec![
                 Path::new("survey"),
                 &settings,
@@ -455,22 +468,36 @@ fn survey_hashed(case: &str, original: &str) -> Vec<(String, String)> {
                 "survey-{case} {file}: {}",
                 String::from_utf8_lossy(&ran.stderr)
             );
-            // a line of JSON whose counts add up to the pixels counted
             let read: serde_json::Value = serde_json::from_slice(&ran.stdout).unwrap();
-            let counts: u64 = read["colours"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|c| c["pixels"].as_u64().unwrap())
-                .sum();
-            assert_eq!(
-                Some(counts),
-                read["pixels"].as_u64(),
-                "survey-{case} {file}"
-            );
+            written.insert(*file, read);
             (file.to_string(), sha256(&ran.stdout))
         })
         .collect();
+    for (file, _, among) in &runs {
+        let read = &written[file];
+        let colours = read["colours"].as_array().unwrap();
+        match among {
+            // some of the colours chosen among, with their counts, of the same pixels
+            Some(pool) => {
+                let pool = &written[pool];
+                assert_eq!(read["pixels"], pool["pixels"], "survey-{case} {file}");
+                let pool = pool["colours"].as_array().unwrap();
+                assert!(
+                    !colours.is_empty() && colours.iter().all(|c| pool.contains(c)),
+                    "survey-{case} {file}"
+                );
+            }
+            // counts that add up to the pixels counted
+            None => {
+                let counts: u64 = colours.iter().map(|c| c["pixels"].as_u64().unwrap()).sum();
+                assert_eq!(
+                    Some(counts),
+                    read["pixels"].as_u64(),
+                    "survey-{case} {file}"
+                );
+            }
+        }
+    }
     found.sort();
     found
 }

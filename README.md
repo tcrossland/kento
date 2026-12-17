@@ -102,10 +102,10 @@ wasmtime run --dir . kento.wasm score tests/fixtures/curves/jpeg-line-spray/sett
 
 Each prints a line of JSON, every score 0 for the same picture but `kept`, which is 1: `colour`, the root mean square difference in CIELAB times 100; `structure`, the structural dissimilarity, (1 − SSIM)/2; `accents`, `colour` over the original's most saturated hundredth; `focus`, over the settings' focus boxes, each scored on its own (the boxes together may cover at most four times the frame, each box and the frame counted with 5 pixels more every way); and `line`, how much of the original's line the trace's covers (`kept`) and how much of the trace's lies off it (`stray`).
 
-**A palette survey.** The original's colours at 400 pixels wide, smoothed by a 3 × 3 median and reduced to at most 8, as a first palette to choose inks from; then 64 colours over its focus boxes alone:
+**A palette survey.** The original's colours at 400 pixels wide, smoothed by a 3 × 3 median and reduced to at most 8, as a first palette to choose inks from; then 8 of 64 colours chosen for being far apart as well as common, so that a small shape in a colour of its own keeps an ink; then 2 colours to add to the settings' inks, chosen the same way from 64 over its focus boxes alone:
 
 ```bash
-wasmtime run --dir . kento.wasm survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 8 --size 400x267 && wasmtime run --dir . kento.wasm survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 64 --size 400x267 --focus
+wasmtime run --dir . kento.wasm survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 8 --size 400x267 && wasmtime run --dir . kento.wasm survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 64 --size 400x267 --accents 8 && wasmtime run --dir . kento.wasm survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 64 --size 400x267 --focus --more 2
 ```
 
 Each prints a line of JSON: `pixels`, how many were counted, and `colours`, lightest first, each `#RRGGBB` with its count of the pixels nearest it. The colours come from Wu's quantiser, which cuts the colour cube where the variance left is least, worked here in integers; colours alike in the top six bits of every channel share a box of the quantiser, though each pixel is counted under the colour nearest it.

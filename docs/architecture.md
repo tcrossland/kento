@@ -57,11 +57,12 @@ at it. The trace is drawn, and its line compared, before the original is read. W
 grid `pixels` sorts, painted in its inks, against the picture it was sorted from: what the inks and the smoothing
 cost before anything is traced. See [Scoring a trace](#scoring-a-trace).
 
-`kento survey <settings.json> <original> --colours N [--size WxH] [--focus]` suggests a first palette, as a line
-of JSON on standard output: the reference at the size asked for, the frame's if none is, smoothed by a 3 × 3
-median and reduced to at most N colours, each with the count of pixels nearest it, lightest first. With `--focus`
-only the pixels in the settings' focus boxes are counted. Its settings need no inks or blocks. See
-[Surveying a palette](#surveying-a-palette).
+`kento survey <settings.json> <original> --colours N [--size WxH] [--focus] [--accents N | --more N]` suggests a
+first palette, as a line of JSON on standard output: the reference at the size asked for, the frame's if none is,
+smoothed by a 3 × 3 median and reduced to at most N colours, each with the count of pixels nearest it, lightest
+first. With `--focus` only the pixels in the settings' focus boxes are counted. `--accents` writes some of those
+colours, chosen to keep the picture's accents, and `--more` some to add to the settings' inks. Its settings need
+no inks or blocks, but for `--more`. See [Surveying a palette](#surveying-a-palette).
 
 `kento measure <settings.json> <original> [--size WxH]` measures what kind of picture an original is, as a line of
 JSON on standard output: five numbers of the reference at the size asked for, the frame's if none is, its levels
@@ -335,6 +336,16 @@ them with ImageMagick's `-colors`, for a person to choose inks from.
 - **The counts** give each counted pixel to its nearest colour by squared distance in sRGB, the first among
   equals, worked once for each colour present. Colours left with no pixel are dropped, and the rest go lightest
   first, by luma in ten-thousandths, then by their bytes.
+- **The choice**, with `--accents N`, keeps at most N of the colours, as comic-spec's `far_apart` keeps them: the
+  commonest first, then each time the colour whose weight times its squared distance in Oklab from the nearest
+  colour chosen is greatest, its weight the square root of its share of the pixels counted. A graded ground
+  takes few of them and a small saturated shape takes one. A colour under 0.2% of the pixels is a speck and left
+  out, unless every colour is. The earlier colour wins a tie, and those kept stay lightest first with their
+  counts. `--more N`, as comic-spec's `further`, chooses the same way with the settings' inks counted as chosen
+  from the start and never offered, specks always left out, and writes the colours in the order chosen.
+  Oklab is the nearest ink's, with `libm`'s `pow` and `cbrt`, a share is one integer divided by another, and its
+  weight that share's `sqrt`; each score is only compared. On the curve fixtures, at 1 to 20 accents and 1 to 4
+  more inks, every choice is the one comic-spec's Python makes from the same colours.
 
 On the curve fixtures at 400 pixels wide and 8 colours, each of kento's colours is on average 1.8 to 5.2 ΔE from
 the nearest of ImageMagick's on the same picture. ImageMagick's quantiser is its own, and the shares differ more
@@ -387,7 +398,7 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 | `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; `picture`, the original rectified and resized, which `rectify` writes; `traced`, `score` and `mapped`, which draw a trace and score it, or score the ink grid; `survey`, a first palette; and `measure`, the kind measures |
 | `draw.rs` | A trace read and drawn: its path data parsed, flattened and filled even-odd by coverage, and its layers laid, or one layer's mask |
 | `score.rs` | The scores: colour in Lab, structure by SSIM, the accents, the focus boxes and the line |
-| `survey.rs` | A palette survey: Wu's quantiser in integers, each pixel counted to its nearest colour |
+| `survey.rs` | A palette survey: Wu's quantiser in integers, each pixel counted to its nearest colour, and the accents or more inks chosen from it |
 | `measure.rs` | The kind measures: chroma, the line's share, and the gradients' ranks and spread |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
 | `settings.rs` | The settings schema for every command and `parse`, which refuses an unknown key and checks every value before any pixel work |
@@ -525,7 +536,8 @@ platform does alike.
 - **Scores** use integers for every window sum and count, and floats only as above, summed in the order of the
   pixels. JSON's numbers are written by `serde_json`, whose shortest round-trip formatting (`ryu`) is pure Rust.
 - **The survey** is integer throughout: the quantiser's moments are integers and each comparison is made exactly
-  in 192 bits, and its JSON holds only integers and colours.
+  in 192 bits, and its JSON holds only integers and colours. The accents and more inks are chosen in floats
+  that are only compared, worked by IEEE 754's basic operations, `sqrt` and `libm`.
 - **The measures** are integers per pixel, their ranks found exactly from histograms; each becomes a float at its
   last division, and `spread` sums square roots in ascending order of the squares.
 - **Writing** uses the shortest netpbm header the format allows, so a picture is always the same bytes.
@@ -554,8 +566,9 @@ which is pure Rust.
   the spray alone where it has them, and hash each picture.
 - **The scoring cases** score each curve case's `trace-1.json` against its original, with `--line` where `pixels`
   finds a line, and its ink grid without a trace, and hash each line of JSON.
-- **The survey cases** survey each curve case's original at 400 pixels wide, with 8 and with 64 colours, and with
-  64 over its focus boxes where it has some, and hash each line of JSON.
+- **The survey cases** survey each curve case's original at 400 pixels wide, with 8 and with 64 colours and 8
+  accents of 64, and where it has focus boxes with 64 over them and 2 more inks of those, and hash each line of
+  JSON. A choice must be some of the colours it was chosen among, with their counts.
 - **The measure cases** measure each curve case's original at 600 pixels wide, as comic-spec does, and hash each
   line of JSON.
 - **The schema test**, `tests/schema.rs`, checks `schema/trace.schema.json` against JSON Schema 2020-12, every
