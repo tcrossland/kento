@@ -569,6 +569,58 @@ fn svg_refuses_a_trace_out_of_form_and_one_too_long_unread() {
     std::fs::remove_file(&long).unwrap();
 }
 
+/// A settings file over `MOST_SETTINGS_FILE` is refused for its size, even one cut inside a character at the bound,
+/// and before anything else is read.
+#[test]
+fn a_settings_file_over_its_most_bytes_is_refused() {
+    let dir = scratch("settings-size");
+    let most = kento::settings::MOST_SETTINGS_FILE as usize;
+    let least = br#"{"version": 1, "frame": [60, 40]}"#;
+    let (settings, out) = (dir.join("settings.json"), dir.join("out.ppm"));
+    let missing = dir.join("none.png");
+    let run = |args: &[&Path]| {
+        let ran = kento(args);
+        (ran.status.code(), String::from_utf8(ran.stderr).unwrap())
+    };
+    let rectify = |more: &[&str]| {
+        let mut args: Vec<&Path> = vec![
+            "rectify".as_ref(),
+            settings.as_path(),
+            missing.as_path(),
+            "-o".as_ref(),
+            out.as_path(),
+        ];
+        args.extend(more.iter().map(Path::new));
+        run(&args)
+    };
+    let padded = |bytes: usize, tail: &[u8]| {
+        let mut text = least.to_vec();
+        text.resize(bytes, b' ');
+        text.extend_from_slice(tail);
+        std::fs::write(&settings, text).unwrap();
+    };
+    // at the bound, it is read, and the missing original is what's refused
+    padded(most, b"");
+    let (code, said) = rectify(&[]);
+    assert_eq!(code, Some(1));
+    assert!(said.contains("none.png"), "{said}");
+    // one byte over, the settings are refused, in either form
+    padded(most + 1, b"");
+    let over = "settings: it is over 1048576 bytes";
+    assert_eq!(rectify(&[]), (Some(1), format!("kento: {over}\n")));
+    assert_eq!(
+        rectify(&["--errors", "json"]),
+        (
+            Some(1),
+            format!("{{\"refused\":\"settings\",\"message\":\"{over}\"}}\n")
+        )
+    );
+    // an é whose first byte is the last one read is refused for the size, not as text that isn't UTF-8
+    padded(most, "é}".as_bytes());
+    assert_eq!(rectify(&[]), (Some(1), format!("kento: {over}\n")));
+    assert!(!out.exists());
+}
+
 #[test]
 fn errors_json_writes_each_refusal_as_one_line_of_json() {
     let dir = scratch("errors-json");

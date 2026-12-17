@@ -16,7 +16,6 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 ## Next
 
 ### 0.3.0
-- Bound the settings file's size as `draw::MOST_TRACE_FILE` bounds a trace: `read` in `src/main.rs` reads it whole — debt — value: L, effort: L — why now: `schema/settings.schema.json` invites settings written by hand or by other callers, and the untrusted-input invariant names the original and the trace but not the settings, so a settings file is read whole however large
 - Measure whether dropping the spare copy of the ink grid in `blocks.rs` lowers the peak memory — debt — value: L, effort: L — why now: a measurement, small beside the rest of 0.3.0; the pixel-stage plan's Stage 7 review judged it unlikely to lower the peak, so change nothing unless it does
 
 ### Unscheduled

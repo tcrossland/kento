@@ -20,6 +20,10 @@ use crate::window::MOST_WINDOW;
 /// The one version of the settings kento reads.
 pub const VERSION: u32 = 1;
 
+/// The longest settings file read, in bytes. Settings are a few KB at most but for their boxes (`blocks.only`,
+/// `curves.focus`), which have no count; this holds some 40,000. A longer file is refused, unread past it.
+pub const MOST_SETTINGS_FILE: u64 = 1 << 20;
+
 /// The most pixels `blocks`, `key` or the corners' size may have: 100 megapixels. It is below what an original may
 /// have (`decode::MOST_PIXELS`), as the pixel work holds several pictures of these sizes at once.
 pub const MOST_SIZE_PIXELS: u64 = 100_000_000;
@@ -263,8 +267,19 @@ fn one() -> f64 {
     1.0
 }
 
+/// Refuses settings of more than `MOST_SETTINGS_FILE` bytes, before they are parsed.
+pub fn within_file(bytes: u64) -> Result<(), Error> {
+    if bytes > MOST_SETTINGS_FILE {
+        return Err(Error::Settings(format!(
+            "it is over {MOST_SETTINGS_FILE} bytes"
+        )));
+    }
+    Ok(())
+}
+
 /// The settings in a JSON text, refused unless every one is valid.
 pub fn parse(text: &str) -> Result<Settings, Error> {
+    within_file(text.len() as u64)?;
     let settings: Settings =
         serde_json::from_str(text).map_err(|e| Error::Settings(e.to_string()))?;
     checked(settings)
@@ -611,6 +626,16 @@ mod tests {
             Err(Error::Settings(why)) => why,
             other => panic!("expected a refusal, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn settings_over_their_most_bytes_are_refused() {
+        let padded = |bytes: u64| LEAST.to_string() + &" ".repeat(bytes as usize - LEAST.len());
+        assert!(parse(&padded(MOST_SETTINGS_FILE)).is_ok());
+        assert_eq!(
+            refused(&padded(MOST_SETTINGS_FILE + 1)),
+            "it is over 1048576 bytes"
+        );
     }
 
     #[test]
