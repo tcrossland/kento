@@ -484,3 +484,76 @@ fn draw_refuses_a_size_before_it_reads_the_trace_and_a_trace_too_long_unread() {
     // the file is sparse where the file system allows, but 257 MiB long all the same
     std::fs::remove_file(&long).unwrap();
 }
+
+#[test]
+fn score_refuses_what_it_can_before_it_reads_the_original() {
+    let dir = scratch("score-refused");
+    let (none, trace, line) = (
+        dir.join("none.jpg"),
+        dir.join("trace.json"),
+        dir.join("line.pgm"),
+    );
+    let settings: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(Path::new(FIXTURES).join("curves/png-line-spray/settings.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    let written = |name: &str, change: &dyn Fn(&mut serde_json::Value)| {
+        let mut changed = settings.clone();
+        change(&mut changed);
+        let path = dir.join(name);
+        std::fs::write(&path, changed.to_string()).unwrap();
+        path
+    };
+    let refused = |args: &[&Path]| {
+        let ran = kento(&[&[Path::new("score")], args].concat());
+        assert_eq!(ran.status.code(), Some(1), "{args:?}");
+        assert!(ran.stdout.is_empty());
+        String::from_utf8(ran.stderr).unwrap()
+    };
+    // a frame out of bounds, before the trace is read
+    let wide = written("wide.json", &|s| s["frame"] = serde_json::json!([16385, 1]));
+    assert_eq!(
+        refused(&[&wide, &none, &trace]),
+        "kento: the frame is 16385 × 1: it must be at most 16384 a side and 100000000 pixels in all\n"
+    );
+    // without a trace, settings that can't sort the pixels
+    let unsorted = written("unsorted.json", &|s| {
+        s.as_object_mut().unwrap().remove("blocks");
+    });
+    assert_eq!(
+        refused(&[&unsorted, &none]),
+        "kento: settings: inks and blocks are needed to sort the pixels\n"
+    );
+    // focus boxes covering more than four frames, with a trace and without
+    let boxed = written("boxed.json", &|s| {
+        let whole = serde_json::json!([0, 0, 600, 400]);
+        s["curves"]["focus"]["boxes"] =
+            serde_json::json!([whole, whole, whole, whole, [0, 0, 1, 1]]);
+    });
+    for args in [vec![boxed.as_path(), &none, &trace], vec![&boxed, &none]] {
+        assert_eq!(
+            refused(&args),
+            "kento: settings: curves.focus.boxes cover 1000521 pixels in all, each with 5 more every way for \
+             SSIM's windows, more than 4 times the frame's 250100 counted the same way: each box is scored on \
+             its own\n"
+        );
+    }
+    // a trace that can't be drawn, and a line too large, before the original is read
+    std::fs::write(&trace, r#"{"width":4,"height":4,"layers":[]}"#).unwrap();
+    let ok = written("ok.json", &|_| {});
+    assert_eq!(
+        refused(&[&ok, &none, &trace]),
+        "kento: trace: it has no layers\n"
+    );
+    std::fs::write(&trace, r##"{"width":4,"height":4,"layers":[{"name":"paper","fill":"#FFFFFF","d":"M0 0h4v4h-4z"}]}"##).unwrap();
+    let mut pgm = b"P5 16385 1 1\n".to_vec();
+    pgm.resize(pgm.len() + 16385, 0);
+    std::fs::write(&line, pgm).unwrap();
+    assert_eq!(
+        refused(&[&ok, &none, &trace, Path::new("--line"), &line]),
+        "kento: the line's size is 16385 × 1: it must be at most 16384 a side and 100000000 pixels in all\n"
+    );
+    // and then the original, which isn't there
+    assert!(refused(&[&ok, &none, &trace]).starts_with(&format!("kento: {}", none.display())));
+}

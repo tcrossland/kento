@@ -122,7 +122,7 @@ fn nearest_oklab(pixel: [f64; 3], inks: &[[f64; 3]]) -> u8 {
 }
 
 /// sRGB's decoding to linear light, for each of the 256 values.
-fn linear_table() -> [f64; 256] {
+pub(crate) fn linear_table() -> [f64; 256] {
     let mut table = [0.0; 256];
     for (v, linear) in table.iter_mut().enumerate() {
         let u = v as f64 / 255.0;
@@ -137,7 +137,7 @@ fn linear_table() -> [f64; 256] {
 
 /// An sRGB colour in Oklab (Ottosson, 2020), with the coefficients and the order of sums of comic-spec's
 /// `in_oklab`. Its `** (1 / 3)` is `libm::cbrt` here: a cube root that is the same on every platform.
-fn in_oklab(rgb: [u8; 3], linear: &[f64; 256]) -> [f64; 3] {
+pub(crate) fn in_oklab(rgb: [u8; 3], linear: &[f64; 256]) -> [f64; 3] {
     let (r, g, b) = (
         linear[rgb[0] as usize],
         linear[rgb[1] as usize],

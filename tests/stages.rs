@@ -362,6 +362,58 @@ fn draw_hashed(case: &str) -> Vec<(String, String)> {
     found
 }
 
+/// Runs `kento score` on a curve case: its `trace-1.json` against its original, with the line `pixels` finds as
+/// `--line` where it finds one, and the ink grid without a trace. Gives each line of JSON with its hash.
+fn score_hashed(case: &str, original: &str) -> Vec<(String, String)> {
+    let fixture = Path::new(FIXTURES).join("curves").join(case);
+    let (settings, original) = (
+        fixture.join("settings.json"),
+        Path::new(FIXTURES).join(original),
+    );
+    let dir = scratch(&format!("score-{case}"));
+    let ran = kento(&[
+        Path::new("pixels"),
+        &settings,
+        &original,
+        Path::new("-o"),
+        &dir,
+    ]);
+    assert!(
+        ran.status.success(),
+        "score-{case}: {}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    let (trace, line) = (fixture.join("trace-1.json"), dir.join("line.pgm"));
+    let mut runs = vec![("mapped.json", vec![settings.as_path(), &original])];
+    let mut traced = vec![settings.as_path(), &original, &trace];
+    if line.exists() {
+        traced.extend([Path::new("--line"), &line]);
+    }
+    runs.push(("trace.json", traced));
+    let mut found: Vec<(String, String)> = runs
+        .into_iter()
+        .map(|(file, paths)| {
+            let mut args = vec![Path::new("score")];
+            args.extend(paths);
+            let ran = kento(&args);
+            assert!(
+                ran.status.success(),
+                "score-{case} {file}: {}",
+                String::from_utf8_lossy(&ran.stderr)
+            );
+            // a line of JSON, its numbers finite
+            let read: serde_json::Value = serde_json::from_slice(&ran.stdout).unwrap();
+            assert!(
+                read["colour"].as_f64().is_some(),
+                "score-{case} {file}: {read}"
+            );
+            (file.to_string(), sha256(&ran.stdout))
+        })
+        .collect();
+    found.sort();
+    found
+}
+
 /// Each file in `dir` with its hash, in name order.
 fn hashes_in(dir: &Path) -> Vec<(String, String)> {
     let mut files: Vec<_> = std::fs::read_dir(dir)
@@ -510,10 +562,14 @@ fn every_stage_hashes_as_recorded() {
     let drawn = curve_cases()
         .into_iter()
         .map(|(case, _)| (format!("draw-{case}"), draw_hashed(&case)));
+    let scored = curve_cases()
+        .into_iter()
+        .map(|(case, original)| (format!("score-{case}"), score_hashed(&case, &original)));
     let found: String = pixels
         .chain(curves)
         .chain(rectified)
         .chain(drawn)
+        .chain(scored)
         .flat_map(|(name, files)| {
             files
                 .into_iter()

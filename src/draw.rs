@@ -97,6 +97,16 @@ pub fn drawn(text: &[u8], size: Option<[u32; 2]>, mask: Option<&str>) -> Result<
     drawn_within(text, size, mask, MOST_DRAW_STEPS)
 }
 
+/// The layer named `name` alone, at `size`, as `drawn` draws it with a mask, or none if the trace has no layer of
+/// that name.
+pub fn drawn_layer(text: &[u8], size: [u32; 2], name: &str) -> Result<Option<Grey>, Error> {
+    match drawn_or_none(text, Some(size), Some((name, false)), MOST_DRAW_STEPS)? {
+        Some(Picture::Mask(mask)) => Ok(Some(mask)),
+        Some(Picture::Colour(_)) => unreachable!("a mask is drawn as one"),
+        None => Ok(None),
+    }
+}
+
 /// `drawn` within `most` steps, which the tests make small.
 fn drawn_within(
     text: &[u8],
@@ -104,6 +114,18 @@ fn drawn_within(
     mask: Option<&str>,
     most: u64,
 ) -> Result<Picture, Error> {
+    let drawn = drawn_or_none(text, size, mask.map(|name| (name, true)), most)?;
+    Ok(drawn.expect("a missing layer is refused when it is needed"))
+}
+
+/// `drawn` within `most` steps, the mask's layer named with whether it is needed: a layer that is needed and
+/// missing is refused, and one that isn't needed and is missing draws nothing.
+fn drawn_or_none(
+    text: &[u8],
+    size: Option<[u32; 2]>,
+    mask: Option<(&str, bool)>,
+    most: u64,
+) -> Result<Option<Picture>, Error> {
     if let Some(size) = size {
         size_checked("the size", size)?;
     }
@@ -157,17 +179,20 @@ fn drawn_within(
     };
     let mut canvas = Canvas::new(&trace, size, most);
     match mask {
-        Some(name) => {
+        Some((name, needed)) => {
             let mut named = trace.layers.iter().filter(|l| l.name == name);
-            let layer = named
-                .next()
-                .ok_or_else(|| Error::Asked(format!("the trace has no layer named {name}")))?;
+            let Some(layer) = named.next() else {
+                return match needed {
+                    true => Err(Error::Asked(format!("the trace has no layer named {name}"))),
+                    false => Ok(None),
+                };
+            };
             if named.next().is_some() {
                 return Err(Error::Trace(format!("two layers are named {name}")));
             }
             canvas.cover(layer)?;
             let coverage = canvas.coverage(|c| ((255 * c + FULL / 2) >> 17) as u8);
-            Ok(Picture::Mask(Grey::new(size[0], size[1], coverage)))
+            Ok(Some(Picture::Mask(Grey::new(size[0], size[1], coverage))))
         }
         None => {
             // before the first layer, nothing: black, which a trace's paper covers
@@ -176,7 +201,7 @@ fn drawn_within(
                 canvas.cover(layer)?;
                 canvas.lay(&mut picture, fill)?;
             }
-            Ok(Picture::Colour(Rgb::new(size[0], size[1], picture)))
+            Ok(Some(Picture::Colour(Rgb::new(size[0], size[1], picture))))
         }
     }
 }
@@ -1023,6 +1048,13 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert_eq!(said, "trace: two layers are named paper");
+        // a layer that may be missing draws nothing when it is, and as the mask does when it isn't
+        assert_eq!(drawn_layer(text.as_bytes(), [4, 4], "line"), Ok(None));
+        let layer = drawn_layer(text.as_bytes(), [4, 4], "ink0")
+            .unwrap()
+            .unwrap();
+        assert_eq!(layer.data, mask(&text, [4, 4], "ink0"));
+        assert!(drawn_layer(twice.as_bytes(), [4, 4], "paper").is_err());
     }
 
     #[test]

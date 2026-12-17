@@ -1,6 +1,6 @@
 # Plan: the advisory measures   (approved 2026-12-16)
 
-**Status:** in progress — Stage 2 of 6
+**Status:** in progress — Stage 3 of 6
 
 ## Goal
 
@@ -50,7 +50,7 @@ and `blocks` optional reaches past `settings.rs` and `lib.rs`.
 - Acceptance: the Definition of Done; the new hashes the same on every CI platform and in Wasm; no existing hash
   moved.
 
-## Stage 2 — Drawing a trace   [current]
+## Stage 2 — Drawing a trace   [done]
 Suggested model: Opus 5.5 (fixed-point coverage, flattening and the bounds on untrusted input are design
 choices). Sonnet 5.5 would do once the rasteriser's design is written down.
 - [x] `kento draw <trace.json> -o <picture.ppm> [--size WxH]`: a trace kento writes (schema version 1; a `grade`
@@ -68,21 +68,21 @@ choices). Sonnet 5.5 would do once the rasteriser's design is written down.
 - Acceptance: a square, a hole and a disc drawn to hand-worked coverage; hashes the same everywhere; the fixture
   traces drawn and looked at beside rsvg-convert's.
 
-## Stage 3 — Scores   [not started]
+## Stage 3 — Scores   [current]
 Suggested model: Opus 5.5 (Lab and SSIM defined in floats every platform agrees on, and how they are written).
-- [ ] `kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>]`, JSON on standard output
-- [ ] The reference: Stage 1 at the frame's size. The trace: drawn by Stage 2
-- [ ] `colour`: RMSE in CIELAB (D65), normalised as ImageMagick documents, times 100; sRGB to linear by a table
+- [x] `kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>]`, JSON on standard output
+- [x] The reference: Stage 1 at the frame's size. The trace: drawn by Stage 2
+- [x] `colour`: RMSE in CIELAB (D65), normalised as ImageMagick documents, times 100; sRGB to linear by a table
       made with `libm::pow`, `f(t)` by `libm::cbrt`
-- [ ] `structure`: DSSIM, (1 − SSIM)/2, with Gaussian 11 × 11 weights (σ 1.5) in fixed point, window sums in
+- [x] `structure`: DSSIM, (1 − SSIM)/2, with Gaussian 11 × 11 weights (σ 1.5) in fixed point, window sums in
       integers, per channel then the mean
-- [ ] `accents`: `colour` over the reference's most saturated 1% after a 3 × 3 median, by Oklab chroma, the
+- [x] `accents`: `colour` over the reference's most saturated 1% after a 3 × 3 median, by Oklab chroma, the
       earlier pixel first among equals
-- [ ] `focus`: over `curves.focus.boxes`, colour as the root mean square and structure as the mean, weighted by
+- [x] `focus`: over `curves.focus.boxes`, colour as the root mean square and structure as the mean, weighted by
       area
-- [ ] `--line`: `kept` and `stray` against the trace's line drawn at the mask's size, each dilated by a disk of
+- [x] `--line`: `kept` and `stray` against the trace's line drawn at the mask's size, each dilated by a disk of
       radius 1.5 thousandths of the width (at least 1), tested in integers
-- [ ] Without a trace: the picture mapped to the inks at the blocks size against `3-blocks-sized.ppm`
+- [x] Without a trace: the picture mapped to the inks at the blocks size against `3-blocks-sized.ppm`
       (comic-spec's `mapped_colour` and `mapped_focus`)
 - Acceptance: identical pictures score 0; hand-worked cases for each score; the JSON's bytes hashed and the same
   everywhere; the fixtures' scores set beside ImageMagick's in Deviations.
@@ -202,6 +202,85 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   unit, 13 command line, 15 curves, 2 schema, 9 stages), no stage hash moved; `cargo clippy --all-targets -- -D
   warnings`, the same for `wasm32-wasip2`, and `cargo fmt --check` clean. In Wasm: the unit tests under Wasmtime
   51.0.1 passed (211 and 11), and the stage and curve tests on `kento.wasm` passed against the same hashes.
+- 2026-12-17, Stage 2 — merged as PR #25 (23c3c0f) once CI passed on 44f9790: Linux x86_64 and aarch64 and
+  Wasm, so the 20 `draw-` hashes are the same on every platform.
+- 2026-12-17, Stage 3 — SSIM's four factors are made in `f64` from exact `u64` pieces (the window sums' products
+  and differences), each converted once, rather than each factor an exact `i128` made `f64` once, as planned:
+  converting 128-bit integers took 3.6 s of a 100-megapixel score. Identical windows still give exactly 1, as
+  each pair of factors is made by the same steps.
+- 2026-12-17, Stage 3 — the accents' 3 × 3 median is a network of 19 exchanges (`score::median3`), not
+  `window::median`, whose histogram took 4.6 s at 100 megapixels. A test checks the two give the same bytes.
+- 2026-12-17, Stage 3 — added: settings whose focus boxes cover more than four times the frame's area in all are
+  refused before the original is read, by `score` with or without a trace. Nothing bounded the boxes' count, and
+  each is scored as a picture of its own. (Amended after the review: at first once the frame, which refused two
+  overlapping boxes `trace` accepts. Amended after the re-run: each box and the frame are counted with 5 pixels
+  more every way.)
+- 2026-12-17, Stage 3 — `kento score` scored beside ImageMagick 7: the same two pictures (kento's reference and
+  drawing at the frame's size) through comic-spec's own `difference` and `line_difference`, ImageMagick's in
+  brackets. Every score matches to the digits comic-spec prints, but for two that differ by 0.01:
+
+  | Case | colour | structure | accents | line kept, stray |
+  |---|---|---|---|---|
+  | jpeg-line-spray | 9.75 (9.75) | 0.2229 (0.2229) | 14.20 (14.20) | 0.914, 0.000 (0.914, 0.000) |
+  | jpeg-only | 10.58 (10.58) | 0.2586 (0.2586) | 15.59 (15.59) | |
+  | progressive | 8.93 (8.93) | 0.2411 (0.2411) | 11.70 (11.70) | |
+  | jpeg-444 | 8.06 (8.06) | 0.2182 (0.2182) | 12.74 (12.74) | |
+  | jpeg-grey | 8.66 (8.66) | 0.2156 (0.2156) | 6.37 (6.37) | |
+  | png-line-spray | 6.54 (6.53) | 0.0771 (0.0771) | 1.58 (1.59) | 0.868, 0.000 (0.868, 0.000) |
+  | png-no-windows | 5.27 (5.27) | 0.0710 (0.0710) | 1.58 (1.59) | |
+  | png-discs | 2.93 (2.93) | 0.0225 (0.0225) | 10.84 (10.84) | |
+- 2026-12-17, Stage 3 — checks on the tree of 890f916: `cargo build --release` clean; `cargo test` 262 passed
+  (221 unit, 14 command line, 16 curves, 2 schema, 9 stages); `KENTO_BLESS=1 cargo test --release --test stages`
+  added 16 `score-` hashes and moved none; `cargo clippy --all-targets -- -D warnings`, the same for
+  `wasm32-wasip2`, and `cargo fmt --check` clean. In Wasm: the unit tests under Wasmtime 51.0.1 passed (221 and
+  12), and the stage and curve tests on `kento.wasm` passed against the same hashes. The README's commands ran as
+  written on `kento.wasm`. The 100-megapixel timings and Wasm memory are in the architecture page.
+- 2026-12-17, Stage 3 — review of 23c3c0f..82e613f, thorough (`high`): `/code-review` at `high` (in this
+  session, five nits), then `minnel:code-reviewer` on `sonnet` (937 s, 145,882 tokens). No Critical findings.
+  Four Warnings: the architecture page understates the Wasm memory (a flat 16-bit RGBA PNG of 150 megapixels
+  needs 3.5 GiB, not a little over half of 4 GiB); its decision that a score's work depends only on the frame is
+  false for the trace (layers times pixels, and `--line` draws twice); CLAUDE.md doesn't name `kento score`;
+  and the README and `--help` say every score is 0 for the same picture, where `kept` is 1. Suggestions: unit
+  tests for the ink grid's box scaling, `stray`'s direction and a box's least pixel; the focus-area bound
+  undocumented; comic-spec's line disk rounds r to hundredths; and the `expect` on the JSON guards nothing.
+- 2026-12-17, Stage 3 — the review's findings, all fixed:
+  - The line's r is now comic-spec's, `f"{max(1.0, 1.5 * w / 1000):.2f}"`, rounded from the `f64`'s exact
+    value in integers; it equals Python's at every width from 1 to 16,384, and at width 1331, where r is 2.00,
+    ImageMagick through comic-spec's `line_difference` keeps a line two rows off and kento now does too. No stage
+    hash moved: the fixtures' masks are narrow enough that r is 1 either way.
+  - The focus boxes may cover four times the frame in all. The architecture page's timings are measured again
+    with four boxes over the whole frame, and with a flat 16-bit RGBA PNG of 150 megapixels for the most memory:
+    3,456 MiB in `kento.wasm`.
+  - CLAUDE.md, the README and `--help` name `kento score`, `kept`'s 1, the boxes' bound and the second drawing
+    `--line` makes; the decision on work limits is amended.
+  - Unit tests for the ink grid's box scaling, `stray`'s direction and a box under a pixel; the reviewer's three
+    surviving mutants, one of them a box's least pixel, now each fail one. `score` checks in debug builds that
+    each score is finite, and the `expect` on the JSON says what it guards.
+  - Checks on the tree of e147ecc: `cargo build --release` clean; `cargo test` 264 passed (223 unit, 14 command line,
+    16 curves, 2 schema, 9 stages); clippy native and `wasm32-wasip2`, and `cargo fmt --check`, clean; the Wasm
+    unit tests (223 and 12) and the stage and curve tests on `kento.wasm` passed.
+- 2026-12-17, Stage 3 — review re-run of 445d1a8..d9937ea, thorough (`high`): `/code-review` at `high` (in this
+  session, four nits), then `minnel:code-reviewer` on `sonnet` (830 s, 73,147 tokens). No Critical findings; the
+  first review's fixes confirmed, ten mutants killed, the reach equal to Python's at every width, and the table's
+  native JPEG rows measured again within 0.4 s. One Warning: the focus bound counts area, but a box's SSIM costs
+  per row whatever its width, so 40,000 boxes 1 pixel wide and 10,000 tall, within the bound, took 185 s
+  natively against the table's 62 s. Suggestions: the 25 s a box adds holds for the trace rows only; the
+  `--line` mask's size is checked after the colour drawing, not before anything is drawn as CLAUDE.md says;
+  CLAUDE.md's edited lines unwrapped; a mutant counted twice in the plan; "which" ambiguous in the README; and
+  the finiteness comment wider than its check.
+- 2026-12-17, Stage 3 — the re-run's findings fixed in 6246418 and checked against them by hand (the review's one
+  re-run is spent):
+  - Each focus box and the frame are counted with 5 pixels more every way, SSIM's window reach. Four whole-frame
+    boxes still pass. At the bound, on the 100-megapixel JPEG with its trace and `--line`: 3,640 boxes 1 × 10,000
+    take 36.2 s natively and 68.9 s in `kento.wasm`, the same JSON; 3,640 boxes 10,000 × 1 take 24.3 s; and
+    3,312,400 boxes of 1 pixel take 22.3 s. One thin box more is refused. A unit test refuses seven thin boxes
+    covering 28 of a frame's 32 pixels.
+  - The `--line` mask's size is checked before the trace is drawn; the architecture page gives the ink grid's
+    cost a box apart from the trace's; CLAUDE.md's edited lines are rewrapped; the plan's mutant count, the
+    README's "which" and the `main.rs` comment are corrected.
+  - Checks on 6246418: `cargo build --release` clean; `cargo test` 264 passed (223 unit, 14 command line,
+    16 curves, 2 schema, 9 stages); clippy native and `wasm32-wasip2`, and `cargo fmt --check`, clean; the Wasm
+    unit tests (223 and 12) and the stage and curve tests on `kento.wasm` passed. No stage hash moved.
 
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
@@ -221,5 +300,19 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   and a pixel laid or emptied, 40 a point read and scaled, 12 a line and 6 a cell piece — because one count then
   bounds the time whichever work a trace asks for: 2^32 steps take at most 4.8 s there, as `MOST_VISITS` does for
   the curve stage. (Amended after the review: the first weights left out reading and scaling the points.)
+- 2026-12-17 — A score's windows are centred on every pixel, the picture's edge pixels repeated beyond it, as
+  ImageMagick's edge virtual pixels do — because a focus box may be smaller than a window, and every box must have
+  a score.
+- 2026-12-17 — A score's focus boxes may cover the frame four times in all, overlaps counted each time — because
+  each is scored as a picture of its own, and a bound on their total area bounds the work they add, while boxes
+  that overlap, or a box over the whole frame beside others, still pass. Each box and the frame are counted with
+  the 5 pixels SSIM's windows reach beyond them every way, because a box's structure costs a row's margin
+  whatever its width: by area alone, 40,000 boxes a pixel wide and 10,000 tall passed and took 185 s natively.
+  (Amended after the review: at first once. Amended after the re-run: the margin.)
+- 2026-12-17 — `kento score` has no work limit of its own beyond those of the frame, the focus boxes and the
+  drawing — because its pixel work is set by the frame and the boxes, both bounded by the settings, and the trace's
+  drawing is held to `MOST_DRAW_STEPS` as `kento draw`'s is (at 100 megapixels, 21 layers), twice with `--line`,
+  which draws the line layer again. (Amended after the review: it said the trace's content set none of the work.)
+  At 100 megapixels, with four boxes over the whole frame, it takes 62 s natively and 145 s in `kento.wasm`.
 
 ## Corrections

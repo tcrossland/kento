@@ -14,6 +14,7 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
        kento trace <settings.json> <original> -o <trace.json>
        kento rectify <settings.json> <original> -o <picture.ppm> [--size WxH]
        kento draw <trace.json> -o <picture.ppm> [--size WxH] [--mask <layer>]
+       kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>]
        kento --help | --version
 
   pixels    decode an original, rectify it (its region, corners, levels and saturation), resize it
@@ -57,7 +58,21 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             --size is not given: each layer filled even-odd over the ones below it, its edges
             anti-aliased, the same bytes on every machine. Each axis is scaled on its own. The trace
             must be in the form kento writes. The size is held to rectify's bounds
-  --mask    draw only the named layer, as a PGM of how much of each pixel it covers, 0 to 255";
+  --mask    draw only the named layer, as a PGM of how much of each pixel it covers, 0 to 255
+  score     score a trace against its original, as a line of JSON on standard output: the trace drawn
+            at the frame's size against the original rectified at it, each 0 for the same picture
+            but kept, which is 1.
+            colour is the root mean square difference in CIELAB, times 100; structure is the
+            structural dissimilarity, (1 - SSIM)/2; accents is colour over the original's most
+            saturated hundredth; focus, when the settings' curves have focus boxes, is colour and
+            structure over them, each box scored on its own; the boxes may cover at most four times
+            the frame in all, each box and the frame counted with 5 pixels more every way. Without a trace it scores the ink grid pixels sorts, painted in its
+            inks, against the picture it was sorted from: colour, and focus's colour
+  --line    the original's line, a PGM such as pixels writes, set where a pixel is over half its
+            largest value: line gives how much of it the trace's line layer, drawn at its size,
+            covers (kept) and how much of the trace's lies off it (stray), within 1.5 thousandths of
+            its width rounded to hundredths, as comic-spec gives ImageMagick. The trace is drawn a
+            second time for its line";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq)]
@@ -95,6 +110,12 @@ enum Asked {
         size: Option<[u32; 2]>,
         mask: Option<String>,
     },
+    Score {
+        settings: PathBuf,
+        original: PathBuf,
+        trace: Option<PathBuf>,
+        line: Option<PathBuf>,
+    },
 }
 
 /// A search for the finest trace within a budget: its bytes, and the finest coarseness it tries.
@@ -121,6 +142,8 @@ struct Parsed {
     finest: Option<f64>,
     /// The layer that followed `--mask`.
     mask: Option<String>,
+    /// The mask that followed `--line`.
+    line: Option<PathBuf>,
 }
 
 /// What a command takes besides its paths and `-o`.
@@ -134,6 +157,8 @@ struct Takes {
     size: bool,
     /// Whether the command takes `--mask`.
     mask: bool,
+    /// Whether the command takes `--line`.
+    line: bool,
 }
 
 /// What `pixels` and `trace` take: `--stages` alone, which `trace` then refuses.
@@ -142,13 +167,14 @@ const PLAIN: Takes = Takes {
     more: false,
     size: false,
     mask: false,
+    line: false,
 };
 
 /// A command's arguments read. `out_is` names what `-o` takes.
 fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, String> {
     let (mut paths, mut out, mut stages, mut work, mut size) =
         (Vec::new(), None, None, false, None);
-    let (mut budget, mut finest, mut mask) = (None, None, None);
+    let (mut budget, mut finest, mut mask, mut line) = (None, None, None, None);
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         let mut value = |option: &str, what: &str| {
@@ -201,6 +227,7 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
                     .ok_or("--mask needs a layer's name")?;
                 mask = Some(name.to_string());
             }
+            Some("--line") if takes.line => line = Some(value("--line", "mask")?),
             _ if is_option(arg) => {
                 return Err(format!("unknown option {}", arg.to_string_lossy()));
             }
@@ -216,6 +243,7 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
         budget,
         finest,
         mask,
+        line,
     })
 }
 
@@ -390,6 +418,46 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 mask,
             })
         }
+        Some("score") => {
+            let Parsed {
+                paths,
+                out,
+                stages,
+                line,
+                ..
+            } = parsed(
+                &args[1..],
+                "file",
+                Takes {
+                    line: true,
+                    ..PLAIN
+                },
+            )?;
+            if stages.is_some() {
+                return Err("score keeps no stages".into());
+            }
+            if out.is_some() {
+                return Err("score writes to standard output, and takes no -o".into());
+            }
+            let count = paths.len();
+            let mut paths = paths.into_iter();
+            let (Some(settings), Some(original), trace, None) =
+                (paths.next(), paths.next(), paths.next(), paths.next())
+            else {
+                return Err(format!(
+                    "score takes a settings file, an original and perhaps a trace; {count} paths given"
+                ));
+            };
+            if trace.is_none() && line.is_some() {
+                return Err("--line scores a trace's line: give the trace".into());
+            }
+            Ok(Asked::Score {
+                settings,
+                original,
+                trace,
+                line,
+            })
+        }
         Some(_) => Err(format!("unknown command {}", args[0].to_string_lossy())),
     }
 }
@@ -538,6 +606,60 @@ fn draw(
     std::fs::write(out, bytes).map_err(|e| format!("{}: {e}", out.display()))
 }
 
+/// A trace scored against its original, or without one the ink grid against its picture, as a line of JSON on
+/// standard output.
+fn score(
+    settings: &Path,
+    original: &Path,
+    trace: Option<&Path>,
+    line: Option<&Path>,
+) -> Result<(), String> {
+    let settings = settings_at(settings)?;
+    let failed = |e: Error| e.to_string();
+    let written = match trace {
+        Some(trace) => {
+            // before the trace and the original are read, which may be large
+            let frame = kento::picture_size(&settings, None).map_err(failed)?;
+            let boxes = kento::focus_boxes(&settings);
+            kento::score::focus_checked(boxes, frame).map_err(failed)?;
+            let text = read_at_most(trace, kento::draw::MOST_TRACE_FILE)?;
+            let line = match line {
+                Some(path) => {
+                    let bytes = read_at_most(path, MOST_GRID_BYTES)?;
+                    let name = path.display().to_string();
+                    let (mask, most) = kento::netpbm::read_pgm(&name, bytes).map_err(failed)?;
+                    let bits = mask
+                        .data
+                        .iter()
+                        .map(|&v| u8::from(2 * u16::from(v) > u16::from(most)));
+                    Some(kento::raster::Grey::new(
+                        mask.width,
+                        mask.height,
+                        bits.collect(),
+                    ))
+                }
+                None => None,
+            };
+            let traced = kento::traced(&settings, &text, line.as_ref()).map_err(failed)?;
+            drop(text);
+            let original = read_at_most(original, MOST_BYTES)?;
+            let scores = kento::score(original, &settings, traced).map_err(failed)?;
+            serde_json::to_string(&scores)
+        }
+        None => {
+            kento::sortable(&settings).map_err(failed)?;
+            let boxes = kento::focus_boxes(&settings);
+            kento::score::focus_checked(boxes, settings.frame).map_err(failed)?;
+            let original = read_at_most(original, MOST_BYTES)?;
+            serde_json::to_string(&kento::mapped(original, &settings).map_err(failed)?)
+        }
+    };
+    // a struct of numbers always serialises, a non-finite one as null; `score` and `mapped` check in debug
+    // builds that the colour, structure and accents scores are finite
+    println!("{}", written.expect("scores serialise"));
+    Ok(())
+}
+
 /// What fitting a layer took, as a line of JSON. A layer's name is plain letters, digits, `-` and `_`, as the
 /// settings check, so it is written as it stands.
 fn effort_line(name: &str, effort: &kento::trace::Effort) -> String {
@@ -603,6 +725,17 @@ fn main() -> ExitCode {
             size,
             mask,
         }) => finished(draw(&trace, &out, size, mask.as_deref())),
+        Ok(Asked::Score {
+            settings,
+            original,
+            trace,
+            line,
+        }) => finished(score(
+            &settings,
+            &original,
+            trace.as_deref(),
+            line.as_deref(),
+        )),
         Err(why) => {
             eprintln!("kento: {why}\n\n{USAGE}");
             ExitCode::from(2)
@@ -938,6 +1071,62 @@ mod tests {
                     "--size takes a width and a height as WxH, such as 400x269, not {size}"
                 ))
             );
+        }
+    }
+
+    #[test]
+    fn score_takes_settings_an_original_and_perhaps_a_trace_and_a_line() {
+        assert_eq!(
+            asked(&args("score s.json o.jpg t.json --line l.pgm")),
+            Ok(Asked::Score {
+                settings: "s.json".into(),
+                original: "o.jpg".into(),
+                trace: Some("t.json".into()),
+                line: Some("l.pgm".into()),
+            })
+        );
+        assert_eq!(
+            asked(&args("score s.json o.jpg")),
+            Ok(Asked::Score {
+                settings: "s.json".into(),
+                original: "o.jpg".into(),
+                trace: None,
+                line: None,
+            })
+        );
+        for (line, said) in [
+            (
+                "score s.json",
+                "score takes a settings file, an original and perhaps a trace; 1 paths given",
+            ),
+            (
+                "score s.json o.jpg t.json u.json",
+                "score takes a settings file, an original and perhaps a trace; 4 paths given",
+            ),
+            (
+                "score s.json o.jpg --line l.pgm",
+                "--line scores a trace's line: give the trace",
+            ),
+            (
+                "score s.json o.jpg t.json -o out.json",
+                "score writes to standard output, and takes no -o",
+            ),
+            (
+                "score s.json o.jpg t.json --stages",
+                "score keeps no stages",
+            ),
+            (
+                "score s.json o.jpg t.json --size 4x4",
+                "unknown option --size",
+            ),
+            (
+                "score s.json o.jpg t.json --line",
+                "--line needs a mask (write ./-name for one whose name starts with -)",
+            ),
+            // only score takes a line
+            ("draw t.json -o d.ppm --line l.pgm", "unknown option --line"),
+        ] {
+            assert_eq!(asked(&args(line)).unwrap_err(), said, "{line}");
         }
     }
 

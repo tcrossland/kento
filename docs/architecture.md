@@ -7,7 +7,7 @@ change must keep are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reason
 the Decisions sections of the [pixel-stage plan](plans/archive/pixel-stage.md) and the
 [curve-fitting plan](plans/archive/curve-fitting.md).
 
-Last updated 2026-12-17, with both stages, `kento trace`, the coarseness search, `kento rectify` and `kento draw`
+Last updated 2026-12-17, with both stages, `kento trace`, the coarseness search, `kento rectify`, `kento draw` and `kento score`
 complete, hashed, and checked in Wasm too. The measures that guide a person's choice of settings are being
 added ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md)).
 
@@ -39,6 +39,12 @@ and height. Each axis is scaled on its own, so the picture is the size asked for
 one layer's coverage alone, 0 to 255, as a PGM. Every step is integer, so it draws the same bytes everywhere; on
 the curve fixtures it differs from `rsvg-convert`'s drawing by less than 0.2 levels in 255 on average, at the
 edges. See [Drawing a trace](#drawing-a-trace).
+
+`kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>]` scores a trace against the original it
+was traced from, as a line of JSON on standard output: the trace drawn at the frame's size against the reference
+at it. The trace is drawn, and its line compared, before the original is read. Without a trace it scores the ink
+grid `pixels` sorts, painted in its inks, against the picture it was sorted from: what the inks and the smoothing
+cost before anything is traced. See [Scoring a trace](#scoring-a-trace).
 
 The trace's format is kento's ([ADR 0001](design/0001-kento-owns-the-trace-format.md)), and
 [`schema/trace.schema.json`](../schema/trace.schema.json) defines it: a width and a height, and layers from the
@@ -221,14 +227,73 @@ empty ones. A refusal quotes at most 64 characters of the trace's own text, esca
 The last row is the most memory a drawing holds: every layer is parsed and held before the first is drawn, and
 the shortest layer is 37 bytes. That is about a third of `kento.wasm`'s 4 GiB.
 
+## Scoring a trace
+
+`src/score.rs` measures how far one picture is from another, each score 0, or for the line's `kept` 1, when the
+two are the same. Floats use `+ − × ÷`, `sqrt` and `libm`, in the order of the pixels.
+
+- **`colour`** is the root mean square difference in CIELAB, times 100. Each pixel goes to linear light by a
+  table made with `libm::pow`, to XYZ by the sRGB primaries, and to Lab against D65 white, with `libm::cbrt` and
+  CIE's own ε and κ. Its channels are scaled as ImageMagick stores Lab, L over 100 and a and b over 255, and the
+  mean is over the three channels and every pixel.
+- **`structure`** is the structural dissimilarity, (1 − SSIM)/2. SSIM is taken a channel at a time on the 8-bit
+  values, with k1 0.01 and k2 0.03, over Gaussian windows of 11 × 11 with σ 1.5, its weights
+  `round(1024 · exp(−i²/4.5))`. Every pixel is a window's centre, the picture's edge pixels repeated beyond it.
+  The windows' sums are integers, and so are their products, each made an `f64` once. The mean is over every pixel
+  of each channel, then over the channels. Identical windows give exactly 1.
+- **`accents`** is `colour` over the reference's most saturated hundredth of its pixels (rounded halves to even,
+  at least one), by Oklab chroma after a 3 × 3 median, the earlier pixel first among equals. The colours are
+  counted, and only those present are put in Oklab.
+- **`focus`** scores each of the settings' focus boxes as a picture of its own, its ends rounded halves to even
+  and cut to the picture: `colour` as the root of the area-weighted mean square, `structure` as the
+  area-weighted mean. Without a trace, the boxes are first scaled to the ink grid's size. Settings whose boxes
+  cover more than four times the frame's area in all, overlaps counted each time, are refused
+  (`score::MOST_FOCUS_FRAMES`), as each box adds its area to the work. A box and the frame are each counted with
+  5 pixels more every way, the reach of SSIM's windows, since a box's structure costs a row's margin whatever its
+  width: boxes a pixel wide would otherwise cost three times four whole boxes.
+- **`line`** compares the original's line, a mask such as `pixels` writes, with the trace's `line` layer drawn at
+  the mask's size, a pixel set where it covers at least half: the trace is read and drawn a second time, its own
+  `MOST_DRAW_STEPS` again. A pixel is near a line within r = 1.5 thousandths of the width, at least 1, as
+  comic-spec gives it to ImageMagick's disk: `f"{max(1.0, 1.5 * w / 1000):.2f}"`, the `f64` rounded to hundredths
+  from its exact binary value, halves to even. With r in hundredths the test is `10,000 · d² ≤ r²`, which keeps
+  what ImageMagick's disk keeps, `d² ≤ ⌊r²⌋`. `d²` comes from an exact squared
+  Euclidean distance transform in integers, Felzenszwalb and Huttenlocher's two passes, so its time doesn't grow
+  with r. `kept` is the share of the original's line near the trace's, and `stray` the share of the trace's far
+  from the original's.
+
+On the curve fixtures kento's scores match ImageMagick's `compare` (RMSE in Lab, DSSIM, and comic-spec's accents
+and line sums) on the same two pictures to the precision comic-spec prints, but for two that differ by 0.01.
+
+A score's time and memory grow with the frame and the focus boxes, both bounded by the settings' limits. At the
+largest, measured on macOS aarch64 with the release binary and `kento.wasm` under Wasmtime, the Wasm memory being
+the least `max-memory-size` the run needs, to 64 MiB:
+
+| Run | Native | `kento.wasm` |
+|---|---|---|
+| A trace on a 100-megapixel frame from a JPEG of noise, four focus boxes each over all of it, and a 100-megapixel line | 62.4 s, 2.67 GB | 144.5 s, 2,368 MiB |
+| The same from a flat 16-bit RGBA PNG of 150 megapixels | 44.3 s, 4.10 GB | 57.6 s, 3,456 MiB |
+| The ink grid at 100 megapixels from the JPEG, four focus boxes each over all of it | 38.3 s, 2.55 GB | 116.7 s, 1,920 MiB |
+| The ink grid at 100 megapixels from the PNG | 9.6 s, 4.00 GB | 11.9 s, 3,008 MiB |
+
+The JPEG is 10,000 × 10,000 pixels of noise, the most colours the accents can count, and its runs are the
+slowest. Each box over the whole frame adds about 10 s natively and 25 s in `kento.wasm` to a trace's score,
+  and about 4 s and 19 s to the ink grid's, which scores only its colour. The PNG is 12,000 ×
+12,500, the most pixels kento decodes, in PNG's widest form, and its runs hold the most memory: 3,456 MiB of
+`kento.wasm`'s 4 GiB, most of it the decoded original.
+
+Boxes as thin as the bound allows cost less than four whole ones. With the JPEG's trace and line, 3,640 boxes
+1 pixel wide and 10,000 tall take 36.2 s natively and 68.9 s in `kento.wasm`; as many 10,000 wide and 1 tall
+take 24.3 s; and 3,312,400 boxes of 1 pixel take 22.3 s.
+
 ## Modules
 
 The crate is a library, `src/lib.rs`, with a thin command line in front, `src/main.rs`.
 
 | Module | What it holds |
 |---|---|
-| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; and `picture`, the original rectified and resized, which `rectify` writes |
+| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; `picture`, the original rectified and resized, which `rectify` writes; and `traced`, `score` and `mapped`, which draw a trace and score it, or score the ink grid |
 | `draw.rs` | A trace read and drawn: its path data parsed, flattened and filled even-odd by coverage, and its layers laid, or one layer's mask |
+| `score.rs` | The scores: colour in Lab, structure by SSIM, the accents, the focus boxes and the line |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
 | `settings.rs` | The settings schema for every command and `parse`, which refuses an unknown key and checks every value before any pixel work |
 | `decode.rs` | JPEG and PNG to 8-bit RGB, with the size limits |
@@ -362,6 +427,8 @@ platform does alike.
   threshold is read to a hundredth of a percent and compared without division.
 - **Drawing** is integer throughout: each number read as a whole number of units, each point scaled and each
   flattened point rounded once, and each pixel's area summed and laid in integers.
+- **Scores** use integers for every window sum and count, and floats only as above, summed in the order of the
+  pixels. JSON's numbers are written by `serde_json`, whose shortest round-trip formatting (`ryu`) is pure Rust.
 - **Writing** uses the shortest netpbm header the format allows, so a picture is always the same bytes.
 
 The standard library's `f64::sin`, `exp`, `powf` and the like call the platform's maths library, whose results
@@ -383,6 +450,8 @@ which is pure Rust.
   drift from Python unnoticed. `tests/curves.rs` adds each case without and with a focus, and the refusals.
 - **The drawing cases** draw each curve case's `trace-1.json` at its own size and at 333 × 250, and the line and
   the spray alone where it has them, and hash each picture.
+- **The scoring cases** score each curve case's `trace-1.json` against its original, with `--line` where `pixels`
+  finds a line, and its ink grid without a trace, and hash each line of JSON.
 - **The schema test**, `tests/schema.rs`, checks `schema/trace.schema.json` against JSON Schema 2020-12, every
   fixture trace against the schema, and that the schema refuses what kento never writes.
 - **CI** (`.github/workflows/ci.yml`) runs format, lint, the release build, and the tests in debug and in
