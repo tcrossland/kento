@@ -8,6 +8,7 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 - `kento survey --accents N` chooses N of the surveyed colours to keep a picture's small, distinct shapes, and `--more N` chooses N to add to the settings' inks, the same choice on every machine.
 - `schema/settings.schema.json`: a JSON Schema for the settings, to check a settings file before running kento.
+- `kento svg <trace.json> -o <picture.svg>` writes a trace as a standalone SVG, each layer a path filled even-odd.
 
 ## [0.2.0] - 2026-12-17
 

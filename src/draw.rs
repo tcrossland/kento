@@ -63,18 +63,18 @@ const DECIMALS: u32 = 4;
 /// A trace as `schema/trace.schema.json` defines it, version 1.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Trace {
-    width: u64,
-    height: u64,
-    layers: Vec<Layer>,
+pub(crate) struct Trace {
+    pub(crate) width: u64,
+    pub(crate) height: u64,
+    pub(crate) layers: Vec<Layer>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Layer {
-    name: String,
-    fill: String,
-    d: String,
+pub(crate) struct Layer {
+    pub(crate) name: String,
+    pub(crate) fill: String,
+    pub(crate) d: String,
 }
 
 /// What `drawn` made: the trace in colour, or one layer's coverage.
@@ -211,6 +211,16 @@ fn read(text: &[u8]) -> Result<(Trace, Vec<Ink>), Error> {
         })?);
     }
     Ok((trace, fills))
+}
+
+/// The trace whose JSON is `text`, every part of it checked to the schema's form, its path data included: what
+/// `drawn` reads, without drawing it.
+pub(crate) fn formed(text: &[u8]) -> Result<Trace, Error> {
+    let (trace, _) = read(text)?;
+    for layer in &trace.layers {
+        walk(layer, |_| Ok(()))?;
+    }
+    Ok(trace)
 }
 
 /// The first `most` characters of `text`, escaped as Rust escapes a string's, and how long it is if that is not
@@ -790,8 +800,12 @@ mod tests {
         }
     }
 
+    /// Why `draw` refused the trace, which `svg` must refuse with the same words.
     fn refused(text: &str) -> String {
-        drawn(text.as_bytes(), None, None).unwrap_err().to_string()
+        let said = drawn(text.as_bytes(), None, None).unwrap_err().to_string();
+        let svg = crate::svg::svg(text.as_bytes()).unwrap_err().to_string();
+        assert_eq!(svg, said, "svg and draw refuse it differently");
+        said
     }
 
     #[test]
@@ -989,6 +1003,7 @@ mod tests {
         // what the schema allows: a run of one command, negative numbers without a space, a lone 0
         let text = trace(4, 4, &[("#000000", "M0 0l1 0 1 1-.5 2-1.5-3z")]);
         drawn(text.as_bytes(), None, None).unwrap();
+        crate::svg::svg(text.as_bytes()).unwrap();
     }
 
     #[test]
@@ -1057,13 +1072,11 @@ mod tests {
             refused(r#"{"width":4,"height":4,"layers":[]}"#),
             "trace: it has no layers"
         );
-        // too far off the canvas
+        // too far off the canvas, which svg, drawing nothing, takes
         let far = trace(4, 4, &[("#000000", "M0 0h99999999999z")]);
-        assert!(
-            refused(&far).contains("too far from the canvas"),
-            "{}",
-            refused(&far)
-        );
+        let said = drawn(far.as_bytes(), None, None).unwrap_err().to_string();
+        assert!(said.contains("too far from the canvas"), "{said}");
+        crate::svg::svg(far.as_bytes()).unwrap();
     }
 
     #[test]
@@ -1096,14 +1109,19 @@ mod tests {
                 .to_string(),
             "the size is 0 × 4: it has no area"
         );
-        assert!(refused(&text).contains("the trace's own size is 20000 × 4"));
+        let undrawn = |text: &str| drawn(text.as_bytes(), None, None).unwrap_err().to_string();
+        assert!(undrawn(&text).contains("the trace's own size is 20000 × 4"));
         // a side past a u32 is named as it is
-        let text = trace(1 << 40, 4, &[]);
+        let large = trace(1 << 40, 4, &[]);
         assert!(
-            refused(&text).starts_with("the trace's own size is 1099511627776 × 4: it must be"),
+            undrawn(&large).starts_with("the trace's own size is 1099511627776 × 4: it must be"),
             "{}",
-            refused(&text)
+            undrawn(&large)
         );
+        // a size is a drawing's, so svg, drawing nothing, takes both
+        for text in [text, large] {
+            crate::svg::svg(text.as_bytes()).unwrap();
+        }
     }
 
     #[test]

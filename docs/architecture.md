@@ -10,8 +10,8 @@ are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larg
 [advisory measures](plans/archive/advisory-measures.md).
 
 Last updated 2026-12-17, with both stages, `kento trace`, the coarseness search, `kento rectify`, `kento draw`,
-`kento score`, `kento survey` and `kento measure` complete, hashed, and checked in Wasm too: the measures that
-guide a person's choice of settings ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md)).
+`kento svg`, `kento score`, `kento survey` and `kento measure` complete, hashed, and checked in Wasm too: the
+measures that guide a person's choice of settings ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md)).
 
 ## Two stages
 
@@ -56,6 +56,14 @@ and height. Each axis is scaled on its own, so the picture is the size asked for
 one layer's coverage alone, 0 to 255, as a PGM. Every step is integer, so it draws the same bytes everywhere; on
 the curve fixtures it differs from `rsvg-convert`'s drawing by less than 0.2 levels in 255 on average, at the
 edges. See [Drawing a trace](#drawing-a-trace).
+
+`kento svg <trace.json> -o <picture.svg>` writes a trace as a standalone SVG: each layer a path with its fill and
+`fill-rule="evenodd"`, in a view box of the trace's width and height. The bytes are those comic-spec's `svg`
+wrote, so it can stand in for it. It reads the trace as `draw` does, path data included (`draw::formed`), and
+refuses with the same message what a plain `draw` refuses as out of form (`draw --mask` reads only its layer's
+path data). In that form no fill or path data holds a byte
+XML would need escaped, and names aren't written. It draws nothing, so the bounds that are a drawing's (the size,
+`MOST_DRAW_STEPS`, a point's reach) don't apply.
 
 `kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>]` scores a trace against the original it
 was traced from, as a line of JSON on standard output: the trace drawn at the frame's size against the reference
@@ -226,7 +234,8 @@ measured as the scores are below:
 1. **Reading.** The file is refused over `MOST_TRACE_FILE` (the path data a trace may hold, 256 MiB, and a
    mebibyte more), and read no further. The JSON must be the schema's: at least one layer, its names plain, its
    fills in capitals, and its numbers in their shortest form with at most four decimals, each read as a whole
-   number of 10^-4 units. A number past 64 bits is refused as too long.
+   number of 10^-4 units. A number past 64 bits is refused as too long. `read` checks the JSON and `walk` the path
+   data's grammar, a step at a time, which `kento svg` uses too.
 2. **Scaling.** Each point is scaled to 1/256 of a pixel, `x × W × 256 / (width × 10^4)`, rounded once. A point,
    control points included, more than 2^32 pixels from the canvas is refused.
 3. **Flattening.** A cubic becomes n lines at even steps of its parameter, n the least power of two that keeps
@@ -403,6 +412,7 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 |---|---|
 | `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; `picture`, the original rectified and resized, which `rectify` writes; `traced`, `score` and `mapped`, which draw a trace and score it, or score the ink grid; `survey`, a first palette; and `measure`, the kind measures |
 | `draw.rs` | A trace read and drawn: its path data parsed, flattened and filled even-odd by coverage, and its layers laid, or one layer's mask |
+| `svg.rs` | A trace, read as `draw` reads it, written as a standalone SVG |
 | `score.rs` | The scores: colour in Lab, structure by SSIM, the accents, the focus boxes and the line |
 | `survey.rs` | A palette survey: Wu's quantiser in integers, each pixel counted to its nearest colour, and the accents or more inks chosen from it |
 | `measure.rs` | The kind measures: chroma, the line's share, and the gradients' ranks and spread |
@@ -584,8 +594,8 @@ which is pure Rust.
   refuses, which the schema must pass.
 - **The fuzz targets**, in `fuzz/`, feed arbitrary bytes to the three readers of untrusted input: `decode`
   (an original, JPEG or PNG), `draw` (a trace, drawn at 64 × 48, so the time goes to the parser and the
-  drawing's steps) and `read_pgm` (a grid). Each ignores the reader's `Result`, so only a panic, an input that
-  takes over 10 seconds, or memory over 4 GiB fails. cargo-fuzz builds them optimised, with overflow checks and
+  drawing's steps, and written as an SVG) and `read_pgm` (a grid). Each ignores the reader's `Result`, so only a
+  panic, an input that takes over 10 seconds, or memory over 4 GiB fails. cargo-fuzz builds them optimised, with overflow checks and
   debug assertions on and AddressSanitizer. They are a crate of their own, so `libfuzzer-sys` stays out of
   kento's dependencies; CI checks that its `Cargo.lock` pins kento's own versions of the crates they share, and
   says how to remake it after a release or a dependency update. `.github/workflows/fuzz.yml` pins the nightly

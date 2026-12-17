@@ -14,6 +14,7 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
        kento trace <settings.json> <original> -o <trace.json>
        kento rectify <settings.json> <original> -o <picture.ppm> [--size WxH]
        kento draw <trace.json> -o <picture.ppm> [--size WxH] [--mask <layer>]
+       kento svg <trace.json> -o <picture.svg>
        kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>]
        kento survey <settings.json> <original> --colours N [--size WxH] [--focus]
                     [--accents N | --more N]
@@ -62,6 +63,8 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             anti-aliased, the same bytes on every machine. Each axis is scaled on its own. The trace
             must be in the form kento writes. The size is held to rectify's bounds
   --mask    draw only the named layer, as a PGM of how much of each pixel it covers, 0 to 255
+  svg       write a trace as a standalone SVG, each layer a path with its fill, filled even-odd, in
+            a view box of its width and height. The trace must be in the form kento writes
   score     score a trace against its original, as a line of JSON on standard output: the trace drawn
             at the frame's size against the original rectified at it, each 0 for the same picture
             but kept, which is 1.
@@ -133,6 +136,10 @@ enum Asked {
         out: PathBuf,
         size: Option<[u32; 2]>,
         mask: Option<String>,
+    },
+    Svg {
+        trace: PathBuf,
+        out: PathBuf,
     },
     Score {
         settings: PathBuf,
@@ -493,6 +500,18 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 mask,
             })
         }
+        Some("svg") => {
+            let Parsed {
+                paths, out, stages, ..
+            } = parsed(&args[1..], "file", PLAIN)?;
+            if stages.is_some() {
+                return Err("svg keeps no stages".into());
+            }
+            let [trace] = <[PathBuf; 1]>::try_from(paths)
+                .map_err(|given| format!("svg takes one path, a trace; {} given", given.len()))?;
+            let out = out.ok_or("svg needs -o <picture.svg>")?;
+            Ok(Asked::Svg { trace, out })
+        }
         Some("score") => {
             let Parsed {
                 paths,
@@ -764,6 +783,13 @@ fn draw(
     std::fs::write(out, bytes).map_err(|e| format!("{}: {e}", out.display()))
 }
 
+/// The trace written as an SVG.
+fn svg(trace: &Path, out: &Path) -> Result<(), String> {
+    let text = read_at_most(trace, kento::draw::MOST_TRACE_FILE)?;
+    let written = kento::svg::svg(&text).map_err(|e| e.to_string())?;
+    std::fs::write(out, written).map_err(|e| format!("{}: {e}", out.display()))
+}
+
 /// A trace scored against its original, or without one the ink grid against its picture, as a line of JSON on
 /// standard output.
 fn score(
@@ -921,6 +947,7 @@ fn main() -> ExitCode {
             size,
             mask,
         }) => finished(draw(&trace, &out, size, mask.as_deref())),
+        Ok(Asked::Svg { trace, out }) => finished(svg(&trace, &out)),
         Ok(Asked::Score {
             settings,
             original,
@@ -1518,6 +1545,29 @@ mod tests {
             asked(&args("rectify s.json o.jpg -o r.ppm --mask line")),
             Err("unknown option --mask".into())
         );
+    }
+
+    #[test]
+    fn svg_takes_a_trace_and_a_file() {
+        assert_eq!(
+            asked(&args("svg t.json -o t.svg")),
+            Ok(Asked::Svg {
+                trace: "t.json".into(),
+                out: "t.svg".into(),
+            })
+        );
+        for (line, said) in [
+            (
+                "svg t.json u.json -o t.svg",
+                "svg takes one path, a trace; 2 given",
+            ),
+            ("svg t.json", "svg needs -o <picture.svg>"),
+            ("svg t.json -o t.svg --stages", "svg keeps no stages"),
+            ("svg t.json -o t.svg --size 4x4", "unknown option --size"),
+            ("svg t.json -o t.svg --mask line", "unknown option --mask"),
+        ] {
+            assert_eq!(asked(&args(line)).unwrap_err(), said, "{line}");
+        }
     }
 
     #[test]
