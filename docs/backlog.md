@@ -16,7 +16,7 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 ## Next
 
 ### 0.3.0
-- Measure whether dropping the spare copy of the ink grid in `blocks.rs` lowers the peak memory — debt — value: L, effort: L — why now: a measurement, small beside the rest of 0.3.0; the pixel-stage plan's Stage 7 review judged it unlikely to lower the peak, so change nothing unless it does
+- Nothing left: what 0.3.0 planned is in the changelog's Unreleased section.
 
 ### Unscheduled
 - Centreline strokes: a thin line traced along its middle as one stroked path with a width, in place of two filled edges, with its curves and joins fitted — feat — value: M, effort: H — why now: when comic-spec takes up its item for centrelines, which waits on kento; it extends the trace's format (ADR 0001), so it needs a new schema version and an ADR. comic-spec's version 2 is graded layers (a `grade` where other layers have a `fill`), so a stroke needs version 3 whichever comes first; the graded layers below can follow it, or share its plan as an earlier stage
