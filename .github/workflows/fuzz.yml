@@ -60,10 +60,13 @@ jobs:
       - name: Fuzz ${{ matrix.target }} for five minutes, seeded with the test fixtures
         env:
           TARGET: ${{ matrix.target }}
+        # -verbosity=0 drops the line libFuzzer prints for each input it keeps or shrinks, tens of thousands in
+        # five minutes; a failure's report and the path of the input saved are still printed, and the run's
+        # totals at the end
         run: |
           mkdir -p "fuzz/corpus/$TARGET"
           cargo +"$NIGHTLY" fuzz run "$TARGET" "fuzz/corpus/$TARGET" tests/fixtures -- \
-            -max_total_time=300 -rss_limit_mb=4096 -timeout=10
+            -max_total_time=300 -rss_limit_mb=4096 -timeout=10 -verbosity=0 -print_final_stats=1
       - name: Minimise the corpus before it is cached, so it doesn't grow from run to run
         env:
           TARGET: ${{ matrix.target }}
