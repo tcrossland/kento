@@ -51,9 +51,14 @@ jobs:
         # version kento's lock pins, kento's own included, or the fuzzer would test code kento doesn't ship
         shell: bash
         run: |
-          pairs() { awk '/^name = /{n=$3} /^version = /{print n, $3}' "$1" | sort -u; }
-          names=$(pairs Cargo.lock | cut -d' ' -f1 | sort -u)
-          stale=$(comm -13 <(pairs Cargo.lock) <(pairs fuzz/Cargo.lock | grep -Fwf <(echo "$names")))
+          # a version is a package's only after its name: the lock's own `version = 4` comes before any
+          stale=$(awk '
+            /^name = / { name = $3; next }
+            /^version = / && name != "" {
+              if (FILENAME == "Cargo.lock") { pinned[name " " $3] = 1; known[name] = 1 }
+              else if ((name in known) && !((name " " $3) in pinned)) print name, $3
+              name = ""
+            }' Cargo.lock fuzz/Cargo.lock)
           if [ -n "$stale" ]; then
             echo "fuzz/Cargo.lock pins versions kento's Cargo.lock doesn't:"
             echo "$stale"
