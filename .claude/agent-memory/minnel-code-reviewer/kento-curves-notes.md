@@ -14,7 +14,7 @@ Stage 1 (boundary) verified on 6790a9c, Stage 2 (loops) on cefdf03, both 2026-12
 - `float_roundtrip`: the unit test `a_float_is_read_as_the_double_its_text_names` really guards it.
 - Loops port matches Python's `loops`: 2,861 layers of random grids through the binary (2 to 256 inks, masks),
   no difference. To check: `git -C ../comic-spec show <sha>:scripts/trace_art.py` into the scratchpad and import
-  it with `importlib` (put it in `sys.modules` first). `tests/fixtures/loops/make.py` regenerates byte-equal in a
+  it with `importlib` (put it in `sys.modules` first). `tests/fixtures/curves/make.py` regenerates byte-equal in a
   copy of `tests/` (Python 3.15.3).
 - A loop's start corner never holds two edges (exhaustive to 4 x 5 and 5 x 4), so the start branch for two in
   `walk` is never taken; it mirrors Python's `ends.pop()`.

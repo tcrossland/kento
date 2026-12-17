@@ -20,8 +20,8 @@ See [[kento-review-notes]].
 - The peak at large settings is the resize's between-passes buffer, not sorting, so the `moded.clone()` in
   `blocks::sorted` with no `only` (declined at Stage 4) doesn't set the peak.
 - The settings file is still read unbounded (`read` in src/main.rs).
-- To compare with a base commit: `git archive <sha> | tar -x` into a scratch folder, `cargo build --offline
-  --release`. Craft PNGs with stdlib zlib; no PIL needed.
+- To compare with a base commit, build a scratch copy ([[kento-review-notes]], Habits). Craft PNGs with stdlib
+  zlib; no PIL needed.
 - Memory ceilings written in the plan were understated at three reviews that measured (pixel Stage 3 and 7,
   curve Stage 2): the author measures typical worst cases, so build the adversarial one.
 - Curve stage, cefdf03 (2026-12-16): a 16,384 x 6,103 comb (top row plus every other column) is one loop of 1e8

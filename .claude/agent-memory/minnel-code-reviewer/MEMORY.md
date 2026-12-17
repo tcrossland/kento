@@ -8,7 +8,7 @@
 - [kento wasm notes](kento-wasm-notes.md) — Stage 5 stage hashes for curves, Wasm CI job, KENTO_WASM harness, bless mutation, dated 2026-12-16
 - [kento rectify notes](kento-rectify-notes.md) — Stage 1 rectify/optional inks: pre-read checks, memory, doc-staleness spots, dated 2026-12-16
 - [kento search notes](kento-search-notes.md) — coarseness search vs lone runs fuzz, make.py regen, tiny --finest assert, dated 2026-12-16
-- [kento draw notes](kento-draw-notes.md) — Stage 2 draw: reference check, fold artefact, Wasm time and memory beyond doc, mutants, dated 2026-12-17
-- [kento score notes](kento-score-notes.md) — Stage 3 score: IM and SSIM checks, Wasm memory beyond doc, draw-step limit, mutants, dated 2026-12-17
-- [kento survey notes](kento-survey-notes.md) — Stage 4 survey: Wu port vs Python, focus-box cost bound gap, overflow check, mutants, dated 2026-12-17
-- [kento measure notes](kento-measure-notes.md) — Stage 5 measure: IM re-check method, edge sizes, memory/Wasm least, surviving median3 mutant, dated 2026-12-17
+- [kento draw notes](kento-draw-notes.md) — Stage 2 draw: reference check, fold artefact, fuzz, memory of many layers, checked-add lesson, dated 2026-12-17
+- [kento score notes](kento-score-notes.md) — Stage 3 score: IM and SSIM checks, memory at 150 MP, draw-step limit, box-margin lesson, dated 2026-12-17
+- [kento survey notes](kento-survey-notes.md) — Stage 4 survey: Wu port vs Python, focus-box bound at the picture's size, overflow check, dated 2026-12-17
+- [kento measure notes](kento-measure-notes.md) — Stage 5 measure: IM re-check method, edge sizes, memory/Wasm least, bare settings, dated 2026-12-17
