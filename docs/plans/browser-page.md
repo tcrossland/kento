@@ -27,7 +27,7 @@ Suggested model: Sonnet 5.5 (prose from settled decisions).
 - [x] ADR 0004, the engine, with its alternatives — files: `docs/design/0004-*.md`
 - Acceptance: a light review finds nothing Critical.
 
-## Stage 1 — Difference pictures: `kento score --diff` and `kento compare`   [current — in review]
+## Stage 1 — Difference pictures: `kento score --diff` and `kento compare`   [current — reviewed, to merge]
 Suggested model: Opus 5.5. The diff's scale is a judgement, the command reads untrusted input, and its output is
 held to an invariant.
 
@@ -128,6 +128,15 @@ Suggested model: Sonnet 5.5 (workflow and docs, checked once deployed).
   warnings` (native and `--target wasm32-wasip2`) and `cargo build --release`: clean. `cargo test`: 315 passed
   (258 unit, 18 bins, 24 curves, 6 schema, 9 stages). `kento.wasm` under Wasmtime, `--test stages --test curves`:
   33 passed.
+- 2026-12-17 — Stage 1 review. `/code-review high` on 849d58c..bd072d6: one important finding, `compare`'s
+  memory, and two nits. `minnel:code-reviewer`, thorough, same range: 6 min 17 s, 106,834 tokens, no Critical,
+  two Warnings (compare's memory unrecorded and the architecture's claim of a drawing's most now false; a
+  misplaced doc comment) and four Suggestions, all but `share` for a hand-built zero-area `Compared` fixed in
+  0daf2c1. The reviewer measured compare's worst case at 2.50 GB natively, 1.6 times one drawing, not twice; I
+  measured it again (2.50 GB, and 2,304 MiB of Wasm memory against 1,536 MiB for one drawing), and the code
+  stays as it is, the bound recorded in the architecture. Checks on the tree of 0daf2c1: fmt and clippy clean,
+  `cargo test --release` 315 passed. Light re-run on bd072d6..c979b3f: 13 s, 22,514 tokens, nothing Critical or
+  Warning; its one Suggestion, a wording, is taken.
 
 ## Decisions
 - 2026-12-17 — The diff's white point, `score::DIFFERENCE_AT`, is 0.5 in Lab on `colour`'s scale: half of black

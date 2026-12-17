@@ -313,7 +313,8 @@ aarch64 with the release binary and `kento.wasm` under Wasmtime, the Wasm memory
 | `draw`, one such file at 10,000 × 10,000 | 1.45 GB | 1,536 MiB |
 | `compare`, two such files at 10,000 × 10,000 | 2.50 GB | 2,304 MiB |
 
-That is the most memory any command that draws holds, some 56% of `kento.wasm`'s 4 GiB.
+On the largest inputs the limits allow, that is the most memory any command that draws holds, some 56% of
+`kento.wasm`'s 4 GiB.
 
 ## Scoring a trace
 
