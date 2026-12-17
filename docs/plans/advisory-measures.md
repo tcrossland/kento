@@ -1,6 +1,6 @@
 # Plan: the advisory measures   (approved 2026-12-16)
 
-**Status:** in progress — Stage 4 of 6
+**Status:** in progress — Stage 5 of 6
 
 ## Goal
 
@@ -87,7 +87,7 @@ Suggested model: Opus 5.5 (Lab and SSIM defined in floats every platform agrees 
 - Acceptance: identical pictures score 0; hand-worked cases for each score; the JSON's bytes hashed and the same
   everywhere; the fixtures' scores set beside ImageMagick's in Deviations.
 
-## Stage 4 — Palette survey   [current]
+## Stage 4 — Palette survey   [done]
 Suggested model: Opus 5.5 (the quantiser's integer form and its ties). Sonnet 5.5 if Wu's quantiser ports
 directly.
 - [x] `kento survey <settings.json> <original> --size WxH --colours N [--focus]`, JSON on standard output
@@ -99,7 +99,7 @@ directly.
 - Acceptance: a picture of N flat colours gives them back exactly; hashes the same everywhere; the fixtures'
   palettes set beside ImageMagick's in Deviations.
 
-## Stage 5 — Kind measures   [not started]
+## Stage 5 — Kind measures   [current]
 Suggested model: Sonnet 5.5 for the code; Opus 5.5 for the re-check if any artwork's kind moves.
 - [ ] `kento measure <settings.json> <original> --size WxH`, JSON on standard output, all five measures
 - [ ] `colour`: the median of HCL chroma, max − min of the channels, in integers
@@ -340,6 +340,8 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   15 command line, 17 curves, 2 schema, 9 stages), no hash moved; clippy native and `wasm32-wasip2`, and
   `cargo fmt --check`, clean; the Wasm unit tests (236 and 13) and the stage and curve tests on `kento.wasm`
   passed. The fixes are checked against the findings by hand: no Critical finding, so no re-run is due.
+- 2026-12-17, Stage 4 — merged as PR #27 (e75a18c) once CI passed on 52cdbfb: Linux x86_64 and aarch64 and
+  Wasm, so the 18 `survey-` hashes are the same on every platform.
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
   trace is half of every score, and `--levels` decides on the structure score; with rsvg's raster neither is the
