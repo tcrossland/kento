@@ -482,6 +482,7 @@ function unreadable(start) {
   if (at(0, "RIFF") && at(8, "AVI ")) return video;
   if (at(0, "RIFF") && at(8, "WEBP")) return "That's a WebP picture; kento takes JPEG and PNG. Save it as a PNG, then open that.";
   if (at(0, "GIF8")) return "That's a GIF; kento takes JPEG and PNG. Save the frame you want as a PNG, then open that.";
+  if (/^\s*</.test(String.fromCharCode(...start.slice(0, 12)))) return "That's a web page, not a picture. If it's a page with the picture in it, right-click the picture, choose Copy Image Address, and give that instead.";
   return "That isn't a picture this page can read: kento takes JPEG and PNG.";
 }
 
@@ -558,7 +559,7 @@ async function fetched(address) {
     response = await fetch(address, { mode: "cors", credentials: "omit" });
   } catch {
     throw new Error(
-      "Couldn't read a picture at that address: the site can't be reached, or doesn't let other pages read its files (it sends no CORS header). The address must be the picture file itself, a JPEG or PNG; or download the picture and open the file.",
+      "Couldn't read that address: the site can't be reached, or doesn't let other pages read it (it sends no CORS header). If it's a page with the picture in it, right-click the picture, choose Copy Image Address, and give that instead. Or download the picture and open the file.",
     );
   }
   if (!response.ok) throw new Error(`The site answered ${response.status} ${response.statusText}.`);

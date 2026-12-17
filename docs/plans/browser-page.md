@@ -223,6 +223,13 @@ Suggested model: Sonnet 5.5 (workflow and docs, checked once deployed).
   AVIF or HEIC; a fetch shows the MiB it has so far. The same check runs on a file opened from the disc. Two
   messages given within 60 ms could show the older one, its timer firing last; a newer one now cancels it.
   Checked in the browser pane: the MP4 refused in about 0.1 s, and the Great Wave by its address still opened.
+- 2026-12-17 — Stage 4, asked: could an article's address open its first picture? Not from a static page. The
+  Guardian's article sends no `Access-Control-Allow-Origin`, so the browser won't let the page read it, and reading
+  it through a proxy would send the address to a server, which the page promises not to do. The picture's own
+  address works: `i.guim.co.uk` sends `Access-Control-Allow-Origin: *`, and `fetch` asks for `*/*`, so it is
+  served as a JPEG, not the WebP a browser's own request gets. That one opened and traced at 1,200 by 1,200. The
+  messages for an address the page can't read, and for one that answers with a web page, now say to copy the
+  picture's own address.
 
 ## Decisions
 - 2026-12-17 — The diff's white point, `score::DIFFERENCE_AT`, is 0.5 in Lab on `colour`'s scale: half of black
