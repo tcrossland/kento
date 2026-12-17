@@ -23,6 +23,7 @@ let pinned = null; // { trace, scores }
 let timer;
 let began = 0;
 let crashes = 0; // since the last request that finished: a worker that can't start isn't started for ever
+let stopped = false; // given up on until a picture is opened again
 let coarser = ""; // what the budget's search found, said beside the size
 
 /** A whole number from least to most, or an error naming it: a binding never sees one out of range. */
@@ -49,6 +50,7 @@ function start() {
 }
 
 function ask(message) {
+  if (stopped) return null;
   const id = ++next;
   waiting.set(id, { ...message, id });
   worker.postMessage({ ...message, id });
@@ -76,7 +78,8 @@ function received(message) {
     running = null;
     if (++crashes > 2) {
       worker.terminate();
-      say(`kento couldn't start (${message.message}). Reload the page to try again.`, true);
+      stopped = true;
+      say(`kento couldn't start (${message.message}). Open the picture again, or reload the page, to try again.`, true);
       return;
     }
     start();
@@ -149,7 +152,7 @@ function change() {
 }
 
 function run() {
-  if (!original || !settings) return;
+  if (!original || !settings || stopped) return;
   if (settings.inks.length < 2) {
     say("Choose at least two inks: the paper and one more.", true);
     return;
@@ -422,6 +425,8 @@ async function open(bytes, file, given = null) {
     // a new worker, so no request queued for the last picture answers for this one
     waiting.clear();
     running = null;
+    crashes = 0;
+    stopped = false;
     start();
     if (given) {
       settings = given;
