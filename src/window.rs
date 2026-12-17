@@ -201,6 +201,63 @@ pub fn mode(grid: &crate::raster::Grey, window: u32, labels: usize) -> crate::ra
     crate::raster::Grey::new(grid.width, grid.height, data)
 }
 
+/// `picture` with each channel the median of its 3 × 3 neighbourhood, edge pixels repeated beyond it: what
+/// `median` gives for a window of 3, without its histogram.
+pub(crate) fn median3(picture: &Rgb) -> Rgb {
+    let (width, height) = (picture.width as usize, picture.height as usize);
+    let mut data = vec![0u8; picture.data.len()];
+    let at = |x: usize, y: usize, c: usize| picture.data[3 * (y * width + x) + c];
+    for y in 0..height {
+        let rows = [y.saturating_sub(1), y, (y + 1).min(height - 1)];
+        for x in 0..width {
+            let columns = [x.saturating_sub(1), x, (x + 1).min(width - 1)];
+            for c in 0..3 {
+                let mut v = [0u8; 9];
+                for (i, &yy) in rows.iter().enumerate() {
+                    for (j, &xx) in columns.iter().enumerate() {
+                        v[3 * i + j] = at(xx, yy, c);
+                    }
+                }
+                data[3 * (y * width + x) + c] = median9(v);
+            }
+        }
+    }
+    Rgb::new(picture.width, picture.height, data)
+}
+
+/// The median of nine bytes, by Paeth's network of 19 exchanges.
+fn median9(mut v: [u8; 9]) -> u8 {
+    let mut order = |i: usize, j: usize| {
+        let (a, b) = (v[i], v[j]);
+        v[i] = a.min(b);
+        v[j] = a.max(b);
+    };
+    for (i, j) in [
+        (1, 2),
+        (4, 5),
+        (7, 8),
+        (0, 1),
+        (3, 4),
+        (6, 7),
+        (1, 2),
+        (4, 5),
+        (7, 8),
+        (0, 3),
+        (5, 8),
+        (4, 7),
+        (3, 6),
+        (1, 4),
+        (2, 5),
+        (4, 7),
+        (4, 2),
+        (6, 4),
+        (4, 2),
+    ] {
+        order(i, j);
+    }
+    v[4]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

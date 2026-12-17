@@ -557,3 +557,62 @@ fn score_refuses_what_it_can_before_it_reads_the_original() {
     // and then the original, which isn't there
     assert!(refused(&[&ok, &none, &trace]).starts_with(&format!("kento: {}", none.display())));
 }
+
+#[test]
+fn survey_refuses_what_it_can_before_it_reads_the_original() {
+    let dir = scratch("survey-refused");
+    let none = dir.join("none.jpg");
+    // no inks or blocks: a survey needs neither
+    let bare = dir.join("bare.json");
+    std::fs::write(&bare, r#"{"version": 1, "frame": [600, 400]}"#).unwrap();
+    // a focus box off the frame has no pixel in the picture
+    let mut settings: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(Path::new(FIXTURES).join("curves/png-line-spray/settings.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    settings["curves"]["focus"]["boxes"] = serde_json::json!([[700, 0, 800, 100]]);
+    let off = dir.join("off.json");
+    std::fs::write(&off, settings.to_string()).unwrap();
+    let boxless =
+        "kento: --focus surveys the settings' focus boxes, and none has a pixel in the picture\n";
+    for (settings, more, said) in [
+        (
+            &bare,
+            vec!["--colours", "0"],
+            "kento: the colours asked for are 0: they must be 1 to 256\n",
+        ),
+        (
+            &bare,
+            vec!["--colours", "257"],
+            "kento: the colours asked for are 257: they must be 1 to 256\n",
+        ),
+        (
+            &bare,
+            vec!["--colours", "8", "--size", "16385x1"],
+            "kento: the size is 16385 × 1: it must be at most 16384 a side and 100000000 pixels in all\n",
+        ),
+        (&bare, vec!["--colours", "8", "--focus"], boxless),
+        (&off, vec!["--colours", "8", "--focus"], boxless),
+    ] {
+        let mut args = vec![Path::new("survey"), settings, &none];
+        args.extend(more.iter().map(Path::new));
+        let ran = kento(&args);
+        assert_eq!(ran.status.code(), Some(1), "{args:?}");
+        assert!(ran.stdout.is_empty());
+        assert_eq!(String::from_utf8(ran.stderr).unwrap(), said, "{args:?}");
+    }
+    // and then the original, which isn't there, with the box off the frame but no --focus
+    let ran = kento(&[
+        Path::new("survey"),
+        &off,
+        &none,
+        Path::new("--colours"),
+        Path::new("8"),
+    ]);
+    assert!(
+        String::from_utf8(ran.stderr)
+            .unwrap()
+            .starts_with(&format!("kento: {}", none.display()))
+    );
+}

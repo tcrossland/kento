@@ -17,6 +17,7 @@ use serde::Serialize;
 use crate::blocks::{in_oklab, linear_table};
 use crate::error::Error;
 use crate::raster::{Grey, Rgb};
+use crate::window::median3;
 
 /// A trace's scores, in the order they are written.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -202,9 +203,10 @@ fn focused(picture: &Rgb, boxes: &[[f64; 4]]) -> Option<Vec<Region>> {
 }
 
 /// `focused` for a picture of `size`.
-fn regions(boxes: &[[f64; 4]], size: [u32; 2]) -> Option<Vec<Region>> {
+pub(crate) fn regions(boxes: &[[f64; 4]], size: [u32; 2]) -> Option<Vec<Region>> {
     let cut = |start: f64, end: f64, side: u32| -> Option<(u32, u32)> {
-        // boxes are within settings::MOST_REACH, so each end is a whole number well within an i64
+        // boxes are within settings::MOST_REACH, scaled at most 16,384 times from the frame to a picture, so each
+        // end is a whole number well within an i64
         let from = start.round_ties_even() as i64;
         let to = from + (end.round_ties_even() as i64 - from).max(1);
         let (from, to) = (from.clamp(0, side.into()), to.clamp(0, side.into()));
@@ -409,63 +411,6 @@ fn accented(pixels: u64) -> u64 {
     let (whole, part) = (pixels / ACCENTS_IN, pixels % ACCENTS_IN);
     let up = 2 * part > ACCENTS_IN || (2 * part == ACCENTS_IN && whole % 2 == 1);
     (whole + u64::from(up)).max(1)
-}
-
-/// `picture` with each channel the median of its 3 × 3 neighbourhood, edge pixels repeated beyond it: what
-/// `window::median` gives for a window of 3, without its histogram.
-fn median3(picture: &Rgb) -> Rgb {
-    let (width, height) = (picture.width as usize, picture.height as usize);
-    let mut data = vec![0u8; picture.data.len()];
-    let at = |x: usize, y: usize, c: usize| picture.data[3 * (y * width + x) + c];
-    for y in 0..height {
-        let rows = [y.saturating_sub(1), y, (y + 1).min(height - 1)];
-        for x in 0..width {
-            let columns = [x.saturating_sub(1), x, (x + 1).min(width - 1)];
-            for c in 0..3 {
-                let mut v = [0u8; 9];
-                for (i, &yy) in rows.iter().enumerate() {
-                    for (j, &xx) in columns.iter().enumerate() {
-                        v[3 * i + j] = at(xx, yy, c);
-                    }
-                }
-                data[3 * (y * width + x) + c] = median9(v);
-            }
-        }
-    }
-    Rgb::new(picture.width, picture.height, data)
-}
-
-/// The median of nine bytes, by Paeth's network of 19 exchanges.
-fn median9(mut v: [u8; 9]) -> u8 {
-    let mut order = |i: usize, j: usize| {
-        let (a, b) = (v[i], v[j]);
-        v[i] = a.min(b);
-        v[j] = a.max(b);
-    };
-    for (i, j) in [
-        (1, 2),
-        (4, 5),
-        (7, 8),
-        (0, 1),
-        (3, 4),
-        (6, 7),
-        (1, 2),
-        (4, 5),
-        (7, 8),
-        (0, 3),
-        (5, 8),
-        (4, 7),
-        (3, 6),
-        (1, 4),
-        (2, 5),
-        (4, 7),
-        (4, 2),
-        (6, 4),
-        (4, 2),
-    ] {
-        order(i, j);
-    }
-    v[4]
 }
 
 /// A mask, 1 for each of `picture`'s accents (`accents`) and 0 for the rest. The colours are counted, and only

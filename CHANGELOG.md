@@ -11,6 +11,7 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - `kento rectify <settings.json> <original> -o <picture.ppm> [--size WxH]` writes the original rectified and resized to any size, the frame's by default; its settings need no `inks` or `blocks`.
 - `kento draw <trace.json> -o <picture.ppm> [--size WxH] [--mask <layer>]` draws a trace, or one layer's coverage, the same bytes on every machine.
 - `kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>]` scores a trace against its original (colour, structure, accents, focus and line), or the ink grid without one, as a line of JSON.
+- `kento survey <settings.json> <original> --colours N [--size WxH] [--focus]` suggests a first palette of at most N colours, each with its count of pixels, as a line of JSON.
 - `kento curves --work` writes what fitting each layer took to standard error, a line of JSON each: the loops fitted, the longest, the points held and visited, and the time spent.
 - `kento curves --budget <bytes> [--finest <by>]` writes the finest trace of at most that many bytes, as comic-spec's `within` finds it, and prints the coarseness it chose as `{"by":…}`.
 - `curves.coarseness` in the settings traces every layer that many times as loosely, and `speck` on the line or the spray sets the least area kept in a focus at any coarseness.
