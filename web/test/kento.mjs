@@ -1,0 +1,175 @@
+#!/usr/bin/env node
+// kento's command line over the browser build, for the tests: `KENTO_WEB=web/test/kento.mjs cargo test --test
+// stages` runs the stage test through it, as KENTO_WASM runs it through kento.wasm, and holds the build to the same
+// hashes. It reads and writes the files, and the bindings in web/src/lib.rs do the rest. It takes the commands and
+// options the command line does but `--work`, and checks their arguments less: a refusal is printed as the command
+// line prints it, `kento: <message>` or with `--errors json` the line of JSON, with exit code 1, and a mistake on
+// the command line exits 2.
+// Build the bindings it loads first, from web/:
+//   cargo build --release --target wasm32-unknown-unknown --target-dir ../target
+//   wasm-bindgen --target nodejs --out-dir pkg ../target/wasm32-unknown-unknown/release/kento_web.wasm
+
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+
+const kento = createRequire(import.meta.url)("../pkg/kento_web.js");
+
+/** Stops with a mistake on the command line. */
+function usage(why) {
+  process.stderr.write(`kento: ${why}\n`);
+  process.exit(2);
+}
+
+/** The command's paths and options, each option's value read if it takes one. */
+function parsed(args, valued, flags) {
+  const paths = [];
+  const options = {};
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (valued.includes(arg)) {
+      if (i + 1 >= args.length) usage(`${arg} needs a value`);
+      options[arg] = args[++i];
+    } else if (flags.includes(arg)) {
+      options[arg] = true;
+    } else if (arg.startsWith("-") && arg !== "-") {
+      usage(`unknown option ${arg}`);
+    } else {
+      paths.push(arg);
+    }
+  }
+  return { paths, options };
+}
+
+/** A `WxH` size as a width and a height, or neither. */
+function size(given) {
+  if (given === undefined) return [undefined, undefined];
+  const match = /^(\d+)x(\d+)$/.exec(given);
+  if (!match) usage(`--size takes a width and a height as WxH, not ${given}`);
+  return [Number(match[1]), Number(match[2])];
+}
+
+const text = (path) => readFileSync(path, "utf8");
+const bytes = (path) => readFileSync(path);
+
+/** Writes what a binding made: its output to `out`, its files to `dir`, its line to standard output. */
+function written(made, out, dir) {
+  const bytes = made.out();
+  if (out !== undefined && bytes !== undefined) writeFileSync(out, bytes);
+  if (dir !== undefined) {
+    mkdirSync(dir, { recursive: true });
+    for (let i = 0; i < made.count(); i++) writeFileSync(join(dir, made.name(i)), made.bytes(i));
+  }
+  const line = made.line();
+  if (line !== undefined) process.stdout.write(`${line}\n`);
+  made.free();
+}
+
+/** The grids in `dir` the curve stage may ask for. */
+function grids(dir) {
+  const given = new kento.Grids();
+  for (const name of ["blocks.pgm", "line.pgm", "spray.pgm"]) {
+    let found;
+    try {
+      found = readFileSync(join(dir, name));
+    } catch {
+      continue;
+    }
+    given.add(name, found);
+  }
+  return given;
+}
+
+// `--errors text|json` anywhere, as the command line takes it, but as `--mask`'s value
+const args = process.argv.slice(2);
+let errors = "text";
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === "--mask") i++;
+  else if (args[i] === "--errors") {
+    if (!["text", "json"].includes(args[i + 1])) usage("--errors takes text or json");
+    errors = args[i + 1];
+    args.splice(i--, 2);
+  }
+}
+const [command, ...rest] = args;
+const run = {
+  pixels() {
+    const { paths, options } = parsed(rest, ["-o"], ["--stages"]);
+    if (paths.length !== 2 || !options["-o"]) usage("pixels takes a settings file and an original, and -o <dir>");
+    written(kento.pixels(text(paths[0]), bytes(paths[1]), options["--stages"] === true), undefined, options["-o"]);
+  },
+  curves() {
+    const { paths, options } = parsed(rest, ["-o", "--stages", "--budget", "--finest"], []);
+    if (paths.length !== 2 || !options["-o"]) usage("curves takes a settings file and a folder, and -o <trace.json>");
+    const given = grids(paths[1]);
+    if (options["--budget"] !== undefined) {
+      const finest = options["--finest"] === undefined ? 1 : Number(options["--finest"]);
+      written(kento.search(text(paths[0]), given, BigInt(options["--budget"]), finest), options["-o"]);
+    } else {
+      written(kento.curves(text(paths[0]), given, options["--stages"] !== undefined), options["-o"], options["--stages"]);
+    }
+  },
+  trace() {
+    const { paths, options } = parsed(rest, ["-o"], []);
+    if (paths.length !== 2 || !options["-o"]) usage("trace takes a settings file and an original, and -o <trace.json>");
+    written(kento.trace(text(paths[0]), bytes(paths[1])), options["-o"]);
+  },
+  rectify() {
+    const { paths, options } = parsed(rest, ["-o", "--size"], []);
+    if (paths.length !== 2 || !options["-o"]) usage("rectify takes a settings file and an original, and -o <picture.ppm>");
+    written(kento.rectify(text(paths[0]), bytes(paths[1]), ...size(options["--size"])), options["-o"]);
+  },
+  draw() {
+    const { paths, options } = parsed(rest, ["-o", "--size", "--mask"], []);
+    if (paths.length !== 1 || !options["-o"]) usage("draw takes a trace, and -o <picture.ppm>");
+    written(kento.draw(bytes(paths[0]), ...size(options["--size"]), options["--mask"]), options["-o"]);
+  },
+  compare() {
+    const { paths, options } = parsed(rest, ["-o", "--size"], []);
+    if (paths.length !== 2 || !options["-o"]) usage("compare takes two traces, and -o <picture.ppm>");
+    written(kento.compare(bytes(paths[0]), bytes(paths[1]), ...size(options["--size"])), options["-o"]);
+  },
+  svg() {
+    const { paths, options } = parsed(rest, ["-o"], []);
+    if (paths.length !== 1 || !options["-o"]) usage("svg takes a trace, and -o <picture.svg>");
+    written(kento.svg(bytes(paths[0])), options["-o"]);
+  },
+  score() {
+    const { paths, options } = parsed(rest, ["--line", "--diff"], []);
+    if (paths.length < 2 || paths.length > 3) usage("score takes a settings file, an original and perhaps a trace");
+    const trace = paths[2] === undefined ? undefined : bytes(paths[2]);
+    const line = options["--line"] === undefined ? undefined : bytes(options["--line"]);
+    const made = kento.score(text(paths[0]), bytes(paths[1]), trace, line, options["--diff"] !== undefined);
+    written(made, options["--diff"]);
+  },
+  survey() {
+    const { paths, options } = parsed(rest, ["--colours", "--size", "--accents", "--more"], ["--focus"]);
+    if (paths.length !== 2 || options["--colours"] === undefined) usage("survey takes a settings file and an original, and --colours N");
+    const count = (n) => (n === undefined ? undefined : Number(n));
+    written(
+      kento.survey(
+        text(paths[0]),
+        bytes(paths[1]),
+        ...size(options["--size"]),
+        Number(options["--colours"]),
+        count(options["--accents"]),
+        count(options["--more"]),
+        options["--focus"] === true,
+      ),
+    );
+  },
+  measure() {
+    const { paths, options } = parsed(rest, ["--size"], []);
+    if (paths.length !== 2) usage("measure takes a settings file and an original");
+    written(kento.measure(text(paths[0]), bytes(paths[1]), ...size(options["--size"])));
+  },
+}[command];
+if (run === undefined) usage(`unknown command ${command}`);
+try {
+  run();
+} catch (refusal) {
+  // a binding throws the line --errors json writes; anything else is a failure of this script or of Node
+  if (typeof refusal !== "string") throw refusal;
+  process.stderr.write(errors === "json" ? `${refusal}\n` : `kento: ${JSON.parse(refusal).message}\n`);
+  process.exit(1);
+}

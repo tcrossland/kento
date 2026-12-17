@@ -1,0 +1,23 @@
+# kento's library for a browser page, built with wasm-bindgen for wasm32-unknown-unknown (ADR 0004). A crate of its
+# own, as fuzz/ is, so wasm-bindgen stays out of kento's dependencies; its Cargo.lock keeps kento's versions of the
+# crates they share, wasm-bindgen's among them, which CI checks.
+[package]
+name = "kento-web"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+kento = { path = ".." }
+serde = "1.0.230"
+serde_json = "1.0.157"
+# exactly the version kento's lock holds, and the version of wasm-bindgen-cli that builds the page
+wasm-bindgen = "=0.2.130"
+
+# its own workspace, not kento's
+[workspace]
+members = ["."]
