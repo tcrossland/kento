@@ -309,6 +309,8 @@ fn the_settings_schema_refuses_what_it_can_of_what_kento_refuses() {
         changed(|s| s["names"][1] = json!("paper")),
         changed(|s| s["names"][1] = json!("line")),
         changed(|s| s["names"][1] = json!("a".repeat(65))),
+        changed(|s| s["names"][1] = json!("navy\n")),
+        changed(|s| s["inks"][1] = json!("#1B2A4A\n")),
         changed(|s| s["curves"]["grid"] = json!(0)),
         changed(|s| s["curves"]["grid"] = json!(257)),
         changed(|s| s["curves"]["decimals"] = json!(5)),
@@ -369,7 +371,7 @@ fn the_settings_schema_refuses_what_it_can_of_what_kento_refuses() {
         changed(|s| {
             s["blocks"]["only"] = json!([{"ink": 2, "boxes": []}, {"ink": 2, "boxes": []}])
         }),
-        // JSON Schema counts 7.0 an integer
+        // JSON Schema counts 7.0 an integer, and serde refuses it for one
         changed(|s| s["blocks"]["median"] = json!(7.0)),
     ];
     for settings in kento_alone {
@@ -379,4 +381,70 @@ fn the_settings_schema_refuses_what_it_can_of_what_kento_refuses() {
             "the schema refused {settings}"
         );
     }
+}
+
+/// The schema at `path` in the settings' schema: keys parted by `.`, `[]` for an array's items.
+fn at<'a>(schema: &'a Value, path: &str) -> &'a Value {
+    let mut here = schema;
+    for part in path.split('.') {
+        let (key, items) = (part.trim_end_matches("[]"), part.matches("[]").count());
+        here = &here["properties"][key];
+        for _ in 0..items {
+            here = &here["items"];
+        }
+    }
+    assert!(!here.is_null(), "the schema has nothing at {path}");
+    here
+}
+
+#[test]
+fn the_settings_schema_has_the_parsers_limits() {
+    use kento::settings::*;
+    let schema = read(&Path::new(ROOT).join("schema/settings.schema.json"));
+    let side = f64::from(kento::decode::MOST_SIDE);
+    let window = f64::from(kento::window::MOST_WINDOW);
+    let mut limits = vec![
+        ("rectify.saturation".to_owned(), 0.0, MOST_SATURATION),
+        (
+            "rectify.corners.points[][]".to_owned(),
+            -MOST_REACH,
+            MOST_REACH,
+        ),
+        ("rectify.corners.size[]".to_owned(), 1.0, side),
+        ("blocks.width".to_owned(), 1.0, side),
+        ("blocks.height".to_owned(), 1.0, side),
+        ("blocks.median".to_owned(), 0.0, window),
+        ("blocks.mode".to_owned(), 0.0, window),
+        ("key.width".to_owned(), 1.0, side),
+        ("key.height".to_owned(), 1.0, side),
+        ("key.smooth".to_owned(), 0.0, window),
+        ("key.window".to_owned(), 1.0, window),
+        ("curves.grid".to_owned(), 1.0, f64::from(MOST_GRID)),
+        ("curves.decimals".to_owned(), 0.0, f64::from(MOST_DECIMALS)),
+        ("curves.tolerance".to_owned(), 0.0, MOST_TOLERANCE),
+        ("curves.min_area".to_owned(), 0.0, MOST_AREA),
+        ("curves.coarseness".to_owned(), 0.0, MOST_COARSENESS),
+        ("curves.focus.boxes[][]".to_owned(), -MOST_REACH, MOST_REACH),
+        ("curves.focus.detail".to_owned(), 1.0, MOST_DETAIL),
+    ];
+    for over in OVERS {
+        for (key, most) in [
+            ("tolerance".to_owned(), MOST_TOLERANCE),
+            ("min_area".to_owned(), MOST_AREA),
+            ("least".to_owned(), MOST_AREA),
+            ("speck".to_owned(), MOST_AREA),
+        ] {
+            limits.push((format!("curves.{over}.{key}"), 0.0, most));
+        }
+    }
+    for (path, least, most) in limits {
+        let bounds = at(&schema, &path);
+        assert_eq!(bounds["minimum"].as_f64(), Some(least), "{path}");
+        assert_eq!(bounds["maximum"].as_f64(), Some(most), "{path}");
+    }
+    assert_eq!(
+        at(&schema, "names[]")["pattern"],
+        json!(format!("^[A-Za-z0-9_-]{{1,{MOST_NAME}}}$"))
+    );
+    assert_eq!(at(&schema, "names[]")["not"]["enum"], json!(OVERS));
 }

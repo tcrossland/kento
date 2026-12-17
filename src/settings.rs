@@ -7,7 +7,9 @@
 //! reads only the frame and the `rectify` key, so its settings need no `inks` or `blocks`: an artwork has none
 //! before its palette is chosen.
 //!
-//! An optional key given as `null` is read as left out.
+//! A key that may be left out and has no default (an `Option` here) may also be given as `null`, read as left out;
+//! one with a default may not. `schema/settings.schema.json` describes the file, and `tests/schema.rs` holds it to
+//! `parse`, the limits below included.
 
 use serde::Deserialize;
 
