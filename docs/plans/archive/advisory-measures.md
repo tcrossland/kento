@@ -507,3 +507,5 @@ Then:
   review.)
 
 ## Corrections
+- 2026-12-17 — retro: 0 escaped of 6 fixes since e1ce2a9 (b682825, from the coarseness search's branch, counts in
+  that plan's)
