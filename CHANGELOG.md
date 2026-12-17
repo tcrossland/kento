@@ -4,6 +4,8 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-17
+
 ### Added
 
 - `kento survey --accents N` chooses N of the surveyed colours to keep a picture's small, distinct shapes, and `--more N` chooses N to add to the settings' inks, the same choice on every machine.
@@ -54,6 +56,7 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - A `curves.focus` box with no area, its left not left of its right or its top not above its bottom, is refused.
 - Each release carries `kento.wasm`, kento built for WebAssembly (`wasm32-wasip2`), and its SHA-256 in `kento.wasm.sha256`.
 
-[Unreleased]: https://github.com/tcrossland/kento/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/tcrossland/kento/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/tcrossland/kento/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/tcrossland/kento/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/tcrossland/kento/releases/tag/v0.1.0

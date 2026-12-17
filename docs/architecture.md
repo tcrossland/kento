@@ -124,6 +124,14 @@ When the settings keep some inks to boxes (`only`), the nearest-ink and mode ste
 other inks (`5-free-mapped.pgm`, `6-free-mode.pgm`). Outside its boxes, a kept ink's pixels take their ink from
 that second grid.
 
+Without `only`, the ink grid is a copy of the mode's grid, kept so that `6-mode.pgm` can be written. Dropping it, by
+moving the mode's grid into the ink grid in `blocks::sorted`, was measured on 2026-12-17 on macOS aarch64, at the
+largest blocks the bounds allow: 16,384 × 6,103 blocks, 256 inks, median 7 and mode 7, from `great-wave.jpg`.
+Natively it lowers the maximum resident size from 1,103 MB to 1,003 MB, the copy's 100 MB, so the copy sits at the
+peak. `kento.wasm` needs 832–896 MiB of linear memory either way, so its peak is elsewhere. The copy stays: the
+saving is native only, and it is 9% of a peak well below the 2.53 GB that rectifying a 150-megapixel PNG takes
+(above).
+
 ### The line and the spray
 
 When the settings have a `key`, the rectified picture is also resized to the key's size. When they also have a
