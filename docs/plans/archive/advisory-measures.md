@@ -1,12 +1,12 @@
 # Plan: the advisory measures   (approved 2026-12-16)
 
-**Status:** in progress — Stage 6 of 6
+**Status:** done (2026-12-17)
 
 ## Goal
 
 kento makes the rectified reference, draws a trace, scores it, surveys a palette and measures a picture's kind,
 each the same bytes on every machine, so comic-spec's `scripts/trace_art.py` can drop ImageMagick and
-`rsvg-convert` ([ADR 0003](../design/0003-kento-takes-the-advisory-measures.md)).
+`rsvg-convert` ([ADR 0003](../../design/0003-kento-takes-the-advisory-measures.md)).
 
 ## Out of scope
 
@@ -112,7 +112,7 @@ Suggested model: Sonnet 5.5 for the code; Opus 5.5 for the re-check if any artwo
 - Acceptance: hand-worked cases; hashes the same everywhere; the sixteen kinds unchanged, or new thresholds
   proposed for comic-spec to take.
 
-## Stage 6 — Docs, memory and the hand-over   [current]
+## Stage 6 — Docs, memory and the hand-over   [done]
 Suggested model: Sonnet 5.5 (documentation and measuring).
 - [x] Each new command's worst case measured in `kento.wasm` with `max-memory-size` (ADR 0002)
 - [x] Architecture and README describe every new command
@@ -466,6 +466,8 @@ Then:
   comic-spec's workflows and `docs/tracing.md`, which it did not read. Those were read in this session:
   `ci.yml` installs ImageMagick and checks its version, `trace-check.yml` installs ImageMagick and librsvg and
   writes `imagemagick.txt`, and `pages.yml` installs librsvg alone. No re-run is due.
+- 2026-12-17, Stage 6 — merged as PR #29 (229c8ff) once CI passed on 796d6f1: Linux x86_64 and aarch64 and Wasm.
+  comic-spec's switch-over waits for a kento release that carries these commands; that work is comic-spec's.
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
   trace is half of every score, and `--levels` decides on the structure score; with rsvg's raster neither is the

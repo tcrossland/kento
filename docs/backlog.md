@@ -11,7 +11,7 @@ outcome to CHANGELOG.md (Unreleased), then delete the line here. Now names the
 active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- [docs/plans/advisory-measures.md](plans/advisory-measures.md): the rectified picture, drawing a trace, the scores, the palette survey and the kind measures, so comic-spec can drop ImageMagick ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md))
+(none — no active plan)
 
 ## Next
 
