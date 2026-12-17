@@ -402,6 +402,15 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   bare original; and a unit test that `measured` takes the gradients after the 3 × 3 median, which only the stage
   hashes catch today. The reviewer set kento beside comic-spec's pipeline on kento's own rectified picture at six
   sizes (within 0.0021), and found `kento.wasm` runs the 100-megapixel case in 1,792 MiB.
+- 2026-12-17, Stage 5 — the review's Suggestions, all taken in bd6e6b4: the docs, README and `--help` say `edge` and
+  `texture` are at most √2 / 2 and that the settings' levels and saturation apply; the architecture page drops
+  "to hand"; and a unit test of one dark pixel in a flat field, which the line finds and the 3 × 3 median clears
+  before the gradients, fails on the reviewer's mutant. No Critical finding, so no re-run is due. The Wasm memory
+  is left at 1,920 MiB, this session's own measure at 64 MiB steps, on the safe side of the reviewer's 1,792.
+- 2026-12-17, Stage 5 — checks on bd6e6b4: `cargo build --release` clean; `cargo test` 288 passed (243 unit,
+  16 command line, 18 curves, 2 schema, 9 stages), no hash moved; clippy native and `wasm32-wasip2`, and
+  `cargo fmt --check`, clean; the Wasm unit tests (243 and 14) and the stage and curve tests on `kento.wasm`
+  passed.
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
   trace is half of every score, and `--levels` decides on the structure score; with rsvg's raster neither is the
