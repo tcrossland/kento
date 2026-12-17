@@ -414,6 +414,66 @@ fn score_hashed(case: &str, original: &str) -> Vec<(String, String)> {
     found
 }
 
+/// Runs `kento survey` on a curve case's original as comic-spec surveys it, 400 pixels wide: with 8 colours and
+/// with 64, and with 64 over its focus boxes where its settings have some. Gives each line of JSON with its hash.
+fn survey_hashed(case: &str, original: &str) -> Vec<(String, String)> {
+    let fixture = Path::new(FIXTURES).join("curves").join(case);
+    let (settings, original) = (
+        fixture.join("settings.json"),
+        Path::new(FIXTURES).join(original),
+    );
+    let read: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap();
+    let [width, height] = [0, 1].map(|i| read["frame"][i].as_u64().unwrap());
+    // comic-spec's round(400·h/w), its halves to even; no fixture's frame gives a half
+    let size = format!("400x{}", (800 * height + width) / (2 * width));
+    let mut runs = vec![
+        ("8.json", vec!["--colours", "8"]),
+        ("64.json", vec!["--colours", "64"]),
+    ];
+    if read["curves"]["focus"]["boxes"]
+        .as_array()
+        .is_some_and(|b| !b.is_empty())
+    {
+        runs.push(("focus-64.json", vec!["--colours", "64", "--focus"]));
+    }
+    let mut found: Vec<(String, String)> = runs
+        .into_iter()
+        .map(|(file, more)| {
+            let mut args = vec![
+                Path::new("survey"),
+                &settings,
+                &original,
+                Path::new("--size"),
+            ];
+            args.push(Path::new(&size));
+            args.extend(more.iter().map(Path::new));
+            let ran = kento(&args);
+            assert!(
+                ran.status.success(),
+                "survey-{case} {file}: {}",
+                String::from_utf8_lossy(&ran.stderr)
+            );
+            // a line of JSON whose counts add up to the pixels counted
+            let read: serde_json::Value = serde_json::from_slice(&ran.stdout).unwrap();
+            let counts: u64 = read["colours"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|c| c["pixels"].as_u64().unwrap())
+                .sum();
+            assert_eq!(
+                Some(counts),
+                read["pixels"].as_u64(),
+                "survey-{case} {file}"
+            );
+            (file.to_string(), sha256(&ran.stdout))
+        })
+        .collect();
+    found.sort();
+    found
+}
+
 /// Each file in `dir` with its hash, in name order.
 fn hashes_in(dir: &Path) -> Vec<(String, String)> {
     let mut files: Vec<_> = std::fs::read_dir(dir)
@@ -565,11 +625,15 @@ fn every_stage_hashes_as_recorded() {
     let scored = curve_cases()
         .into_iter()
         .map(|(case, original)| (format!("score-{case}"), score_hashed(&case, &original)));
+    let surveyed = curve_cases()
+        .into_iter()
+        .map(|(case, original)| (format!("survey-{case}"), survey_hashed(&case, &original)));
     let found: String = pixels
         .chain(curves)
         .chain(rectified)
         .chain(drawn)
         .chain(scored)
+        .chain(surveyed)
         .flat_map(|(name, files)| {
             files
                 .into_iter()

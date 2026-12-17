@@ -7,8 +7,8 @@ change must keep are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reason
 the Decisions sections of the [pixel-stage plan](plans/archive/pixel-stage.md) and the
 [curve-fitting plan](plans/archive/curve-fitting.md).
 
-Last updated 2026-12-17, with both stages, `kento trace`, the coarseness search, `kento rectify`, `kento draw` and `kento score`
-complete, hashed, and checked in Wasm too. The measures that guide a person's choice of settings are being
+Last updated 2026-12-17, with both stages, `kento trace`, the coarseness search, `kento rectify`, `kento draw`, `kento score` and
+`kento survey` complete, hashed, and checked in Wasm too. The measures that guide a person's choice of settings are being
 added ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md)).
 
 ## Two stages
@@ -45,6 +45,12 @@ was traced from, as a line of JSON on standard output: the trace drawn at the fr
 at it. The trace is drawn, and its line compared, before the original is read. Without a trace it scores the ink
 grid `pixels` sorts, painted in its inks, against the picture it was sorted from: what the inks and the smoothing
 cost before anything is traced. See [Scoring a trace](#scoring-a-trace).
+
+`kento survey <settings.json> <original> --colours N [--size WxH] [--focus]` suggests a first palette, as a line
+of JSON on standard output: the reference at the size asked for, the frame's if none is, smoothed by a 3 × 3
+median and reduced to at most N colours, each with the count of pixels nearest it, lightest first. With `--focus`
+only the pixels in the settings' focus boxes are counted. Its settings need no inks or blocks. See
+[Surveying a palette](#surveying-a-palette).
 
 The trace's format is kento's ([ADR 0001](design/0001-kento-owns-the-trace-format.md)), and
 [`schema/trace.schema.json`](../schema/trace.schema.json) defines it: a width and a height, and layers from the
@@ -285,21 +291,56 @@ Boxes as thin as the bound allows cost less than four whole ones. With the JPEG'
 1 pixel wide and 10,000 tall take 36.2 s natively and 68.9 s in `kento.wasm`; as many 10,000 wide and 1 tall
 take 24.3 s; and 3,312,400 boxes of 1 pixel take 22.3 s.
 
+## Surveying a palette
+
+`src/survey.rs` reduces a picture's colours to at most N, as comic-spec's `surveyed` and `focus_surveyed` reduce
+them with ImageMagick's `-colors`, for a person to choose inks from.
+
+- **The picture** is the reference at the size asked for, smoothed by a 3 × 3 median per channel, the median the
+  accents use. With `--focus`, the focus boxes are scaled from the frame to the size and made whole pixels as the
+  scores make them, and a pixel in any box is counted once. Boxes that cover more than four times the picture
+  in all, overlaps counted each time, are refused before the original is read: they are bounded at the size
+  asked for, where the mask is made, since a box that rounds away in the frame may still cover the picture.
+- **The colours** come from Wu's variance-minimising quantiser over a histogram of six bits a channel, 65³ cells
+  of moments: the count, the channels' sums and the sum of their squares, made cumulative. The box of greatest
+  variance is cut next, at the cut that leaves the least variance, until there are N or none can be cut. Wu
+  works in floats; here the moments are integers and each comparison is exact, variances and cuts' scores alike
+  cross-multiplied in 192 bits. Ties go to the earlier box, the earlier cut, and red, then green. Each
+  colour is its box's mean, rounded halves up. Colours alike in the top six bits of every channel share a box,
+  so a grey picture gives at most 64 colours, though their pixels may still be counted under two.
+- **The counts** give each counted pixel to its nearest colour by squared distance in sRGB, the first among
+  equals, worked once for each colour present. Colours left with no pixel are dropped, and the rest go lightest
+  first, by luma in ten-thousandths, then by their bytes.
+
+On the curve fixtures at 400 pixels wide and 8 colours, each of kento's colours is on average 1.8 to 5.2 ΔE from
+the nearest of ImageMagick's on the same picture. ImageMagick's quantiser is its own, and the shares differ more
+than the colours do.
+
+A survey's time and memory grow with its size, at most the frame's bounds, and with the colours present, each
+given to its nearest of at most 256. Its focus boxes add at most four times the picture's fills. At the largest, measured as the scores are:
+
+| Run | Native | `kento.wasm` |
+|---|---|---|
+| 256 colours from a 100-megapixel frame of a JPEG of noise | 7.6 s, 2.05 GB | 16.3 s, 1,920 MiB |
+| The same with `--focus` and four boxes over all of it | 7.3 s, 2.05 GB | 16.3 s, 1,920 MiB |
+| 256 colours from a flat 16-bit RGBA PNG of 150 megapixels | 5.4 s, 3.39 GB | 12.8 s, 3,008 MiB |
+
 ## Modules
 
 The crate is a library, `src/lib.rs`, with a thin command line in front, `src/main.rs`.
 
 | Module | What it holds |
 |---|---|
-| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; `picture`, the original rectified and resized, which `rectify` writes; and `traced`, `score` and `mapped`, which draw a trace and score it, or score the ink grid |
+| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; `picture`, the original rectified and resized, which `rectify` writes; `traced`, `score` and `mapped`, which draw a trace and score it, or score the ink grid; and `survey`, a first palette |
 | `draw.rs` | A trace read and drawn: its path data parsed, flattened and filled even-odd by coverage, and its layers laid, or one layer's mask |
 | `score.rs` | The scores: colour in Lab, structure by SSIM, the accents, the focus boxes and the line |
+| `survey.rs` | A palette survey: Wu's quantiser in integers, each pixel counted to its nearest colour |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
 | `settings.rs` | The settings schema for every command and `parse`, which refuses an unknown key and checks every value before any pixel work |
 | `decode.rs` | JPEG and PNG to 8-bit RGB, with the size limits |
 | `rectify.rs` | The crop, the corners pulled square, the levels and the saturation |
 | `resize.rs` | Lanczos3 resizing in fixed point |
-| `window.rs` | The median and the mode over a square window |
+| `window.rs` | The median and the mode over a square window, and a 3 × 3 median without a histogram for the accents and the survey |
 | `blocks.rs` | Sorting into inks: calls the median and the mode, finds the nearest ink in sRGB or Oklab, and keeps inks to boxes |
 | `key.rs` | The line and the spray: the key's grey, its neighbourhood, the thresholds, and the spray kept over its inks |
 | `loops.rs` | The loops round a layer's pixels, one at a time, their areas and the middles of their edges, all in integers |
@@ -429,6 +470,8 @@ platform does alike.
   flattened point rounded once, and each pixel's area summed and laid in integers.
 - **Scores** use integers for every window sum and count, and floats only as above, summed in the order of the
   pixels. JSON's numbers are written by `serde_json`, whose shortest round-trip formatting (`ryu`) is pure Rust.
+- **The survey** is integer throughout: the quantiser's moments are integers and each comparison is made exactly
+  in 128 or 192 bits, and its JSON holds only integers and colours.
 - **Writing** uses the shortest netpbm header the format allows, so a picture is always the same bytes.
 
 The standard library's `f64::sin`, `exp`, `powf` and the like call the platform's maths library, whose results
@@ -452,6 +495,8 @@ which is pure Rust.
   the spray alone where it has them, and hash each picture.
 - **The scoring cases** score each curve case's `trace-1.json` against its original, with `--line` where `pixels`
   finds a line, and its ink grid without a trace, and hash each line of JSON.
+- **The survey cases** survey each curve case's original at 400 pixels wide, with 8 and with 64 colours, and with
+  64 over its focus boxes where it has some, and hash each line of JSON.
 - **The schema test**, `tests/schema.rs`, checks `schema/trace.schema.json` against JSON Schema 2020-12, every
   fixture trace against the schema, and that the schema refuses what kento never writes.
 - **CI** (`.github/workflows/ci.yml`) runs format, lint, the release build, and the tests in debug and in

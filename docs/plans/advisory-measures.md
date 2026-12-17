@@ -1,6 +1,6 @@
 # Plan: the advisory measures   (approved 2026-12-16)
 
-**Status:** in progress — Stage 3 of 6
+**Status:** in progress — Stage 4 of 6
 
 ## Goal
 
@@ -68,7 +68,7 @@ choices). Sonnet 5.5 would do once the rasteriser's design is written down.
 - Acceptance: a square, a hole and a disc drawn to hand-worked coverage; hashes the same everywhere; the fixture
   traces drawn and looked at beside rsvg-convert's.
 
-## Stage 3 — Scores   [current]
+## Stage 3 — Scores   [done]
 Suggested model: Opus 5.5 (Lab and SSIM defined in floats every platform agrees on, and how they are written).
 - [x] `kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>]`, JSON on standard output
 - [x] The reference: Stage 1 at the frame's size. The trace: drawn by Stage 2
@@ -87,15 +87,15 @@ Suggested model: Opus 5.5 (Lab and SSIM defined in floats every platform agrees 
 - Acceptance: identical pictures score 0; hand-worked cases for each score; the JSON's bytes hashed and the same
   everywhere; the fixtures' scores set beside ImageMagick's in Deviations.
 
-## Stage 4 — Palette survey   [not started]
+## Stage 4 — Palette survey   [current]
 Suggested model: Opus 5.5 (the quantiser's integer form and its ties). Sonnet 5.5 if Wu's quantiser ports
 directly.
-- [ ] `kento survey <settings.json> <original> --size WxH --colours N [--focus]`, JSON on standard output
-- [ ] A 3 × 3 median (`window::median`), then Wu's variance-minimising quantiser with integer moments, its
+- [x] `kento survey <settings.json> <original> --size WxH --colours N [--focus]`, JSON on standard output
+- [x] A 3 × 3 median (`window::median`), then Wu's variance-minimising quantiser with integer moments, its
       variances compared exactly in integers, ties broken in a fixed order
-- [ ] Each pixel counted to its nearest colour (integer sRGB distance, the first wins); colours with their counts,
+- [x] Each pixel counted to its nearest colour (integer sRGB distance, the first wins); colours with their counts,
       lightest first
-- [ ] `--focus`: only the pixels in `curves.focus.boxes`, each counted once
+- [x] `--focus`: only the pixels in `curves.focus.boxes`, each counted once
 - Acceptance: a picture of N flat colours gives them back exactly; hashes the same everywhere; the fixtures'
   palettes set beside ImageMagick's in Deviations.
 
@@ -282,6 +282,64 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
     16 curves, 2 schema, 9 stages); clippy native and `wasm32-wasip2`, and `cargo fmt --check`, clean; the Wasm
     unit tests (223 and 12) and the stage and curve tests on `kento.wasm` passed. No stage hash moved.
 
+- 2026-12-17, Stage 3 — merged as PR #26 (ca6a923) once CI passed on 67b2c54: Linux x86_64 and aarch64 and
+  Wasm, so the 16 `score-` hashes are the same on every platform.
+- 2026-12-17, Stage 4 — `kento survey <settings.json> <original> --colours N [--size WxH] [--focus]`: `--size`
+  takes the frame's size when it isn't given, as `rectify`'s does, and the JSON gives each colour's count of
+  pixels and the pixels counted, all integers, rather than shares; comic-spec divides.
+- 2026-12-17, Stage 4 — the histogram is six bits a channel (65³ cells, 11 MB of moments), not Wu's five: at five,
+  the grey fixture gave 28 colours when 64 were asked for, since a grey picture has one cell a level of the top
+  bits; at six it gives 56 (ImageMagick 37), and flat colours 4 levels apart rather than 8 come back apart.
+- 2026-12-17, Stage 4 — the 3 × 3 median is Stage 3's `median3`, moved to `window.rs`, which a test holds equal to
+  `window::median(_, 3)`.
+- 2026-12-17, Stage 4 — with `--focus` a pixel in two boxes is counted once, as the plan says; comic-spec's
+  `focus_surveyed` puts the boxes' rows end to end, so it counts an overlap twice.
+- 2026-12-17, Stage 4 — `kento survey` beside ImageMagick 7.1.2-38: kento's rectified picture at 400 pixels wide,
+  then comic-spec's `-statistic median 3x3 +dither -colors N`, against `kento survey` at the same size. ΔE76 from
+  each of kento's colours to the nearest of ImageMagick's:
+
+  | Case | 8 colours: mean, most | 64 colours: mean, most | Colours at 64: kento, ImageMagick |
+  |---|---|---|---|
+  | jpeg-line-spray, jpeg-only | 4.0, 8.1 | 2.6, 7.8 | 64, 64 |
+  | progressive | 4.1, 9.6 | 2.8, 6.6 | 64, 64 |
+  | jpeg-444 | 5.2, 7.6 | 3.0, 11.2 | 64, 64 |
+  | jpeg-grey | 4.4, 10.6 | 0.7, 6.2 | 56, 37 |
+  | png-line-spray, png-no-windows | 1.8, 3.0 | 1.7, 5.2 | 64, 64 |
+  | png-discs | 2.6, 7.1 | 0.9, 7.7 | 64, 49 |
+
+  The shares differ more than the colours: on the Great Wave at 8 colours kento's lightest takes 27% of the
+  picture where ImageMagick's takes 42%, as kento cuts the paper's tones into two. On the discs, a picture of flat
+  colours, the main colours match to the byte (#F7E8D0, #6F9FB5, #1B2A4A) with shares within 0.2%.
+- 2026-12-17, Stage 4 — the worst case, a 100-megapixel JPEG of noise at 256 colours, takes 7.6 s and 2.05 GB
+  natively and 16.3 s and 1,920 MiB in `kento.wasm`; a 150-megapixel 16-bit PNG takes 3,008 MiB in `kento.wasm`.
+  The JSON is the same natively and in Wasm.
+- 2026-12-17, Stage 4 — checks on 542d956: `cargo build --release` clean; `cargo test` 278 passed (235 unit,
+  15 command line, 17 curves, 2 schema, 9 stages), 18 `survey-` hashes added and none moved; clippy native and
+  `wasm32-wasip2`, and `cargo fmt --check`, clean; the Wasm unit tests (235 and 13) and the stage and curve tests
+  on `kento.wasm` passed.
+- 2026-12-17, Stage 4 — review of ca6a923..08b0849, thorough (`high`): `/code-review` at `high` (in this
+  session; one security finding and two nits), then `minnel:code-reviewer` on `sonnet` (1,274 s, 123,798 tokens).
+  No Critical findings. One Warning: `--focus` work grows with the number of boxes, and `score::focus_checked`
+  on the frame would not bound it, since a box that rounds away at the frame can fill the picture at `--size`;
+  bound the scaled boxes at the picture's size, or build the mask in time linear in pixels and boxes.
+  Suggestions: a test for the green-before-blue cut tie; an overflow test at 10⁸ pixels; the architecture page's
+  "128 bits" for variances (both comparisons use 192); `surveyed` and `within` could be `pub(crate)`; "are one
+  colour" overstates it, as one cell's pixels can go to two palette colours; the `median3` test still in
+  `score.rs`; and a clearer message for `--focus` with no boxes. An independent Python port of Wu's quantiser
+  matched the JSON on 210 cases.
+- 2026-12-17, Stage 4 — the review's findings, all fixed in 951a171:
+  - `--focus` boxes are refused once they cover more than four times the picture at its size (see Decisions);
+    a refusal test covers whole-frame boxes and boxes that round away in a frame of one pixel. Settings with no
+    focus boxes get their own message.
+  - Unit tests for the green-before-blue cut tie (it fails on the reviewer's mutant) and for overflow at 10⁸
+    pixels in a test build.
+  - `surveyed` and `within` are `pub(crate)`; the `median3` test moved to `window.rs`; the architecture page says
+    both comparisons are in 192 bits; README, `--help` and the architecture page say colours alike in the top
+    six bits share a box, as a cell's pixels may still be counted under two colours.
+- 2026-12-17, Stage 4 — checks on 951a171: `cargo build --release` clean; `cargo test` 279 passed (236 unit,
+  15 command line, 17 curves, 2 schema, 9 stages), no hash moved; clippy native and `wasm32-wasip2`, and
+  `cargo fmt --check`, clean; the Wasm unit tests (236 and 13) and the stage and curve tests on `kento.wasm`
+  passed. The fixes are checked against the findings by hand: no Critical finding, so no re-run is due.
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
   trace is half of every score, and `--levels` decides on the structure score; with rsvg's raster neither is the
@@ -314,5 +372,10 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   drawing is held to `MOST_DRAW_STEPS` as `kento draw`'s is (at 100 megapixels, 21 layers), twice with `--line`,
   which draws the line layer again. (Amended after the review: it said the trace's content set none of the work.)
   At 100 megapixels, with four boxes over the whole frame, it takes 62 s natively and 145 s in `kento.wasm`.
+- 2026-12-17 — A survey's focus boxes may cover the picture four times in all, overlaps counted each time, counted
+  at the size asked for and with no margin — because the mask is made there, a row's fill for each row of each
+  box, and a box that rounds away in the frame may still cover the picture at a larger size, so the score's bound
+  in the frame would not hold it. A fill is at least a pixel wide, so area alone bounds the work. (Added after the
+  review.)
 
 ## Corrections

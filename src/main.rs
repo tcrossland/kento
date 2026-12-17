@@ -15,6 +15,7 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
        kento rectify <settings.json> <original> -o <picture.ppm> [--size WxH]
        kento draw <trace.json> -o <picture.ppm> [--size WxH] [--mask <layer>]
        kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>]
+       kento survey <settings.json> <original> --colours N [--size WxH] [--focus]
        kento --help | --version
 
   pixels    decode an original, rectify it (its region, corners, levels and saturation), resize it
@@ -72,7 +73,14 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             largest value: line gives how much of it the trace's line layer, drawn at its size,
             covers (kept) and how much of the trace's lies off it (stray), within 1.5 thousandths of
             its width rounded to hundredths, as comic-spec gives ImageMagick. The trace is drawn a
-            second time for its line";
+            second time for its line
+  survey    a first palette for an original, as a line of JSON on standard output: the picture
+            rectify makes at WxH, the frame's size if --size is not given, smoothed by a 3 x 3
+            median, its colours reduced to at most N by Wu's quantiser and each pixel counted to the
+            nearest, the colours lightest first, each with its count. Colours alike in the top six
+            bits of every channel share a box of the quantiser. Its settings need no inks or blocks
+  --colours how many colours at most, 1 to 256
+  --focus   count only the pixels in the settings' focus boxes, scaled from the frame, each once";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq)]
@@ -116,6 +124,13 @@ enum Asked {
         trace: Option<PathBuf>,
         line: Option<PathBuf>,
     },
+    Survey {
+        settings: PathBuf,
+        original: PathBuf,
+        size: Option<[u32; 2]>,
+        colours: u32,
+        focus: bool,
+    },
 }
 
 /// A search for the finest trace within a budget: its bytes, and the finest coarseness it tries.
@@ -144,6 +159,10 @@ struct Parsed {
     mask: Option<String>,
     /// The mask that followed `--line`.
     line: Option<PathBuf>,
+    /// The number that followed `--colours`.
+    colours: Option<u32>,
+    /// Whether `--focus` was given.
+    focus: bool,
 }
 
 /// What a command takes besides its paths and `-o`.
@@ -159,6 +178,8 @@ struct Takes {
     mask: bool,
     /// Whether the command takes `--line`.
     line: bool,
+    /// Whether the command takes `--colours` and `--focus`.
+    survey: bool,
 }
 
 /// What `pixels` and `trace` take: `--stages` alone, which `trace` then refuses.
@@ -168,6 +189,7 @@ const PLAIN: Takes = Takes {
     size: false,
     mask: false,
     line: false,
+    survey: false,
 };
 
 /// A command's arguments read. `out_is` names what `-o` takes.
@@ -175,6 +197,7 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
     let (mut paths, mut out, mut stages, mut work, mut size) =
         (Vec::new(), None, None, false, None);
     let (mut budget, mut finest, mut mask, mut line) = (None, None, None, None);
+    let (mut colours, mut focus) = (None, false);
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         let mut value = |option: &str, what: &str| {
@@ -228,6 +251,21 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
                 mask = Some(name.to_string());
             }
             Some("--line") if takes.line => line = Some(value("--line", "mask")?),
+            Some("--colours") if takes.survey => {
+                let given = rest.next().ok_or("--colours needs a number of colours")?;
+                // digits alone: `u32::from_str` would take a leading `+`
+                let read = given
+                    .to_str()
+                    .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                    .and_then(|n| n.parse::<u32>().ok());
+                colours = Some(read.ok_or_else(|| {
+                    format!(
+                        "--colours takes a whole number of colours, not {}",
+                        given.to_string_lossy()
+                    )
+                })?);
+            }
+            Some("--focus") if takes.survey => focus = true,
             _ if is_option(arg) => {
                 return Err(format!("unknown option {}", arg.to_string_lossy()));
             }
@@ -244,6 +282,8 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
         finest,
         mask,
         line,
+        colours,
+        focus,
     })
 }
 
@@ -458,6 +498,45 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 line,
             })
         }
+        Some("survey") => {
+            let Parsed {
+                paths,
+                out,
+                stages,
+                size,
+                colours,
+                focus,
+                ..
+            } = parsed(
+                &args[1..],
+                "file",
+                Takes {
+                    size: true,
+                    survey: true,
+                    ..PLAIN
+                },
+            )?;
+            if stages.is_some() {
+                return Err("survey keeps no stages".into());
+            }
+            if out.is_some() {
+                return Err("survey writes to standard output, and takes no -o".into());
+            }
+            let [settings, original] = <[PathBuf; 2]>::try_from(paths).map_err(|given| {
+                format!(
+                    "survey takes two paths, a settings file and an original; {} given",
+                    given.len()
+                )
+            })?;
+            let colours = colours.ok_or("survey needs --colours N")?;
+            Ok(Asked::Survey {
+                settings,
+                original,
+                size,
+                colours,
+                focus,
+            })
+        }
         Some(_) => Err(format!("unknown command {}", args[0].to_string_lossy())),
     }
 }
@@ -660,6 +739,28 @@ fn score(
     Ok(())
 }
 
+/// A first palette for the original, as a line of JSON on standard output.
+fn survey(
+    settings: &Path,
+    original: &Path,
+    size: Option<[u32; 2]>,
+    colours: u32,
+    focus: bool,
+) -> Result<(), String> {
+    let settings = settings_at(settings)?;
+    let failed = |e: Error| e.to_string();
+    // before the original is read, which may be large
+    kento::survey_checked(&settings, size, colours, focus).map_err(failed)?;
+    let original = read_at_most(original, MOST_BYTES)?;
+    let found = kento::survey(original, &settings, size, colours, focus).map_err(failed)?;
+    // integers and strings always serialise
+    println!(
+        "{}",
+        serde_json::to_string(&found).expect("a survey serialises")
+    );
+    Ok(())
+}
+
 /// What fitting a layer took, as a line of JSON. A layer's name is plain letters, digits, `-` and `_`, as the
 /// settings check, so it is written as it stands.
 fn effort_line(name: &str, effort: &kento::trace::Effort) -> String {
@@ -736,6 +837,13 @@ fn main() -> ExitCode {
             trace.as_deref(),
             line.as_deref(),
         )),
+        Ok(Asked::Survey {
+            settings,
+            original,
+            size,
+            colours,
+            focus,
+        }) => finished(survey(&settings, &original, size, colours, focus)),
         Err(why) => {
             eprintln!("kento: {why}\n\n{USAGE}");
             ExitCode::from(2)
@@ -1125,6 +1233,67 @@ mod tests {
             ),
             // only score takes a line
             ("draw t.json -o d.ppm --line l.pgm", "unknown option --line"),
+        ] {
+            assert_eq!(asked(&args(line)).unwrap_err(), said, "{line}");
+        }
+    }
+
+    #[test]
+    fn survey_takes_settings_an_original_and_a_number_of_colours() {
+        assert_eq!(
+            asked(&args(
+                "survey s.json o.jpg --colours 8 --size 400x269 --focus"
+            )),
+            Ok(Asked::Survey {
+                settings: "s.json".into(),
+                original: "o.jpg".into(),
+                size: Some([400, 269]),
+                colours: 8,
+                focus: true,
+            })
+        );
+        assert_eq!(
+            asked(&args("survey --colours 0 s.json o.jpg")),
+            Ok(Asked::Survey {
+                settings: "s.json".into(),
+                original: "o.jpg".into(),
+                size: None,
+                colours: 0,
+                focus: false,
+            })
+        );
+        for (line, said) in [
+            ("survey s.json o.jpg", "survey needs --colours N"),
+            (
+                "survey s.json --colours 8",
+                "survey takes two paths, a settings file and an original; 1 given",
+            ),
+            (
+                "survey s.json o.jpg --colours +8",
+                "--colours takes a whole number of colours, not +8",
+            ),
+            (
+                "survey s.json o.jpg --colours 4294967296",
+                "--colours takes a whole number of colours, not 4294967296",
+            ),
+            (
+                "survey s.json o.jpg --colours",
+                "--colours needs a number of colours",
+            ),
+            (
+                "survey s.json o.jpg --colours 8 -o out.json",
+                "survey writes to standard output, and takes no -o",
+            ),
+            (
+                "survey s.json o.jpg --colours 8 --stages",
+                "survey keeps no stages",
+            ),
+            // only survey takes colours and focus
+            ("score s.json o.jpg --focus", "unknown option --focus"),
+            (
+                "rectify s.json o.jpg -o r.ppm --colours 8",
+                "unknown option --colours",
+            ),
         ] {
             assert_eq!(asked(&args(line)).unwrap_err(), said, "{line}");
         }

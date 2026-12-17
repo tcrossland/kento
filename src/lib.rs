@@ -27,6 +27,7 @@ pub mod rectify;
 pub mod resize;
 pub mod score;
 pub mod settings;
+pub mod survey;
 pub mod trace;
 pub mod window;
 
@@ -703,6 +704,82 @@ pub fn mapped(original: Vec<u8>, settings: &Settings) -> Result<score::Mapped, E
         focus_boxes(settings),
         settings.frame,
     ))
+}
+
+/// The pixels a survey counts, refused before the original is read if the size or `colours` is out of bounds,
+/// or with `focus` if there are no focus boxes, none has a pixel in the picture, or they cover more than
+/// `score::MOST_FOCUS_FRAMES` times the picture in all, overlaps counted each time. With `focus`, the settings'
+/// focus boxes scaled from
+/// the frame to the picture's size and made whole pixels as comic-spec's `box_pixels` makes them; without it,
+/// none, for every pixel.
+pub fn survey_checked(
+    settings: &Settings,
+    size: Option<[u32; 2]>,
+    colours: u32,
+    focus: bool,
+) -> Result<Option<Vec<score::Region>>, Error> {
+    let [width, height] = picture_size(settings, size)?;
+    if !(1..=survey::MOST_COLOURS).contains(&colours) {
+        return Err(Error::Asked(format!(
+            "the colours asked for are {colours}: they must be 1 to {}",
+            survey::MOST_COLOURS
+        )));
+    }
+    if !focus {
+        return Ok(None);
+    }
+    let boxes = focus_boxes(settings);
+    if boxes.is_empty() {
+        return Err(Error::Asked(
+            "--focus surveys curves.focus.boxes, and the settings have none".into(),
+        ));
+    }
+    let [fw, fh] = settings.frame;
+    let (kx, ky) = (
+        f64::from(width) / f64::from(fw),
+        f64::from(height) / f64::from(fh),
+    );
+    let scaled: Vec<[f64; 4]> = boxes
+        .iter()
+        .map(|&[x0, y0, x1, y1]| [x0 * kx, y0 * ky, x1 * kx, y1 * ky])
+        .collect();
+    let regions = score::regions(&scaled, [width, height]).ok_or_else(|| {
+        Error::Asked(
+            "--focus surveys curves.focus.boxes, and none has a pixel in the picture".into(),
+        )
+    })?;
+    // the mask costs a row's fill for each row of each box: bounded at the picture's size, where it is made, as
+    // a box that rounds away in the frame may still cover the picture
+    let covered: u64 = regions
+        .iter()
+        .map(|r| u64::from(r.width) * u64::from(r.height))
+        .sum();
+    let area = u64::from(width) * u64::from(height);
+    if covered > score::MOST_FOCUS_FRAMES * area {
+        return Err(Error::Asked(format!(
+            "--focus surveys curves.focus.boxes, which cover {covered} pixels in all at {width} × {height}, \
+             more than {} times the picture's {area}",
+            score::MOST_FOCUS_FRAMES
+        )));
+    }
+    Ok(Some(regions))
+}
+
+/// A first palette for the original (`survey::Survey`): the picture `picture` makes at `size`, smoothed by a
+/// 3 × 3 median, its colours reduced to at most `colours` by Wu's quantiser and each counted pixel given to the
+/// nearest. With `focus`, only the pixels in the focus boxes are counted, each once. The settings need no inks or
+/// blocks. The bytes of the original are taken.
+pub fn survey(
+    original: Vec<u8>,
+    settings: &Settings,
+    size: Option<[u32; 2]>,
+    colours: u32,
+    focus: bool,
+) -> Result<survey::Survey, Error> {
+    let regions = survey_checked(settings, size, colours, focus)?;
+    let smoothed = window::median3(&picture(original, settings, size)?);
+    let counted = regions.map(|regions| survey::within(&regions, smoothed.width, smoothed.height));
+    Ok(survey::surveyed(&smoothed, counted.as_deref(), colours))
 }
 
 /// Both stages on one original: the trace `curves` makes of the grids `pixels` makes, which are handed over in

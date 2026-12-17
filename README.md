@@ -4,7 +4,7 @@ A command-line program that traces a scanned artwork into flat vector shapes, an
 
 The name is from Japanese woodblock printing: *kentō* are the registration marks cut into every block, so that each colour prints in exactly the same place.
 
-**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data, and `kento trace` runs both stages in one go. `kento rectify` writes the rectified original at any size, `kento draw` draws a trace, and `kento score` scores it against its original.
+**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data, and `kento trace` runs both stages in one go. `kento rectify` writes the rectified original at any size, `kento draw` draws a trace, `kento score` scores it against its original, and `kento survey` suggests a first palette.
 
 ## What it does
 
@@ -44,7 +44,7 @@ It also makes the measures that guide a person's choice of settings, so that the
 | Palette survey | the picture reduced to a few colours, as a first palette |
 | Kind | the colour, line and gradients that suggest what kind of picture an artwork is |
 
-The reference, the drawing and the scores are available now, as `kento rectify`, `kento draw` and `kento score`; the others are being added a command at a time.
+The reference, the drawing, the scores and the palette survey are available now, as `kento rectify`, `kento draw`, `kento score` and `kento survey`; the kind is being added.
 
 It is not a general image library, and it does not use the GPU: floating-point results on a GPU vary by driver and hardware, which is the drift this program exists to remove.
 
@@ -101,6 +101,14 @@ wasmtime run --dir . kento.wasm score tests/fixtures/curves/jpeg-line-spray/sett
 ```
 
 Each prints a line of JSON, every score 0 for the same picture but `kept`, which is 1: `colour`, the root mean square difference in CIELAB times 100; `structure`, the structural dissimilarity, (1 − SSIM)/2; `accents`, `colour` over the original's most saturated hundredth; `focus`, over the settings' focus boxes, each scored on its own (the boxes together may cover at most four times the frame, each box and the frame counted with 5 pixels more every way); and `line`, how much of the original's line the trace's covers (`kept`) and how much of the trace's lies off it (`stray`).
+
+**A palette survey.** The original's colours at 400 pixels wide, smoothed by a 3 × 3 median and reduced to at most 8, as a first palette to choose inks from; then 64 colours over its focus boxes alone:
+
+```bash
+wasmtime run --dir . kento.wasm survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 8 --size 400x267 && wasmtime run --dir . kento.wasm survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 64 --size 400x267 --focus
+```
+
+Each prints a line of JSON: `pixels`, how many were counted, and `colours`, lightest first, each `#RRGGBB` with its count of the pixels nearest it. The colours come from Wu's quantiser, which cuts the colour cube where the variance left is least, worked here in integers; colours alike in the top six bits of every channel share a box of the quantiser, though each pixel is counted under the colour nearest it.
 
 **Settings.** A JSON object, with every size in pixels:
 
