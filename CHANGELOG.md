@@ -4,6 +4,10 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
+### Added
+
+- `kento compare <a.json> <b.json> -o <picture.ppm>` shows where two traces differ, as comic-spec's `--diffs` pictures do, and prints the pixels that differ and their share.
+
 ## [0.3.0] - 2026-12-17
 
 ### Added

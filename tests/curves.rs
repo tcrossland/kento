@@ -6,6 +6,8 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
+use sha2::Digest;
+
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
 
 const SETTINGS: &str = r##"{"version": 1, "frame": [600, 400], "inks": ["#F7E8D0", "#1B2A4A", "#6F9FB5"],
@@ -535,6 +537,63 @@ fn svg_writes_the_svg_comic_spec_wrote() {
     assert_eq!(written, 8);
 }
 
+/// Each pair `compare.json` lists, against what comic-spec's `difference_pixels` makes of kento's drawings of the
+/// two: the picture's SHA-256 and the pixels that differ. And a trace against itself changes nothing.
+#[test]
+fn compare_makes_the_picture_comic_spec_makes() {
+    let cases = Path::new(FIXTURES).join("curves");
+    let pairs: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(cases.join("compare.json")).unwrap())
+            .unwrap();
+    let pairs = pairs.as_array().unwrap();
+    assert_eq!(pairs.len(), 8);
+    let dir = scratch("compare");
+    let out = dir.join("compare.ppm");
+    for pair in pairs {
+        let case = cases.join(pair["case"].as_str().unwrap());
+        let (a, b) = (
+            case.join(pair["a"].as_str().unwrap()),
+            case.join(pair["b"].as_str().unwrap()),
+        );
+        let ran = kento(&["compare".as_ref(), &a, &b, "-o".as_ref(), &out]);
+        assert!(
+            ran.status.success(),
+            "{}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        let line: serde_json::Value = serde_json::from_slice(&ran.stdout).unwrap();
+        assert_eq!(line["changed"], pair["changed"], "{}", case.display());
+        let picture = std::fs::read(&out).unwrap();
+        assert_eq!(
+            hex(&sha2::Sha256::digest(&picture)),
+            pair["sha256"].as_str().unwrap(),
+            "{}",
+            case.display()
+        );
+        // the share, from the picture's own size
+        let header = String::from_utf8_lossy(&picture[..20]);
+        let mut size = header.split_ascii_whitespace().skip(1).take(2);
+        let (w, h): (u64, u64) = (
+            size.next().unwrap().parse().unwrap(),
+            size.next().unwrap().parse().unwrap(),
+        );
+        let changed = pair["changed"].as_u64().unwrap();
+        assert_eq!(
+            line["share"].as_f64().unwrap(),
+            changed as f64 / (w * h) as f64
+        );
+        assert!(ran.stdout.ends_with(b"}\n"));
+        // the first against itself: nothing changed, the drawing faded
+        let ran = kento(&["compare".as_ref(), &a, &a, "-o".as_ref(), &out]);
+        assert!(ran.status.success());
+        assert_eq!(ran.stdout, b"{\"changed\":0,\"share\":0.0}\n");
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 #[test]
 fn svg_refuses_a_trace_out_of_form_and_one_too_long_unread() {
     let dir = scratch("svg-refused");
@@ -567,6 +626,85 @@ fn svg_refuses_a_trace_out_of_form_and_one_too_long_unread() {
     );
     assert!(!out.exists());
     std::fs::remove_file(&long).unwrap();
+}
+
+/// `compare` refuses traces whose frames differ without a size, either trace out of form, and a trace too long
+/// unread past its bound; it refuses a size out of bounds and a wrong command line before it reads a trace.
+#[test]
+fn compare_refuses_what_it_cannot_compare() {
+    let dir = scratch("compare-refused");
+    let out = dir.join("out.ppm");
+    let write = |name: &str, text: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    let paper = |w: u32, h: u32| {
+        format!(
+            r##"{{"width":{w},"height":{h},"layers":[{{"name":"paper","fill":"#FFFFFF","d":"M0 0h{w}v{h}h-{w}z"}}]}}"##
+        )
+    };
+    let (small, large) = (
+        write("small.json", &paper(4, 3)),
+        write("large.json", &paper(8, 6)),
+    );
+    let bad = write(
+        "bad.json",
+        r##"{"width":4,"height":3,"layers":[{"name":"a","fill":"#000000","d":"M0 0 L1 1z"}]}"##,
+    );
+    let missing = dir.join("none.json");
+    let run = |args: &[&Path]| {
+        let ran = kento(args);
+        (ran.status.code(), String::from_utf8(ran.stderr).unwrap())
+    };
+    let compare = |a: &Path, b: &Path, more: &[&str]| {
+        let mut args: Vec<&Path> = vec!["compare".as_ref(), a, b, "-o".as_ref(), &out];
+        args.extend(more.iter().map(Path::new));
+        run(&args)
+    };
+    assert_eq!(
+        compare(&small, &large, &[]),
+        (
+            Some(1),
+            "kento: the traces' frames differ, 4 × 3 and 8 × 6: give a size to draw both at\n"
+                .into()
+        )
+    );
+    let (code, said) = compare(&small, &large, &["--size", "16x12"]);
+    assert_eq!((code, said.as_str()), (Some(0), ""));
+    std::fs::remove_file(&out).unwrap();
+    for (a, b) in [(&bad, &small), (&small, &bad)] {
+        let (code, said) = compare(a, b, &[]);
+        assert_eq!(code, Some(1));
+        assert!(said.starts_with("kento: trace: layer a: "), "{said}");
+        assert!(!out.exists());
+    }
+    // the size is checked before either trace is read: neither exists
+    let (code, said) = compare(&missing, &missing, &["--size", "0x10"]);
+    assert_eq!(code, Some(1));
+    assert!(said.starts_with("kento: the size "), "{said}");
+    // a trace one byte too long, read no further than that byte, second as first
+    let long = dir.join("long.json");
+    let file = std::fs::File::create(&long).unwrap();
+    file.set_len(kento::draw::MOST_TRACE_FILE + 1).unwrap();
+    let over = format!(
+        "kento: trace: it is over {} bytes\n",
+        kento::draw::MOST_TRACE_FILE
+    );
+    assert_eq!(compare(&small, &long, &[]), (Some(1), over.clone()));
+    assert_eq!(compare(&long, &small, &[]), (Some(1), over));
+    assert!(!out.exists());
+    std::fs::remove_file(&long).unwrap();
+    let usage = Some(if common::in_wasm() { 1 } else { 2 });
+    let (code, said) = run(&["compare".as_ref(), &small, "-o".as_ref(), &out]);
+    assert_eq!(code, usage);
+    assert!(
+        said.contains("compare takes two paths, two traces; 1 given"),
+        "{said}"
+    );
+    let (code, said) = run(&["compare".as_ref(), &small, &small]);
+    assert_eq!(code, usage);
+    assert!(said.contains("compare needs -o <picture.ppm>"), "{said}");
 }
 
 /// A settings file over `MOST_SETTINGS_FILE` is refused for its size, even one cut inside a character at the bound,

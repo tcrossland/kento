@@ -15,7 +15,7 @@
 //! are loops that don't cross, and on the test traces the drawing is within 26 levels of `rsvg-convert`'s, at
 //! edges.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Limit};
 use crate::fit::MOST_TRACE_BYTES;
@@ -139,9 +139,9 @@ fn drawn_or_none(
             [trace.width as u32, trace.height as u32]
         }
     };
-    let mut canvas = Canvas::new(&trace, size, most);
     match mask {
         Some((name, needed)) => {
+            let mut canvas = Canvas::new(&trace, size, most);
             let mut named = trace.layers.iter().filter(|l| l.name == name);
             let Some(layer) = named.next() else {
                 return match needed {
@@ -156,16 +156,134 @@ fn drawn_or_none(
             let coverage = canvas.coverage(|c| ((255 * c + FULL / 2) >> 17) as u8);
             Ok(Some(Picture::Mask(Grey::new(size[0], size[1], coverage))))
         }
+        None => Ok(Some(Picture::Colour(
+            coloured(&trace, &fills, size, most, most)?.0,
+        ))),
+    }
+}
+
+/// The trace drawn in colour at `size`, each layer laid over the one below, with `left` of a run's `most` steps
+/// still to spend: the picture, and the steps left after it.
+fn coloured(
+    trace: &Trace,
+    fills: &[Ink],
+    size: [u32; 2],
+    most: u64,
+    left: u64,
+) -> Result<(Rgb, u64), Error> {
+    let mut canvas = Canvas::new(trace, size, most);
+    canvas.left = left;
+    // before the first layer, nothing: black, which a trace's paper covers
+    let mut picture = vec![0u8; size[0] as usize * size[1] as usize * 3];
+    for (layer, &fill) in trace.layers.iter().zip(fills) {
+        canvas.cover(layer)?;
+        canvas.lay(&mut picture, fill)?;
+    }
+    Ok((Rgb::new(size[0], size[1], picture), canvas.left))
+}
+
+/// How far a pixel the two traces share is faded toward white in `compare`'s picture, as comic-spec's
+/// `difference_pixels` fades it: `v + round((255 − v) × FADE)`, the product rounded half to even.
+pub const FADE: f64 = 0.7;
+
+/// The colour `compare` marks a pixel the two traces don't share with, as comic-spec's `DIFF_MARK`.
+pub const MARK: [u8; 3] = [0xE0, 0x10, 0x2F];
+
+/// What each level becomes where `compare` fades it: `v + round((255 − v) × FADE)`, the product, which is under
+/// 256, rounded half to even once, as Python's `round` rounds it.
+fn faded() -> [u8; 256] {
+    std::array::from_fn(|v| {
+        let v = v as u8;
+        v + (f64::from(255 - v) * FADE).round_ties_even() as u8
+    })
+}
+
+/// Two traces compared (`compare`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Compared {
+    /// The first trace, faded toward white where the second draws the same pixel, and `MARK` where it doesn't.
+    pub picture: Rgb,
+    /// The pixels the two draw differently.
+    pub changed: u64,
+}
+
+/// What `compare` writes: the pixels that differ and their share of the picture.
+#[derive(Debug, Serialize)]
+struct Changed {
+    changed: u64,
+    share: f64,
+}
+
+impl Compared {
+    /// The pixels that differ and their share, as a line of JSON without a newline.
+    pub fn line(&self) -> String {
+        let pixels = u64::from(self.picture.width) * u64::from(self.picture.height);
+        serde_json::to_string(&Changed {
+            changed: self.changed,
+            // each count is under 2^53, so each is exact, and the quotient is rounded once
+            share: self.changed as f64 / pixels as f64,
+        })
+        .expect("two numbers are written as JSON")
+    }
+}
+
+/// The traces whose JSON is `a` and `b`, each drawn in colour at `size`, or at their frame if none is given, and
+/// compared a pixel at a time, as comic-spec's `difference_pixels` compares them. Any change counts, an
+/// anti-aliased edge's included: the same path data in the same inks draws the same pixels. Without a size, traces
+/// whose frames differ are refused, since one stretched over the other would differ everywhere. The two drawings
+/// share one run's `MOST_DRAW_STEPS`.
+pub fn compare(a: &[u8], b: &[u8], size: Option<[u32; 2]>) -> Result<Compared, Error> {
+    compare_within(a, b, size, MOST_DRAW_STEPS)
+}
+
+/// `compare` within `most` steps, which the tests make small.
+fn compare_within(
+    a: &[u8],
+    b: &[u8],
+    size: Option<[u32; 2]>,
+    most: u64,
+) -> Result<Compared, Error> {
+    if let Some(size) = size {
+        size_checked("the size", size)?;
+    }
+    let (first, first_fills) = read(a)?;
+    let (second, second_fills) = read(b)?;
+    let size = match size {
+        Some(size) => size,
         None => {
-            // before the first layer, nothing: black, which a trace's paper covers
-            let mut picture = vec![0u8; size[0] as usize * size[1] as usize * 3];
-            for (layer, &fill) in trace.layers.iter().zip(&fills) {
-                canvas.cover(layer)?;
-                canvas.lay(&mut picture, fill)?;
+            let frame = |t: &Trace| [t.width, t.height];
+            if frame(&first) != frame(&second) {
+                return Err(Error::Asked(format!(
+                    "the traces' frames differ, {} × {} and {} × {}: give a size to draw both at",
+                    first.width, first.height, second.width, second.height
+                )));
             }
-            Ok(Some(Picture::Colour(Rgb::new(size[0], size[1], picture))))
+            within_sides("the trace's own size", first.width, first.height)
+                .map_err(Error::Asked)?;
+            // within MOST_SIDE, so each fits
+            [first.width as u32, first.height as u32]
+        }
+    };
+    let (old, left) = coloured(&first, &first_fills, size, most, most)?;
+    let (new, _) = coloured(&second, &second_fills, size, most, left)?;
+    let faded = faded();
+    let mut changed = 0;
+    let mut picture = old.data;
+    let pairs = picture.as_chunks_mut::<3>().0.iter_mut();
+    for (pixel, theirs) in pairs.zip(new.data.as_chunks::<3>().0) {
+        if pixel == theirs {
+            for v in pixel.iter_mut() {
+                *v = faded[*v as usize];
+            }
+        } else {
+            pixel.copy_from_slice(&MARK);
+            changed += 1;
         }
     }
+    Ok(Compared {
+        picture: Rgb::new(size[0], size[1], picture),
+        changed,
+    })
 }
 
 /// The trace whose JSON is `text`, read and checked to the schema's form but for its path data, which `walk`
@@ -811,6 +929,85 @@ mod tests {
         let svg = crate::svg::svg(text.as_bytes()).unwrap_err().to_string();
         assert_eq!(svg, said, "svg and draw refuse it differently");
         said
+    }
+
+    #[test]
+    fn a_trace_compared_with_itself_changes_nothing_and_is_faded() {
+        let text = trace(4, 3, &[("#000000", "M1 1h2v1h-2z")]);
+        let compared = compare(text.as_bytes(), text.as_bytes(), None).unwrap();
+        assert_eq!(compared.changed, 0);
+        // white stays white; black goes to round(255 × 0.7), which is 178
+        assert_eq!(compared.picture.at(0, 0), [255, 255, 255]);
+        assert_eq!(compared.picture.at(1, 1), [178, 178, 178]);
+        assert_eq!(compared.line(), r#"{"changed":0,"share":0.0}"#);
+    }
+
+    #[test]
+    fn the_fade_rounds_half_to_even_as_python_does() {
+        // Python's [v + round((255 - v) * .7) for v in range(256)]: 255 × 0.7 is just under 178.5 in binary, and
+        // 15 × 0.7 is 10.5, which goes to even
+        let faded = faded();
+        let at = [0, 1, 2, 3, 240, 250, 254, 255].map(|v| faded[v]);
+        assert_eq!(at, [178, 179, 179, 179, 250, 254, 255, 255]);
+        assert_eq!(faded.iter().map(|&v| u32::from(v)).sum::<u32>(), 55485);
+    }
+
+    #[test]
+    fn only_the_pixels_a_changed_layer_draws_differently_are_marked() {
+        let a = trace(
+            4,
+            3,
+            &[("#000000", "M1 1h2v1h-2z"), ("#FF0000", "M0 0h1v1h-1z")],
+        );
+        let b = trace(
+            4,
+            3,
+            &[("#000000", "M1 1h2v1h-2z"), ("#FF0000", "M3 2h1v1h-1z")],
+        );
+        let compared = compare(a.as_bytes(), b.as_bytes(), None).unwrap();
+        // the red square moved: where it was and where it is now
+        assert_eq!(compared.changed, 2);
+        assert_eq!(compared.picture.at(0, 0), MARK);
+        assert_eq!(compared.picture.at(3, 2), MARK);
+        assert_eq!(compared.picture.at(1, 1), [178, 178, 178]);
+        assert_eq!(
+            compared.line(),
+            r#"{"changed":2,"share":0.16666666666666666}"#
+        );
+    }
+
+    #[test]
+    fn traces_of_different_frames_are_compared_only_at_a_size() {
+        let (a, b) = (trace(4, 3, &[]), trace(8, 6, &[]));
+        let refused = compare(a.as_bytes(), b.as_bytes(), None).unwrap_err();
+        assert_eq!(
+            refused.to_string(),
+            "the traces' frames differ, 4 × 3 and 8 × 6: give a size to draw both at"
+        );
+        let compared = compare(a.as_bytes(), b.as_bytes(), Some([2, 2])).unwrap();
+        assert_eq!(compared.changed, 0);
+    }
+
+    #[test]
+    fn a_comparison_refuses_either_trace_out_of_form() {
+        let good = trace(4, 3, &[]);
+        let bad = trace(4, 3, &[("#000000", "M1 1 L2 2z")]);
+        let first = compare(bad.as_bytes(), good.as_bytes(), None).unwrap_err();
+        let second = compare(good.as_bytes(), bad.as_bytes(), None).unwrap_err();
+        assert_eq!(first.to_string(), refused(&bad));
+        assert_eq!(second.to_string(), refused(&bad));
+    }
+
+    #[test]
+    fn both_drawings_share_one_run_of_steps() {
+        let text = trace(4, 3, &[("#000000", "M1 1h2v1h-2z")]);
+        // the steps one drawing takes, found from the run that just fits
+        let one = (1..100_000u64)
+            .find(|&most| drawn_within(text.as_bytes(), None, None, most).is_ok())
+            .unwrap();
+        assert!(compare_within(text.as_bytes(), text.as_bytes(), None, 2 * one).is_ok());
+        let refused = compare_within(text.as_bytes(), text.as_bytes(), None, 2 * one - 1);
+        assert!(matches!(refused, Err(Error::Work { .. })), "{refused:?}");
     }
 
     #[test]

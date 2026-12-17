@@ -17,6 +17,7 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
        kento rectify <settings.json> <original> -o <picture.ppm> [--size WxH]
        kento draw <trace.json> -o <picture.ppm> [--size WxH] [--mask <layer>]
        kento svg <trace.json> -o <picture.svg>
+       kento compare <a.json> <b.json> -o <picture.ppm> [--size WxH]
        kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>]
        kento survey <settings.json> <original> --colours N [--size WxH] [--focus]
                     [--accents N | --more N]
@@ -70,6 +71,10 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
   --mask    draw only the named layer, as a PGM of how much of each pixel it covers, 0 to 255
   svg       write a trace as a standalone SVG, each layer a path with its fill, filled even-odd, in
             a view box of its width and height. The trace must be in the form kento writes
+  compare   draw two traces as draw does, at the first's own size if --size is not given, and
+            write the first as a PPM faded toward white where the second draws the same pixel, and
+            marked where it doesn't, as comic-spec's --diffs pictures are. It prints a line of
+            JSON, {\"changed\":<pixels>,\"share\":<of all>}. Traces of different sizes need --size
   score     score a trace against its original, as a line of JSON on standard output: the trace drawn
             at the frame's size against the original rectified at it, each 0 for the same picture
             but kept, which is 1.
@@ -145,6 +150,12 @@ enum Asked {
     Svg {
         trace: PathBuf,
         out: PathBuf,
+    },
+    Compare {
+        a: PathBuf,
+        b: PathBuf,
+        out: PathBuf,
+        size: Option<[u32; 2]>,
     },
     Score {
         settings: PathBuf,
@@ -517,6 +528,30 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
             let out = out.ok_or("svg needs -o <picture.svg>")?;
             Ok(Asked::Svg { trace, out })
         }
+        Some("compare") => {
+            let Parsed {
+                paths,
+                out,
+                stages,
+                size,
+                ..
+            } = parsed(
+                &args[1..],
+                "file",
+                Takes {
+                    size: true,
+                    ..PLAIN
+                },
+            )?;
+            if stages.is_some() {
+                return Err("compare keeps no stages".into());
+            }
+            let [a, b] = <[PathBuf; 2]>::try_from(paths).map_err(|given| {
+                format!("compare takes two paths, two traces; {} given", given.len())
+            })?;
+            let out = out.ok_or("compare needs -o <picture.ppm>")?;
+            Ok(Asked::Compare { a, b, out, size })
+        }
         Some("score") => {
             let Parsed {
                 paths,
@@ -870,6 +905,24 @@ fn draw(
     std::fs::write(out, bytes).map_err(|e| Failed::file(out, e))
 }
 
+/// Two traces compared, the picture written as a PPM, and the pixels that differ as a line of JSON on standard
+/// output.
+fn compare(a: &Path, b: &Path, out: &Path, size: Option<[u32; 2]>) -> Result<(), Failed> {
+    use kento::draw::{MOST_TRACE_FILE, size_checked};
+    // before the traces are read, which may be large
+    if let Some(size) = size {
+        size_checked("the size", size)?;
+    }
+    let (a, b) = (
+        read_at_most(a, MOST_TRACE_FILE)?,
+        read_at_most(b, MOST_TRACE_FILE)?,
+    );
+    let compared = kento::draw::compare(&a, &b, size)?;
+    std::fs::write(out, kento::netpbm::ppm(&compared.picture)).map_err(|e| Failed::file(out, e))?;
+    println!("{}", compared.line());
+    Ok(())
+}
+
 /// The trace written as an SVG.
 fn svg(trace: &Path, out: &Path) -> Result<(), Failed> {
     let text = read_at_most(trace, kento::draw::MOST_TRACE_FILE)?;
@@ -1040,6 +1093,7 @@ fn main() -> ExitCode {
             mask,
         }) => finished(draw(&trace, &out, size, mask.as_deref())),
         Ok(Asked::Svg { trace, out }) => finished(svg(&trace, &out)),
+        Ok(Asked::Compare { a, b, out, size }) => finished(compare(&a, &b, &out, size)),
         Ok(Asked::Score {
             settings,
             original,

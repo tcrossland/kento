@@ -10,8 +10,8 @@ are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larg
 [advisory measures](plans/archive/advisory-measures.md).
 
 Last updated 2026-12-17, with both stages, `kento trace`, the coarseness search, `kento rectify`, `kento draw`,
-`kento svg`, `kento score`, `kento survey` and `kento measure` complete, hashed, and checked in Wasm too: the
-measures that guide a person's choice of settings ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md)).
+`kento svg`, `kento compare`, `kento score`, `kento survey` and `kento measure` complete, hashed, and checked in
+Wasm too: the measures that guide a person's choice of settings ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md)).
 
 ## Two stages
 
@@ -64,6 +64,10 @@ refuses with the same message what a plain `draw` refuses as out of form (`draw 
 path data). In that form no fill or path data holds a byte
 XML would need escaped, and names aren't written. It draws nothing, so the bounds that are a drawing's (the size,
 `MOST_DRAW_STEPS`, a point's reach) don't apply.
+
+`kento compare <a.json> <b.json> -o <picture.ppm> [--size WxH]` draws two traces as `draw` does and compares them
+a pixel at a time, as comic-spec's `--diffs` pictures do: what a change of settings did to a trace. See
+[Comparing two traces](#comparing-two-traces).
 
 `kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>]` scores a trace against the original it
 was traced from, as a line of JSON on standard output: the trace drawn at the frame's size against the reference
@@ -282,6 +286,20 @@ the release binary and `kento.wasm` under Wasmtime:
 The last row is the most memory a drawing holds: every layer is parsed and held before the first is drawn, and
 the shortest layer is 37 bytes. That is about a third of `kento.wasm`'s 4 GiB.
 
+### Comparing two traces
+
+`draw::compare` draws two traces in colour at one size, the size asked for or else their frame, and compares the
+drawings a pixel at a time. Without a size, traces whose frames differ are refused, since one stretched over the
+other would differ everywhere. Any change counts, an anti-aliased edge's included: the same path data in the same
+inks draws the same pixels, so a pixel that differs is one the change moved. The picture is the first drawing,
+each pixel the two share faded toward white, `v + round((255 − v) × 0.7)` with the product rounded half to even,
+and each pixel they don't share marked `#E0102F`. That is comic-spec's `difference_pixels` (`--diffs`), and the
+test checks the picture's bytes against what it makes of kento's drawings of each case's two traces. Its line of
+JSON gives the pixels that differ, `changed`, and their share of the whole, `share`.
+
+Both traces are read as `draw` reads one, each from a file of at most `MOST_TRACE_FILE`, and the two drawings
+share one run of `MOST_DRAW_STEPS`: the second has only the steps the first left.
+
 ## Scoring a trace
 
 `src/score.rs` measures how far one picture is from another, each score 0, or for the line's `kept` 1, when the
@@ -419,7 +437,7 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 | Module | What it holds |
 |---|---|
 | `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; `picture`, the original rectified and resized, which `rectify` writes; `traced`, `score` and `mapped`, which draw a trace and score it, or score the ink grid; `survey`, a first palette; and `measure`, the kind measures |
-| `draw.rs` | A trace read and drawn: its path data parsed, flattened and filled even-odd by coverage, and its layers laid, or one layer's mask |
+| `draw.rs` | A trace read and drawn: its path data parsed, flattened and filled even-odd by coverage, and its layers laid, or one layer's mask; and two traces drawn and compared |
 | `svg.rs` | A trace, read as `draw` reads it, written as a standalone SVG |
 | `score.rs` | The scores: colour in Lab, structure by SSIM, the accents, the focus boxes and the line |
 | `survey.rs` | A palette survey: Wu's quantiser in integers, each pixel counted to its nearest colour, and the accents or more inks chosen from it |

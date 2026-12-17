@@ -4,7 +4,7 @@ A command-line program that traces a scanned artwork into flat vector shapes, an
 
 The name is from Japanese woodblock printing: *kentō* are the registration marks cut into every block, so that each colour prints in exactly the same place.
 
-**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data, and `kento trace` runs both stages in one go. `kento rectify` writes the rectified original at any size, `kento draw` draws a trace, `kento svg` writes it as a standalone SVG, `kento score` scores it against its original, `kento survey` suggests a first palette, and `kento measure` measures what kind of picture an original is.
+**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data, and `kento trace` runs both stages in one go. `kento rectify` writes the rectified original at any size, `kento draw` draws a trace, `kento svg` writes it as a standalone SVG, `kento compare` shows where two traces differ, `kento score` scores it against its original, `kento survey` suggests a first palette, and `kento measure` measures what kind of picture an original is.
 
 ## What it does
 
@@ -40,11 +40,12 @@ It also makes the measures that guide a person's choice of settings, so that the
 |---|---|
 | Reference | the rectified original at any size |
 | Drawing | a trace drawn as a picture, each layer filled and laid in turn |
+| Comparison | two traces drawn and compared a pixel at a time, as a picture and a count of the pixels that differ |
 | Scores | a drawn trace, or the picture mapped to the inks, against the reference: colour, structure, the most saturated pixels, the line and the focus boxes |
 | Palette survey | the picture reduced to a few colours, as a first palette |
 | Kind | the colour, line and gradients that suggest what kind of picture an artwork is |
 
-Each is available, as `kento rectify`, `kento draw`, `kento score`, `kento survey` and `kento measure`.
+Each is available, as `kento rectify`, `kento draw`, `kento compare`, `kento score`, `kento survey` and `kento measure`.
 
 It is not a general image library, and it does not use the GPU: floating-point results on a GPU vary by driver and hardware, which is the drift this program exists to remove.
 
@@ -98,6 +99,12 @@ wasmtime run --dir . kento.wasm draw great-wave.json -o great-wave-drawn.ppm --s
 
 ```bash
 wasmtime run --dir . kento.wasm svg great-wave.json -o great-wave.svg
+```
+
+**Two traces compared.** Two of the test traces of the same picture, one with its points rounded to whole units and one to tenths, drawn at 600 × 400 and compared: the first is faded toward white where the second draws the same pixel, and marked in red where it doesn't. It prints the pixels that differ and their share of the whole, here `{"changed":18287,"share":0.07619583333333334}`. Traces of different sizes need `--size`:
+
+```bash
+wasmtime run --dir . kento.wasm compare tests/fixtures/curves/jpeg-line-spray/trace-0.json tests/fixtures/curves/jpeg-line-spray/trace-1.json -o great-wave-compared.ppm --size 600x400
 ```
 
 **The scores.** The trace from the steps above scored against its original, with its line against the line `pixels` wrote to `out/`; then, with no trace, the ink grid against the picture it was sorted from:

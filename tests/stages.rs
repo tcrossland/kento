@@ -365,6 +365,29 @@ fn draw_hashed(case: &str) -> Vec<(String, String)> {
 
 /// Runs `kento score` on a curve case: its `trace-1.json` against its original, with the line `pixels` finds as
 /// `--line` where it finds one, and the ink grid without a trace. Gives each line of JSON with its hash.
+/// `kento compare` of one case's two traces, at their frame and at a size of its own: the picture and the line.
+fn compare_hashed(case: &str) -> Vec<(String, String)> {
+    let traces = Path::new(FIXTURES).join("curves").join(case);
+    let (a, b) = (traces.join("trace-0.json"), traces.join("trace-1.json"));
+    let dir = scratch(&format!("compare-{case}"));
+    let mut found = Vec::new();
+    for (name, more) in [("own", vec![]), ("333x250", vec!["--size", "333x250"])] {
+        let out = dir.join(format!("{name}.ppm"));
+        let mut args = vec![Path::new("compare"), &a, &b, Path::new("-o"), &out];
+        args.extend(more.iter().map(Path::new));
+        let ran = kento(&args);
+        assert!(
+            ran.status.success(),
+            "compare-{case} {name}: {}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        found.push((format!("{name}.ppm"), sha256(&std::fs::read(&out).unwrap())));
+        found.push((format!("{name}.json"), sha256(&ran.stdout)));
+    }
+    found.sort();
+    found
+}
+
 fn score_hashed(case: &str, original: &str) -> Vec<(String, String)> {
     let fixture = Path::new(FIXTURES).join("curves").join(case);
     let (settings, original) = (
@@ -687,6 +710,9 @@ fn every_stage_hashes_as_recorded() {
     let drawn = curve_cases()
         .into_iter()
         .map(|(case, _)| (format!("draw-{case}"), draw_hashed(&case)));
+    let compared = ["png-discs"]
+        .into_iter()
+        .map(|case| (format!("compare-{case}"), compare_hashed(case)));
     let scored = curve_cases()
         .into_iter()
         .map(|(case, original)| (format!("score-{case}"), score_hashed(&case, &original)));
@@ -700,6 +726,7 @@ fn every_stage_hashes_as_recorded() {
         .chain(curves)
         .chain(rectified)
         .chain(drawn)
+        .chain(compared)
         .chain(scored)
         .chain(surveyed)
         .chain(measured)
