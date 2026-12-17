@@ -1,18 +1,26 @@
 name: Fuzz
 
-# kento's untrusted readers, fuzzed for five minutes each, once a week and when started by hand. A crash, a
-# timeout or memory past the limit fails the run, and the input that did it is uploaded. Pull requests only
-# check that the targets build (ci.yml), since fuzzing needs a nightly compiler and minutes a target.
+# kento's untrusted readers, fuzzed for five minutes each, twice a week, on a pull request that changes the
+# fuzzing, and when started by hand. A crash, a timeout or memory past the limit fails the run, and the input
+# that did it is uploaded. Other pull requests only lint the targets (ci.yml), since fuzzing needs a nightly
+# compiler and minutes a target.
 on:
   schedule:
-    - cron: "17 4 * * 1"   # Mondays, 04:17 UTC
+    # twice a week, so the corpus cache is read again before GitHub evicts it after seven days unread
+    - cron: "17 4 * * 1,4"   # Mondays and Thursdays, 04:17 UTC
+  pull_request:
+    paths:
+      - "fuzz/**"
+      - ".github/workflows/fuzz.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  NIGHTLY: nightly-2026-12-17   # the nightly cargo-fuzz builds with, as fuzz/Cargo.toml's comment names it
+  # the nightly cargo-fuzz builds with and cargo-fuzz's version; fuzz/Cargo.toml and docs/architecture.md name
+  # them too, so change all three together
+  NIGHTLY: nightly-2026-12-17
   CARGO_FUZZ: 0.13.2
   CARGO_INCREMENTAL: 0
 
@@ -55,7 +63,11 @@ jobs:
         run: |
           mkdir -p "fuzz/corpus/$TARGET"
           cargo +"$NIGHTLY" fuzz run "$TARGET" "fuzz/corpus/$TARGET" tests/fixtures -- \
-            -max_total_time=300 -rss_limit_mb=2048 -timeout=10
+            -max_total_time=300 -rss_limit_mb=4096 -timeout=10
+      - name: Minimise the corpus before it is cached, so it doesn't grow from run to run
+        env:
+          TARGET: ${{ matrix.target }}
+        run: cargo +"$NIGHTLY" fuzz cmin "$TARGET" "fuzz/corpus/$TARGET" -- -rss_limit_mb=4096 -timeout=10
       - name: Upload the input that failed
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2

@@ -1,5 +1,6 @@
 # kento's fuzz targets, built by cargo-fuzz on a nightly compiler: `cargo +nightly-2026-12-17 fuzz run <target>`
-# from the repository's root. A crate of its own, so libfuzzer-sys stays out of kento's dependencies.
+# from the repository's root (.github/workflows/fuzz.yml pins the nightly). A crate of its own, so libfuzzer-sys
+# stays out of kento's dependencies; its Cargo.lock keeps kento's versions of the crates they share, which CI checks.
 [package]
 name = "kento-fuzz"
 version = "0.0.0"

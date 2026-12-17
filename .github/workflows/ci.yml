@@ -46,10 +46,25 @@ jobs:
           restore-keys: cargo-${{ runner.os }}-${{ matrix.arch }}-
       - name: Format
         run: cargo fmt --check
+      - name: Check the fuzz targets build kento's own versions of its dependencies
+        # fuzz/Cargo.lock is a lock of its own; every package in it that kento's lock also has must be at a
+        # version kento's lock pins, kento's own included, or the fuzzer would test code kento doesn't ship
+        shell: bash
+        run: |
+          pairs() { awk '/^name = /{n=$3} /^version = /{print n, $3}' "$1" | sort -u; }
+          names=$(pairs Cargo.lock | cut -d' ' -f1 | sort -u)
+          stale=$(comm -13 <(pairs Cargo.lock) <(pairs fuzz/Cargo.lock | grep -Fwf <(echo "$names")))
+          if [ -n "$stale" ]; then
+            echo "fuzz/Cargo.lock pins versions kento's Cargo.lock doesn't:"
+            echo "$stale"
+            echo "Remake it: cp Cargo.lock fuzz/Cargo.lock && cargo metadata --manifest-path fuzz/Cargo.toml --format-version 1 > /dev/null"
+            exit 1
+          fi
       - name: Lint
         run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Lint the fuzz targets, which fuzz.yml runs weekly on a nightly compiler
-        run: cargo clippy --locked --manifest-path fuzz/Cargo.toml -- -D warnings
+      - name: Lint the fuzz targets, which fuzz.yml runs twice a week on a nightly compiler
+        # in the root's target folder, so the dependencies' builds come from the cache above
+        run: cargo clippy --locked --manifest-path fuzz/Cargo.toml --target-dir target -- -D warnings
       - name: Build
         run: cargo build --locked --release
       - name: Test, debug build
