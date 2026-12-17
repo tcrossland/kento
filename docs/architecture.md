@@ -1,15 +1,17 @@
 # Architecture
 
-kento traces a scanned artwork into flat vector shapes, and gives the same bytes for the same original and
-settings on every machine. This page describes how the code is laid out and how each step keeps its output the
-same across platforms. For what kento does and how to run it, see the [README](../README.md). The rules every
-change must keep are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larger choices are in
-the Decisions sections of the [pixel-stage plan](plans/archive/pixel-stage.md) and the
-[curve-fitting plan](plans/archive/curve-fitting.md).
+kento traces a scanned artwork into flat vector shapes, and gives the same bytes for the same original and settings
+on every machine. This page describes how the code is laid out and how each step keeps its output the same across
+platforms. For what kento does and how to run it, see the [README](../README.md). The rules every change must keep
+are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larger choices are in the
+[design decisions](design/README.md) and in the Decisions sections of the archived plans: the
+[pixel stage](plans/archive/pixel-stage.md), [curve fitting](plans/archive/curve-fitting.md), the
+[coarseness search](plans/archive/coarseness-search.md) and the
+[advisory measures](plans/archive/advisory-measures.md).
 
-Last updated 2026-12-17, with both stages, `kento trace`, the coarseness search, `kento rectify`, `kento draw`, `kento score`,
-`kento survey` and `kento measure` complete, hashed, and checked in Wasm too: the measures that guide a person's choice
-of settings ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md)).
+Last updated 2026-12-17, with both stages, `kento trace`, the coarseness search, `kento rectify`, `kento draw`,
+`kento score`, `kento survey` and `kento measure` complete, hashed, and checked in Wasm too: the measures that
+guide a person's choice of settings ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md)).
 
 ## Two stages
 
@@ -25,15 +27,24 @@ memory, as the same PGM bytes `pixels` writes, so its trace is the one `pixels` 
 checks that on every curve case. It checks that the settings have `curves` and `names` before it decodes the
 original, and keeps no stages: run the two commands for those.
 
+The trace's format is kento's ([ADR 0001](design/0001-kento-owns-the-trace-format.md)), and
+[`schema/trace.schema.json`](../schema/trace.schema.json) defines it: a width and a height, and layers from the
+bottom up, each a name, a `#RRGGBB` fill and SVG path data.
+
+## The measures
+
+Beside the two stages, kento makes the measures that guide a person's choice of settings, each the same bytes on
+every machine ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md)).
+
 `kento rectify <settings.json> <original> -o <picture.ppm> [--size WxH]` decodes and rectifies the original as the
 pixel stage does, and resizes it to the size asked for, or the frame's, with the same Lanczos3: at the blocks'
 size it writes the bytes of `3-blocks-sized.ppm`, which the stage test checks on every pixel case. It is the
 **reference** a trace is measured against. Its settings need neither `inks` nor `blocks`, which the pixel and
 curve stages refuse to go without before they read anything; the size is held to the bounds of the settings'
-sizes before the original is read.
+sizes before the original is read. See [Making the reference](#making-the-reference).
 
 `kento draw <trace.json> -o <picture.ppm> [--size WxH] [--mask <layer>]` draws a trace as a picture: the other
-half of every score. It reads the trace as untrusted, in the form the schema below gives and kento writes, and
+half of every score. It reads the trace as untrusted, in the form the schema above gives and kento writes, and
 fills each layer even-odd, anti-aliased, over the layers below it, at the size asked for or the trace's own width
 and height. Each axis is scaled on its own, so the picture is the size asked for exactly. With `--mask` it writes
 one layer's coverage alone, 0 to 255, as a PGM. Every step is integer, so it draws the same bytes everywhere; on
@@ -56,11 +67,8 @@ only the pixels in the settings' focus boxes are counted. Its settings need no i
 JSON on standard output: five numbers of the reference at the size asked for, the frame's if none is, its levels
 and saturation included. Its settings need no inks or blocks. See [Measuring a picture](#measuring-a-picture).
 
-The trace's format is kento's ([ADR 0001](design/0001-kento-owns-the-trace-format.md)), and
-[`schema/trace.schema.json`](../schema/trace.schema.json) defines it: a width and a height, and layers from the
-bottom up, each a name, a `#RRGGBB` fill and SVG path data.
-
-Most of what follows describes the pixel stage.
+The sections below take the two stages, then the measures in the order above; the modules, the errors and
+limits, how each step stays the same everywhere, and the tests come last.
 
 ## The pixel stage
 
@@ -143,16 +151,16 @@ pixels lighter than it by more than `spray.threshold`, kept only where the ink g
 
 `kento curves <settings.json> <dir> -o <trace.json>` reads the grids one at a time and traces a layer from each
 level of `blocks.pgm` (each ink after the paper, covering every later ink too) and from each mask. The paper's
-layer is the frame's rectangle. Each other layer starts as **loops**: the closed boundaries of its pixels, as
-pixel corners, with the pixels on the right, so a patch runs clockwise and a hole anticlockwise. Where two patches meet at a corner the walk
-turns right, which keeps them separate loops. The loops and their corners come in the order comic-spec's Python
-fitter gives them, because it is the order of the trace's subpaths.
+layer is the frame's rectangle. Each other layer starts as **loops**: the closed boundaries of its pixels, as pixel
+corners, with the pixels on the right, so a patch runs clockwise and a hole anticlockwise. Where two patches meet
+at a corner the walk turns right, which keeps them separate loops. The loops and their corners come in the order
+comic-spec's Python fitter gives them, because it is the order of the trace's subpaths.
 
 Each loop is then fitted with cubic Béziers, by a port of the same fitter. The loop's **corners** are the points of
-its Douglas-Peucker skeleton where it turns by more than 55°; each run between two corners is fitted by
-Schneider's least squares and split where it strays furthest, until every piece is within the tolerance. A loop
-of ten points or fewer is drawn straight from point to point, and a run with a point in a focus box is fitted
-`detail` times closer.
+its Douglas-Peucker skeleton where it turns by more than 55°; each run between two corners is fitted by Schneider's
+least squares and split where it strays furthest, until every piece is within the tolerance. A loop of ten points
+or fewer is drawn straight from point to point, and a run with a point in a focus box is fitted `detail` times
+closer.
 
 A loop under the layer's least area is left out, unless it has a point in a focus box and is at least the focus's
 smaller area. Each loop kept is written as one closed subpath of **path data**: coordinates rounded once, halves to
@@ -234,7 +242,8 @@ data and for each pixel of each layer emptied and again laid, 40 for each point 
 and 6 for each piece of a line within a cell. Each step is about a nanosecond in `kento.wasm`, whatever the work,
 so the limit bounds a drawing's time. Reading the file and its JSON is left out of the count, and bounded by the
 file's length: 0.2 s for one long path, and 1.6 s in `kento.wasm` for the most layers a file can hold, 7.2 million
-empty ones. A refusal quotes at most 64 characters of the trace's own text, escaped. Measured on macOS aarch64 with the release binary and `kento.wasm` under Wasmtime:
+empty ones. A refusal quotes at most 64 characters of the trace's own text, escaped. Measured on macOS aarch64 with
+the release binary and `kento.wasm` under Wasmtime:
 
 | Run | Steps | Native | `kento.wasm` |
 |---|---|---|---|
@@ -278,10 +287,9 @@ two are the same. Floats use `+ − × ÷`, `sqrt` and `libm`, in the order of t
   `MOST_DRAW_STEPS` again. A pixel is near a line within r = 1.5 thousandths of the width, at least 1, as
   comic-spec gives it to ImageMagick's disk: `f"{max(1.0, 1.5 * w / 1000):.2f}"`, the `f64` rounded to hundredths
   from its exact binary value, halves to even. With r in hundredths the test is `10,000 · d² ≤ r²`, which keeps
-  what ImageMagick's disk keeps, `d² ≤ ⌊r²⌋`. `d²` comes from an exact squared
-  Euclidean distance transform in integers, Felzenszwalb and Huttenlocher's two passes, so its time doesn't grow
-  with r. `kept` is the share of the original's line near the trace's, and `stray` the share of the trace's far
-  from the original's.
+  what ImageMagick's disk keeps, `d² ≤ ⌊r²⌋`. `d²` comes from an exact squared Euclidean distance transform in
+  integers, Felzenszwalb and Huttenlocher's two passes, so its time doesn't grow with r. `kept` is the share of the
+  original's line near the trace's, and `stray` the share of the trace's far from the original's.
 
 On the curve fixtures kento's scores match ImageMagick's `compare` (RMSE in Lab, DSSIM, and comic-spec's accents
 and line sums) on the same two pictures to the precision comic-spec prints, but for two that differ by 0.01.
@@ -297,11 +305,11 @@ the least `max-memory-size` the run needs, to 64 MiB:
 | The ink grid at 100 megapixels from the JPEG, four focus boxes each over all of it | 38.3 s, 2.55 GB | 116.7 s, 1,920 MiB |
 | The ink grid at 100 megapixels from the PNG | 9.6 s, 4.00 GB | 11.9 s, 3,008 MiB |
 
-The JPEG is 10,000 × 10,000 pixels of noise, the most colours the accents can count, and its runs are the
-slowest. Each box over the whole frame adds about 10 s natively and 25 s in `kento.wasm` to a trace's score,
-  and about 4 s and 19 s to the ink grid's, which scores only its colour. The PNG is 12,000 ×
-12,500, the most pixels kento decodes, in PNG's widest form, and its runs hold the most memory: 3,456 MiB of
-`kento.wasm`'s 4 GiB, most of it the decoded original.
+The JPEG is 10,000 × 10,000 pixels of noise, the most colours the accents can count, and its runs are the slowest.
+Each box over the whole frame adds about 10 s natively and 25 s in `kento.wasm` to a trace's score, and about 4 s
+and 19 s to the ink grid's, which scores only its colour. The PNG is 12,000 × 12,500, the most pixels kento
+decodes, in PNG's widest form, and its runs hold the most memory: 3,456 MiB of `kento.wasm`'s 4 GiB, most of it the
+decoded original.
 
 Boxes as thin as the bound allows cost less than four whole ones. With the JPEG's trace and line, 3,640 boxes
 1 pixel wide and 10,000 tall take 36.2 s natively and 68.9 s in `kento.wasm`; as many 10,000 wide and 1 tall
@@ -332,8 +340,9 @@ On the curve fixtures at 400 pixels wide and 8 colours, each of kento's colours 
 the nearest of ImageMagick's on the same picture. ImageMagick's quantiser is its own, and the shares differ more
 than the colours do.
 
-A survey's time and memory grow with its size, at most the frame's bounds, and with the colours present, each
-given to its nearest of at most 256. Its focus boxes add at most four times the picture's fills. At the largest, measured as the scores are:
+A survey's time and memory grow with its size, at most the frame's bounds, and with the colours present, each given
+to its nearest of at most 256. Its focus boxes add at most four times the picture's fills. At the largest, measured
+as the scores are:
 
 | Run | Native | `kento.wasm` |
 |---|---|---|
@@ -343,8 +352,8 @@ given to its nearest of at most 256. Its focus boxes add at most four times the 
 
 ## Measuring a picture
 
-`src/measure.rs` takes the five numbers comic-spec's `suggested` sorts into a kind, as its `measured` took them with
-ImageMagick and its own `gradient`.
+`src/measure.rs` takes the five numbers comic-spec's `suggested` sorts into a kind, as its `measured` took them
+with ImageMagick and its own `gradient`.
 
 - **`colour`** is the chroma, max − min of the channels, of the pixel at rank n / 2, over 255.
 - **`line`** is the share of pixels the key's own line test finds: the grey darker than the median of its 9 × 9
@@ -397,9 +406,9 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 | `error.rs` | `Error`: bad settings, an original that can't be read, a trace or a grid that can't be, a run past its work limits, a size or layer asked for that isn't there, or a search with no trace within its budget |
 
 The library does no input or output of its own: `pixels` takes the original's bytes and the parsed settings, and
-returns named files, `curves` is handed a function that gives a grid's bytes by its name, and returns the
-trace and the stages, and `trace` hands `curves` the files `pixels` returned. The command line writes them. That keeps the library testable without a file system, and
-lets the hashes cover exactly what a caller gets.
+returns named files, `curves` is handed a function that gives a grid's bytes by its name, and returns the trace and
+the stages, and `trace` hands `curves` the files `pixels` returned. The command line writes them. That keeps the
+library testable without a file system, and lets the hashes cover exactly what a caller gets.
 
 ## Errors and exit codes
 
@@ -538,6 +547,9 @@ which is pure Rust.
   wrote at 1 decimal. Their stage files and traces must also equal the ones comic-spec's Python
   made from the same grids, kept beside the case, and that is checked while blessing too, so the hashes can't
   drift from Python unnoticed. `tests/curves.rs` adds each case without and with a focus, and the refusals.
+- **The rectify cases** rectify the Great Wave with no inks or blocks, at the frame's size, larger and smaller,
+  then with a photograph's settings and from a crop with corners, and hash each picture. Each pixel case's
+  `3-blocks-sized.ppm` must also equal what `kento rectify` writes at the blocks' size.
 - **The drawing cases** draw each curve case's `trace-1.json` at its own size and at 333 × 250, and the line and
   the spray alone where it has them, and hash each picture.
 - **The scoring cases** score each curve case's `trace-1.json` against its original, with `--line` where `pixels`

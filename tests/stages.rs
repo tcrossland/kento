@@ -1,5 +1,6 @@
-//! Both stages, `rectify` and `draw`, run as a user runs them, through the `kento` binary, on the test pictures. Every
-//! file each case writes is hashed, and the hashes must match `tests/fixtures/stages.sha256` on every platform.
+//! Both stages and the measures (`rectify`, `draw`, `score`, `survey` and `measure`) run as a user runs them,
+//! through the `kento` binary, on the test pictures. Every file or line of JSON each case writes is hashed, and
+//! the hashes must match `tests/fixtures/stages.sha256` on every platform.
 //!
 //! After a change meant to alter the output, rewrite the hashes with `KENTO_BLESS=1 cargo test --test stages`,
 //! and look at the pictures that changed before committing them. The curve cases' traces and stage files must

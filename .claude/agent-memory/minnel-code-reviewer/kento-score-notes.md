@@ -1,11 +1,11 @@
 ---
 name: kento-score-notes
-description: kento score (src/score.rs, lib.rs traced/score/mapped, advisory plan Stage 3) as verified 2026-12-17 on 82e613f; IM checks, SSIM brute force, Wasm memory beyond the doc, draw-step limit, surviving mutants
+description: kento score (src/score.rs, lib.rs traced/score/mapped, advisory plan Stage 3) as verified 2026-12-17 on 82e613f; IM checks, SSIM brute force, memory at 150 MP, draw-step limit, the box-margin lesson
 metadata:
   type: project
 ---
 
-Verified 2026-12-17 on 82e613f, re-reviewed on d9937ea (claude/scores, not pushed, no CI); recheck if src/score.rs has moved. See
+Verified 2026-12-17 on 82e613f, re-reviewed on d9937ea (merged in PR #26); recheck if src/score.rs has moved. See
 [[kento-draw-notes]], [[kento-memory-notes]], [[kento-wasm-notes]].
 
 - Correct as far as checked: `colour`, `structure`, focus (two boxes, half-even rounding) and mapped colour/focus
@@ -21,22 +21,12 @@ Verified 2026-12-17 on 82e613f, re-reviewed on d9937ea (claude/scores, not pushe
   (300 MB). Corners/levels/saturation lower the peak (2.7 GB). A noise PNG 150 MP: 3.35 GB, 27 s native, 64 s Wasm.
   Worst input for the pixel path is the 16-bit RGBA decode, so build that one, not a JPEG of noise.
 - A draw costs 2 steps per pixel per layer plus the path, so at 100 MP (frame max) a trace of 22 layers is refused
-  ("drawing would take more than 4294967296 steps"), 21 pass. The plan's Decision "no work limit ... not by the
-  trace's content" is wrong. `--line` parses and draws the trace twice (two step budgets).
-- Mutants that survive the unit tests (kill only by stage hashes): swap kx/ky or drop the scaling in
-  `score::mapped` (no unit test of `mapped`); `lone = drawn - within(original, traced)` (all test line pairs have
-  equal counts: add a 5-row trace against a 1-row original at r 1); `.max(1)` to `.max(0)` in `regions`. Killed:
-  near 9 to 8, `<=` to `<`, tie rule, ACCENTS_IN, round half away, reach - 1.
+  ("drawing would take more than 4294967296 steps"), 21 pass. `--line` parses and draws the trace twice (two step budgets).
 - Fixed in e147ecc (re-review 2026-12-17, d9937ea): `score::reach_hundredths` equals Python's
   `f"{max(1.0, 1.5*w/1000):.2f}"` at every width 1..16384 (checked by dumping it from a scratch test); all ten
   mutants of it, `mapped`, `regions`, `lone`, `near` and `focus_checked` are killed by the unit tests now.
-- `focus_checked` bound is 4x the frame, overlaps counted each time. Time is NOT set by area alone: 40,000 boxes 1
-  wide x 10,000 tall (4e8 px) on a 100 MP noise JPEG trace score took 185 s native, against 62 s for four
-  whole-frame boxes (the doc's table); 40,000 boxes 1 tall took 61 s. Per-box overhead dominates thin boxes (SSIM
-  ring of 11 rows, padded span). Wasm unmeasured (about 2.3x native, so over 6 min). Each whole-frame box adds
-  10.5 s to a trace score but 4.4 s to an ink-grid score; the doc says about 10 s for the JPEG runs.
+- Fixed in 6246418: by area alone, 40,000 boxes 1 wide x 10,000 tall took 185 s native, as per-box work is SSIM's
+  11-row ring. Boxes and frame are now counted with 5 px margin each way. Derive a box bound with its margin.
 - Tiny-box count (100,000 1-px boxes, 600x400 frame) costs 0.04 s: per-box allocation is not a problem.
-- Doc spots that went stale with this stage: CLAUDE.md overview, layout and untrusted-input invariant (also left
-  stale at Stage 2); README and --help "every score 0" with `kept` 1.
-- Method: scratch copy by `git archive HEAD | tar -x`, own CARGO_TARGET_DIR, `cargo test --offline --lib score::`;
-  mutate with python replace of the original text; 16-bit RGBA PNG from zlib with a repeated row is 9 MB.
+- Mutants: `cargo test --offline --lib score::` in a scratch copy ([[kento-review-notes]], Habits), mutated by a
+  python replace of the original text. A 16-bit RGBA PNG from zlib with a repeated row is 9 MB.

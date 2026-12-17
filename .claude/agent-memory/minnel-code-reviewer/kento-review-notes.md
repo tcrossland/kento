@@ -27,8 +27,9 @@ Settings: the `only` free-ink rule is gone (paper is never in `only`, so a free 
 
 Habits for this repo: run `cargo test --locked` in debug as well as release; check `gh pr checks` and the run's
 steps for the second platform before accepting a cross-platform claim; compare settings validation with
-comic-spec's `scripts/trace_art.py`; to compare against an older commit, `git archive <sha> | tar -x` into a
-scratch folder and build with `--offline`; check the PR body and plan "Dependencies" line when a dependency is
+comic-spec's `scripts/trace_art.py`; to compare against an older commit or try a mutant, `git archive <sha> | tar
+-x` into a scratch folder and build there with `--offline` and its own CARGO_TARGET_DIR (`cargo test --offline --lib
+<module>::` for a mutant); check the PR body and plan "Dependencies" line when a dependency is
 added (both went stale after zune-jpeg and png were added).
 
 Stage 2 (rectify) facts verified 2026-12-15 on the uncommitted tree over 7f632f0; recheck if src/rectify.rs has moved:

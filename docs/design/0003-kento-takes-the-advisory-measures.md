@@ -57,6 +57,10 @@ Wavelet denoising (`denoise`) stays out until an artwork entry sets it.
 - `--pixels magick`, comic-spec's ImageMagick engine, can go with it; comic-spec keeps refusing `denoise` until
   kento has it.
 - Each new command must fit `kento.wasm`'s 4 GiB at its largest size, measured as ADR 0002 describes.
+- Added 2026-12-17, once built: on the curve fixtures kento's scores match ImageMagick's `compare` to the precision
+  comic-spec prints, structure included, but for two that differ by 0.01. On 24 of comic-spec's artworks the kind
+  measures are within 0.005 of ImageMagick's, and 23 suggest the same kind. The architecture page has the figures.
+  The baseline still moves a little: the drawing is kento's, not `rsvg-convert`'s, and so is the rectifying.
 
 ## Alternatives considered
 
