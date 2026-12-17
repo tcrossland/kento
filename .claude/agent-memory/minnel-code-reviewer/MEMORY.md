@@ -13,3 +13,4 @@
 - [kento survey notes](kento-survey-notes.md) — Stage 4 survey: Wu port vs Python, focus-box bound at the picture's size, overflow check, dated 2026-12-17
 - [kento measure notes](kento-measure-notes.md) — Stage 5 measure: IM re-check method, edge sizes, memory/Wasm least, bare settings, dated 2026-12-17
 - [kento fuzz notes](kento-fuzz-notes.md) — fuzz crate and weekly fuzz.yml: lock drift, cargo-fuzz defaults, cache eviction, dispatch limit, dated 2026-12-17
+- [kento svg notes](kento-svg-notes.md) — kento svg and the read/walk/formed split: why no escaping, old-vs-new fuzz method, memory, dated 2026-12-17
