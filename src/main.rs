@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use kento::decode::MOST_BYTES;
 use kento::error::Refusal;
 use kento::netpbm::MOST_GRID_BYTES;
+use kento::settings::MOST_SETTINGS_FILE;
 use kento::{Error, Stages};
 
 const USAGE: &str = "\
@@ -727,10 +728,6 @@ fn errors_form(args: &[OsString]) -> Result<(Vec<OsString>, Form), String> {
     Ok((rest, form))
 }
 
-fn read(path: &Path) -> Result<Vec<u8>, Failed> {
-    std::fs::read(path).map_err(|e| Failed::file(path, e))
-}
-
 /// The file's bytes, but no more than one past `most`: enough for `decode` to refuse a longer file, which is never
 /// read whole, however long it is or if it has no end.
 fn read_at_most(path: &Path, most: u64) -> Result<Vec<u8>, Failed> {
@@ -746,7 +743,10 @@ fn read_at_most(path: &Path, most: u64) -> Result<Vec<u8>, Failed> {
 
 /// The settings in the file at `path`.
 fn settings_at(path: &Path) -> Result<kento::Settings, Failed> {
-    let text = String::from_utf8(read(path)?).map_err(|_| Failed::Said {
+    let bytes = read_at_most(path, MOST_SETTINGS_FILE)?;
+    // before the text is checked, which a file cut at the bound may have split in a character
+    kento::settings::within_file(bytes.len() as u64)?;
+    let text = String::from_utf8(bytes).map_err(|_| Failed::Said {
         kind: "settings",
         why: format!("{}: not UTF-8 text", path.display()),
     })?;

@@ -439,11 +439,13 @@ library testable without a file system, and lets the hashes cover exactly what a
 
 ## Errors and exit codes
 
-Settings are checked in full by `settings::parse` before any pixel is decoded, and the sizes they resize to are
-held to 16,384 pixels a side and 100 megapixels. An original is refused from its header if it is over 16,384
-pixels a side or 150 megapixels, and refused when decoding finds it cut short. A file over 512 MiB is refused
-too, and the command line reads no more of it than it takes to know that. Each of these ends in an `Error`. The
-command line adds failures to read or write a file, and prints every one as a message.
+A settings file over 1 MiB (`settings::MOST_SETTINGS_FILE`) is refused, and no more of it is read than it takes to
+know that. Settings are a few KB but for their boxes (`blocks.only`, `curves.focus`), which have no count limit, and
+1 MiB holds some 40,000 of them. Settings are checked in full by `settings::parse` before any pixel is decoded, and
+the sizes they resize to are held to 16,384 pixels a side and 100 megapixels. An original is refused from its header
+if it is over 16,384 pixels a side or 150 megapixels, and refused when decoding finds it cut short. A file over 512
+MiB is refused too, and the command line reads no more of it than it takes to know that. Each of these ends in an
+`Error`. The command line adds failures to read or write a file, and prints every one as a message.
 
 The curve stage trusts its grids no more than an original. A PGM that is over 100,001,024 bytes, cut short, of
 another size than the settings give, or holding a pixel that is no ink (in a mask, anything but 0 or 1) is refused

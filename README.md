@@ -134,7 +134,7 @@ It prints a line of JSON: `colour`, the middle pixel's chroma (max − min of it
 - optionally `key` (how the picture is read for the masks), and `line` and `spray`, the masks themselves;
 - `names` (each ink's layer name) and `curves` (how finely each layer is traced), which `curves` and `trace` read and `pixels` ignores.
 
-Unknown keys are refused. Each field is described in [`src/settings.rs`](src/settings.rs), and `tests/fixtures/curves/*/settings.json` hold examples.
+Unknown keys are refused, as is a file over 1 MiB. Each field is described in [`src/settings.rs`](src/settings.rs), and `tests/fixtures/curves/*/settings.json` hold examples.
 
 **Refusals.** A command kento refuses exits 1, or 2 for a mistake in its arguments, and writes `kento: ` and the reason to standard error. With `--errors json`, given anywhere among a command's arguments, it writes the reason as one line of JSON instead: its kind, the message, and where kento knows them, the layer, the limit and the sizes, so a caller needn't read them out of the words. Under WASI 0.2 a program's exit is only success or failure, so this is how a caller running `kento.wasm` tells one refusal from another:
 

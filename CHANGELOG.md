@@ -11,6 +11,10 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - `kento svg <trace.json> -o <picture.svg>` writes a trace as a standalone SVG, each layer a path filled even-odd.
 - `--errors json` writes a refusal as one line of JSON on standard error: its kind and message, and its layer, limit or sizes where it has them.
 
+### Changed
+
+- A settings file over 1 MiB (`settings::MOST_SETTINGS_FILE`) is refused, and read no further.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added
