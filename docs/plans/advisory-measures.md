@@ -317,6 +317,16 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   15 command line, 17 curves, 2 schema, 9 stages), 18 `survey-` hashes added and none moved; clippy native and
   `wasm32-wasip2`, and `cargo fmt --check`, clean; the Wasm unit tests (235 and 13) and the stage and curve tests
   on `kento.wasm` passed.
+- 2026-12-17, Stage 4 — review of ca6a923..08b0849, thorough (`high`): `/code-review` at `high` (in this
+  session; one security finding and two nits), then `minnel:code-reviewer` on `sonnet` (1,274 s, 123,798 tokens).
+  No Critical findings. One Warning: `--focus` work grows with the number of boxes, and `score::focus_checked`
+  on the frame would not bound it, since a box that rounds away at the frame can fill the picture at `--size`;
+  bound the scaled boxes at the picture's size, or build the mask in time linear in pixels and boxes.
+  Suggestions: a test for the green-before-blue cut tie; an overflow test at 10⁸ pixels; the architecture page's
+  "128 bits" for variances (both comparisons use 192); `surveyed` and `within` could be `pub(crate)`; "are one
+  colour" overstates it, as one cell's pixels can go to two palette colours; the `median3` test still in
+  `score.rs`; and a clearer message for `--focus` with no boxes. An independent Python port of Wu's quantiser
+  matched the JSON on 210 cases.
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
   trace is half of every score, and `--levels` decides on the structure score; with rsvg's raster neither is the
