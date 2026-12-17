@@ -268,6 +268,19 @@ Suggested model: Sonnet 5.5 (documentation and measuring).
   `--line` mask's size is checked after the colour drawing, not before anything is drawn as CLAUDE.md says;
   CLAUDE.md's edited lines unwrapped; a mutant counted twice in the plan; "which" ambiguous in the README; and
   the finiteness comment wider than its check.
+- 2026-12-17, Stage 3 — the re-run's findings fixed in 6246418 and checked against them by hand (the review's one
+  re-run is spent):
+  - Each focus box and the frame are counted with 5 pixels more every way, SSIM's window reach. Four whole-frame
+    boxes still pass. At the bound, on the 100-megapixel JPEG with its trace and `--line`: 3,640 boxes 1 × 10,000
+    take 36.2 s natively and 68.9 s in `kento.wasm`, the same JSON; 3,640 boxes 10,000 × 1 take 24.3 s; and
+    3,312,400 boxes of 1 pixel take 22.3 s. One thin box more is refused. A unit test refuses seven thin boxes
+    covering 28 of a frame's 32 pixels.
+  - The `--line` mask's size is checked before the trace is drawn; the architecture page gives the ink grid's
+    cost a box apart from the trace's; CLAUDE.md's edited lines are rewrapped; the plan's mutant count, the
+    README's "which" and the `main.rs` comment are corrected.
+  - Checks on 6246418: `cargo build --release` clean; `cargo test` 264 passed (223 unit, 14 command line,
+    16 curves, 2 schema, 9 stages); clippy native and `wasm32-wasip2`, and `cargo fmt --check`, clean; the Wasm
+    unit tests (223 and 12) and the stage and curve tests on `kento.wasm` passed. No stage hash moved.
 
 ## Decisions
 - 2026-12-16 — kento draws traces itself rather than scoring a picture `rsvg-convert` drew — because the drawn
