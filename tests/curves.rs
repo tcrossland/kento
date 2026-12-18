@@ -1121,3 +1121,40 @@ fn measure_refuses_a_bad_size_before_it_reads_the_original() {
             .starts_with(&format!("kento: {}", none.display()))
     );
 }
+
+#[test]
+fn the_pages_own_great_wave_settings_are_at_its_size_and_trace_it_with_a_line() {
+    // web/build.sh gives the browser page these settings for its Great Wave example
+    let dir = scratch("page-great-wave");
+    let settings = Path::new(env!("CARGO_MANIFEST_DIR")).join("web/examples/great-wave.json");
+    let original = Path::new(FIXTURES).join("great-wave.jpg");
+    // at the picture's own size, 1,200 × 806, as the test fixture's are not: the frame and the key, and the
+    // blocks at half
+    let read: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap();
+    assert_eq!(read["frame"], serde_json::json!([1200, 806]));
+    let sides = |of: &serde_json::Value| [of["width"].as_u64(), of["height"].as_u64()];
+    assert_eq!(sides(&read["key"]), [Some(1200), Some(806)]);
+    assert_eq!(sides(&read["blocks"]), [Some(600), Some(403)]);
+    let out = dir.join("trace.json");
+    let ran = kento(&[
+        Path::new("trace"),
+        &settings,
+        &original,
+        Path::new("-o"),
+        &out,
+    ]);
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    let trace: serde_json::Value = serde_json::from_slice(&std::fs::read(&out).unwrap()).unwrap();
+    let names: Vec<&str> = trace["layers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["paper", "night", "sea", "line", "spray"]);
+}
