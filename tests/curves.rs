@@ -950,6 +950,41 @@ fn score_refuses_what_it_can_before_it_reads_the_original() {
     assert_eq!(said["refused"], "trace");
     assert_eq!(said["trace"], bad.display().to_string());
     assert_eq!(said["layer"], "paper");
+    // with several traces, the line's size before any trace, and naming none
+    let mut pgm = b"P5 16385 1 1\n".to_vec();
+    pgm.resize(pgm.len() + 16385, 0);
+    std::fs::write(&line, pgm).unwrap();
+    let said: serde_json::Value = serde_json::from_str(&refused(&[
+        &ok,
+        &none,
+        &bad,
+        &trace,
+        Path::new("--line"),
+        &line,
+        Path::new("--errors"),
+        Path::new("json"),
+    ]))
+    .unwrap();
+    assert_eq!(said["refused"], "asked");
+    assert!(said.get("trace").is_none(), "{said}");
+    // a later trace's point too far from the canvas is found when it is drawn, after the original, and named
+    let far = dir.join("far.json");
+    std::fs::write(
+        &far,
+        r##"{"width":4,"height":4,"layers":[{"name":"paper","fill":"#FFFFFF","d":"M0 0h1000000000v1z"}]}"##,
+    )
+    .unwrap();
+    assert!(
+        refused(&[&ok, &none, &trace, &far]).starts_with(&format!("kento: {}", none.display()))
+    );
+    let original = Path::new(FIXTURES).join("great-wave-crop.png");
+    assert_eq!(
+        refused(&[&ok, &original, &trace, &far]),
+        format!(
+            "kento: {}: trace: layer paper: a point lies too far from the canvas\n",
+            far.display()
+        )
+    );
     // two good traces, then the original
     assert!(
         refused(&[&ok, &none, &trace, &trace]).starts_with(&format!("kento: {}", none.display()))

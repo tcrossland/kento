@@ -74,7 +74,8 @@ trace against the original it was traced from, as a line of JSON on standard out
 size against the reference at it. The trace is drawn, and its line compared, before the original is read. Given
 several traces of one original, it scores each against one reference, a line each in the order given, the original
 decoded and rectified once. Every trace's form, its path data included, is checked before the original is read,
-and the first is drawn before it too; only a later trace's drawing steps are counted after. It holds one drawing
+and the first is drawn before it too. What depends on the size a trace is drawn at, a point too far from the canvas
+and the drawing's steps, is found for a later trace only after the original is read. It holds one drawing
 at a time and writes nothing unless every trace is scored, and a refusal about one of several names it. With
 `--diff`, which takes one trace, it also writes where the two differ, as a picture. Without a trace it scores the ink
 grid `pixels` sorts, painted in its inks, against the picture it was sorted from: what the inks and the smoothing

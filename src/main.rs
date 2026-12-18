@@ -1000,6 +1000,10 @@ fn score(
                 }
                 None => None,
             };
+            // the line's own size, before any trace is read, so a refusal of it names no trace
+            if let Some(there) = &line {
+                kento::draw::size_checked("the line's size", [there.width, there.height])?;
+            }
             // with several traces, a refusal about one names it
             let about = |trace: &Path, error: kento::Error| match rest.is_empty() {
                 true => Failed::Refused(error),
@@ -1013,7 +1017,8 @@ fn score(
                 kento::traced(&settings, &text, line.as_ref()).map_err(|e| about(trace, e))
             };
             // each trace's form, its path data included, before the original is read; one trace is drawn as it is
-            // checked, so it is checked only when there are others
+            // checked, so it is checked only when there are others. A point too far from the canvas at the size it
+            // is drawn at, and a drawing's steps, are found only when a later trace is drawn, after the original
             if !rest.is_empty() {
                 for trace in traces {
                     let text = read_at_most(trace, kento::draw::MOST_TRACE_FILE)?;

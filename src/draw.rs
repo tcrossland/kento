@@ -344,8 +344,8 @@ pub(crate) fn formed(text: &[u8]) -> Result<Trace, Error> {
 }
 
 /// The trace whose JSON is `text` checked as `formed` checks it, and nothing kept: what `kento score` asks of each
-/// trace before it reads the original. Only a drawing's steps (`MOST_DRAW_STEPS`) are left to be counted when it is
-/// drawn.
+/// trace before it reads the original. What depends on the size it is drawn at is left for the drawing: a point
+/// too far from the canvas (`MOST_REACH`), and the drawing's steps (`MOST_DRAW_STEPS`).
 pub fn checked(text: &[u8]) -> Result<(), Error> {
     formed(text).map(drop)
 }

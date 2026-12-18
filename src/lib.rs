@@ -1151,6 +1151,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_reference_not_at_the_frames_size_is_refused() {
+        let settings = settings::parse(r#"{"version": 1, "frame": [4, 3]}"#).unwrap();
+        let trace = br##"{"width":4,"height":3,"layers":[{"name":"paper","fill":"#FFFFFF","d":"M0 0h4v3h-4z"}]}"##;
+        let at = |w: u32, h: u32| Rgb::new(w, h, vec![255; (w * h * 3) as usize]);
+        let drawn = || traced(&settings, trace, None).unwrap();
+        assert!(scored_against(&at(4, 3), &settings, drawn()).is_ok());
+        assert_eq!(
+            scored_against(&at(3, 4), &settings, drawn()).unwrap_err(),
+            Error::Asked("the reference is 3 × 4: it must be the frame's size, 4 × 3".into())
+        );
+    }
+
+    #[test]
     fn skipping_the_stages_changes_no_output() {
         let original = include_bytes!("../tests/fixtures/great-wave-crop.png");
         // `only`, a line and a spray, so every branch that makes a stage is taken
