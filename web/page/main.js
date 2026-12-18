@@ -124,6 +124,8 @@ function received(message) {
       trace = message.trace;
       drawn = { run: message.id, size: message.size };
       layered();
+      // a switch moved while this trace was made: its redraw, of the trace before, was dropped
+      if (message.hidden.length !== hidden.size || message.hidden.some((name) => !hidden.has(name))) redraw();
       scores = null; // until this trace's arrive, so a pin never pairs it with the last one's
       $("pin").disabled = true;
       $("get-svg").disabled = false;

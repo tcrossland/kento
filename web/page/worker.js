@@ -97,7 +97,7 @@ function run({ id, settings, budget, pinned, hidden }) {
   const traced = budget === null ? taken(curves(text, kept.grids, false)) : taken(search(text, kept.grids, BigInt(budget), 1));
   const trace = traced.out;
   const after = shown(trace, hidden, width, height);
-  post({ id, type: "after", picture: after, trace, size: [width, height], by: traced.line?.by ?? null }, after ? [after] : []);
+  post({ id, type: "after", picture: after, trace, size: [width, height], hidden, by: traced.line?.by ?? null }, after ? [after] : []);
   const scored = taken(score(text, original, trace, kept.line, true));
   const diff = rgba(scored.out);
   post({ id, type: "scores", scores: scored.line, picture: diff }, [diff]);
