@@ -116,7 +116,14 @@ function received(message) {
       $("pin").disabled = true;
       $("get-svg").disabled = false;
       $("get-settings").disabled = false;
-      coarser = message.by === null ? "" : `, ${message.by} times as coarse to fit the budget`;
+      // the search starts from the settings' own coarseness (finest 1), so a budget only ever makes a trace coarser:
+      // one the settings already fit is left as it is, and only the settings make it finer
+      coarser =
+        message.by === null
+          ? ""
+          : message.by === 1
+            ? ", within the budget as it is: a budget only makes a trace coarser, so for more detail raise Detail"
+            : `, ${message.by} times as coarse to fit the budget`;
       say(`Traced in ${seconds()}: ${trace.length.toLocaleString("en-GB")} bytes of trace${coarser}. Scoring…`);
       break;
     }
