@@ -24,6 +24,8 @@ let trace = null;
 let scores = null;
 let pinned = null; // { trace, scores }
 let held = null; // { key, line, over }: what turning the line off took away, put back when it is turned on again
+let opened = null; // the frame the picture opened at: the largest it is traced at, and the shape every frame keeps
+let base = null; // what the frame's control scales from, taken at its first move after any other edit
 let timer;
 let began = 0;
 let crashes = 0; // since the last request that finished: a worker that can't start isn't started for ever
@@ -124,6 +126,7 @@ function received(message) {
           : message.by === 1
             ? ", within the budget as it is: a budget only makes a trace coarser, so for more detail raise Detail"
             : `, ${message.by} times as coarse to fit the budget`;
+      $("bytes-out").textContent = `${trace.length.toLocaleString("en-GB")} bytes${coarser}`;
       say(`Traced in ${seconds()}: ${trace.length.toLocaleString("en-GB")} bytes of trace${coarser}. Scoring…`);
       break;
     }
@@ -223,6 +226,7 @@ function takeInks(colours) {
     say("The picture has fewer than two colours to trace.", true);
     return;
   }
+  base = null;
   settings.inks = inks;
   settings.names = inks.map((_, i) => (i === 0 ? "paper" : `ink-${i}`));
   // keep the indices other settings give to inks within the new count
@@ -275,6 +279,11 @@ function darkest(inks) {
 function controls() {
   const { blocks, curves, frame } = settings;
   if (settings.inks.length > 0) $("ink-count").value = settings.inks.length; // a new picture keeps the count asked
+  // the frame runs to the size the picture opened at, in steps of 10 that land on it
+  const longest = Math.max(...opened);
+  $("frame").min = longest - 10 * Math.floor((longest - Math.min(100, longest)) / 10);
+  $("frame").max = longest;
+  $("frame").value = Math.max(...frame);
   swatches();
   $("detail").max = Math.min(800, frame[0]);
   $("detail").value = blocks.width;
@@ -300,6 +309,7 @@ function controls() {
 
 function outputs() {
   const { blocks, curves } = settings;
+  $("frame-out").textContent = settings.frame.join(" × ");
   $("detail-out").textContent = `${blocks.width} × ${blocks.height}`;
   $("median-out").textContent = blocks.median === 0 ? "none" : `${blocks.median} px`;
   $("mode-out").textContent = blocks.mode === 0 ? "none" : `${blocks.mode} px`;
@@ -316,6 +326,7 @@ function outputs() {
 function edited(id, apply) {
   $(id).addEventListener("input", () => {
     if (!settings) return;
+    base = null;
     apply(Number($(id).value));
     outputs();
     change();
@@ -325,6 +336,55 @@ function edited(id, apply) {
 edited("detail", (v) => {
   settings.blocks.width = v;
   settings.blocks.height = Math.max(1, Math.round((v * settings.frame[1]) / settings.frame[0]));
+});
+/** The frame with its longest side `longest`, in the shape the picture opened at. */
+function frameAt(longest) {
+  const scale = longest / Math.max(...opened);
+  return opened.map((side) => Math.max(1, Math.round(side * scale)));
+}
+
+/** What the frame's control scales: the sizes and boxes set in the frame's pixels, as they are now. */
+function snapshot() {
+  const keys = [settings.key, held?.key].filter(Boolean);
+  return {
+    frame: [...settings.frame],
+    blocks: [settings.blocks.width, settings.blocks.height],
+    keys: new Map(keys.map((key) => [key, [key.width, key.height]])),
+    only: structuredClone(settings.blocks.only ?? null),
+    focus: structuredClone(settings.curves.focus?.boxes ?? null),
+  };
+}
+
+/**
+ * Sets the frame, and scales from `base` what is set in its pixels, so each keeps its share of the picture: the
+ * blocks, the key (the one held while the line is off too) and the boxes. A tolerance or an area is in the blocks'
+ * or the key's pixels, so it stays as it is.
+ */
+function reframed(frame) {
+  const [width, height] = frame;
+  const across = width / base.frame[0];
+  const down = height / base.frame[1];
+  // each side scaled as the frame's is, so the frame it was taken at gives it back exactly; one held to its most
+  // takes its height from the frame's shape, as Detail's control gives it
+  const scaled = (target, [w, h], most) => {
+    const wide = Math.max(1, Math.round(w * across));
+    target.width = Math.min(wide, most);
+    target.height = wide > most ? Math.max(1, Math.round((most * height) / width)) : Math.max(1, Math.round(h * down));
+  };
+  settings.frame = frame;
+  scaled(settings.blocks, base.blocks, Math.min(800, width));
+  for (const [key, was] of base.keys) scaled(key, was, width);
+  const boxes = (list) => list.map(([x0, y0, x1, y1]) => [x0 * across, y0 * down, x1 * across, y1 * down]);
+  if (base.only) settings.blocks.only = base.only.map((o) => ({ ...o, boxes: boxes(o.boxes) }));
+  if (base.focus) settings.curves.focus.boxes = boxes(base.focus);
+}
+
+$("frame").addEventListener("input", () => {
+  if (!settings) return;
+  base ??= snapshot();
+  reframed(frameAt(Number($("frame").value)));
+  controls();
+  change();
 });
 edited("median", (v) => (settings.blocks.median = windows[v]));
 edited("mode", (v) => (settings.blocks.mode = windows[v]));
@@ -341,6 +401,7 @@ edited("line-threshold", (v) => settings.line && (settings.line.threshold = v));
 edited("spray-threshold", (v) => settings.spray && (settings.spray.threshold = v));
 $("lined").addEventListener("change", () => {
   if (!settings) return;
+  base = null;
   if ($("lined").checked) {
     const [width, height] = settings.frame;
     const back = held ?? {
@@ -505,6 +566,9 @@ async function open(bytes, file, given = null) {
     scores = null;
     pinned = null;
     held = null;
+    opened = [...frame];
+    base = null;
+    $("bytes-out").textContent = "none yet";
     $("unpin").hidden = true;
     $("compared").hidden = true;
     for (const id of ["before", "after", "diff"]) clear($(id));
@@ -708,6 +772,10 @@ fetch("version.txt")
   .catch(() => {});
 
 try {
+  // on a narrow screen the settings' groups start folded, so the picture stays in sight while one is changed
+  if (matchMedia("(max-width: 900px)").matches) {
+    for (const group of document.querySelectorAll(".settings .group")) group.open = false;
+  }
   say("Loading kento…");
   module = await WebAssembly.compileStreaming(fetch("pkg/kento_web_bg.wasm"));
   start();
