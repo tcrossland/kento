@@ -67,58 +67,77 @@
 
     <form id="settings" class="settings" aria-labelledby="settings-title">
       <h2 id="settings-title">Settings</h2>
-      <fieldset>
-        <legend>Inks</legend>
-        <div class="inline">
-          <label for="ink-count">How many</label>
-          <input id="ink-count" type="number" min="2" max="16" step="1" value="4">
-          <button type="button" id="suggest">Suggest from the picture</button>
-        </div>
-        <div id="swatches" class="swatches"></div>
-      </fieldset>
-      <fieldset>
-        <legend>Detail</legend>
-        <label for="detail">The grid the inks are sorted at <output id="detail-out"></output></label>
-        <input id="detail" type="range" min="20" max="800" step="10">
-      </fieldset>
-      <fieldset>
-        <legend>Smoothing</legend>
-        <label for="median">Before the inks are sorted <output id="median-out"></output></label>
-        <input id="median" type="range" min="0" max="4" step="1">
-        <label for="mode">After <output id="mode-out"></output></label>
-        <input id="mode" type="range" min="0" max="4" step="1">
-      </fieldset>
-      <fieldset>
-        <legend>Coarseness</legend>
-        <label for="tolerance">How far a curve may stray <output id="tolerance-out"></output></label>
-        <input id="tolerance" type="range" min="0.2" max="6" step="0.1">
-        <label for="min-area">The smallest patch kept <output id="min-area-out"></output></label>
-        <input id="min-area" type="range" min="0" max="400" step="1">
-      </fieldset>
-      <fieldset>
-        <legend>Line</legend>
-        <label class="check"><input id="lined" type="checkbox"> Trace a line: the marks darker than around them</label>
-        <label for="key-size">The size the line is found at <output id="key-size-out"></output></label>
-        <input id="key-size" type="range" min="100" max="1600" step="10">
-        <label for="key-smooth">Smoothing before it is found <output id="key-smooth-out"></output></label>
-        <input id="key-smooth" type="range" min="0" max="4" step="1">
-        <label for="key-window">The neighbourhood a mark is compared with <output id="key-window-out"></output></label>
-        <input id="key-window" type="range" min="3" max="51" step="2">
-        <label for="line-threshold">How much darker a mark is <output id="line-threshold-out"></output></label>
-        <input id="line-threshold" type="range" min="0.5" max="30" step="0.5">
-        <div id="spray-controls" hidden>
-          <label for="spray-threshold">How much lighter a fleck of spray is <output id="spray-threshold-out"></output></label>
-          <input id="spray-threshold" type="range" min="0.5" max="30" step="0.5">
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend>Size</legend>
-        <label class="check"><input id="budgeted" type="checkbox"> Keep the trace within a budget</label>
-        <div class="inline">
-          <label for="budget">Bytes at most</label>
-          <input id="budget" type="number" min="1000" max="100000000" step="1000" value="40000" disabled>
-        </div>
-      </fieldset>
+      <!-- each group folds away: main.js folds them all at load on a narrow screen -->
+      <details class="group" open>
+        <summary>Picture</summary>
+        <fieldset>
+          <legend class="visually-hidden">Picture</legend>
+          <label for="frame">The size it is traced at <output id="frame-out"></output></label>
+          <input id="frame" type="range" min="100" max="1600" step="10">
+        </fieldset>
+      </details>
+      <details class="group" open>
+        <summary>Colours</summary>
+        <fieldset>
+          <legend class="visually-hidden">Colours</legend>
+          <div class="inline">
+            <label for="ink-count">How many inks</label>
+            <input id="ink-count" type="number" min="2" max="16" step="1" value="4">
+            <button type="button" id="suggest">Suggest from the picture</button>
+          </div>
+          <div id="swatches" class="swatches"></div>
+        </fieldset>
+      </details>
+      <details class="group" open>
+        <summary>Shapes</summary>
+        <fieldset>
+          <legend class="visually-hidden">Shapes</legend>
+          <h3>Detail</h3>
+          <label for="detail">The grid the inks are sorted at <output id="detail-out"></output></label>
+          <input id="detail" type="range" min="20" max="800" step="10">
+          <h3>Smoothing</h3>
+          <label for="median">Before the inks are sorted <output id="median-out"></output></label>
+          <input id="median" type="range" min="0" max="4" step="1">
+          <label for="mode">After <output id="mode-out"></output></label>
+          <input id="mode" type="range" min="0" max="4" step="1">
+          <h3>Coarseness</h3>
+          <label for="tolerance">How far a curve may stray <output id="tolerance-out"></output></label>
+          <input id="tolerance" type="range" min="0.2" max="6" step="0.1">
+          <label for="min-area">The smallest patch kept <output id="min-area-out"></output></label>
+          <input id="min-area" type="range" min="0" max="400" step="1">
+        </fieldset>
+      </details>
+      <details class="group" open>
+        <summary>Line and spray</summary>
+        <fieldset>
+          <legend class="visually-hidden">Line and spray</legend>
+          <label class="check"><input id="lined" type="checkbox"> Trace a line: the marks darker than around them</label>
+          <label for="key-size">The size the line is found at <output id="key-size-out"></output></label>
+          <input id="key-size" type="range" min="100" max="1600" step="10">
+          <label for="key-smooth">Smoothing before it is found <output id="key-smooth-out"></output></label>
+          <input id="key-smooth" type="range" min="0" max="4" step="1">
+          <label for="key-window">The neighbourhood a mark is compared with <output id="key-window-out"></output></label>
+          <input id="key-window" type="range" min="3" max="51" step="2">
+          <label for="line-threshold">How much darker a mark is <output id="line-threshold-out"></output></label>
+          <input id="line-threshold" type="range" min="0.5" max="30" step="0.5">
+          <div id="spray-controls" hidden>
+            <label for="spray-threshold">How much lighter a fleck of spray is <output id="spray-threshold-out"></output></label>
+            <input id="spray-threshold" type="range" min="0.5" max="30" step="0.5">
+          </div>
+        </fieldset>
+      </details>
+      <details class="group" open>
+        <summary>Size</summary>
+        <fieldset>
+          <legend class="visually-hidden">Size</legend>
+          <p class="bytes">The trace: <output id="bytes-out">none yet</output></p>
+          <label class="check"><input id="budgeted" type="checkbox"> Keep the trace within a budget</label>
+          <div class="inline">
+            <label for="budget">Bytes at most</label>
+            <input id="budget" type="number" min="1000" max="100000000" step="1000" value="40000" disabled>
+          </div>
+        </fieldset>
+      </details>
     </form>
 
     <section class="take" aria-labelledby="take-title">

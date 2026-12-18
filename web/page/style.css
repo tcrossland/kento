@@ -149,6 +149,25 @@ legend { font-weight: 600; padding: 0; float: left; width: 100%; margin-bottom: 
 fieldset label { font-size: 15px; display: flex; justify-content: space-between; gap: 8px; }
 output { font-variant-numeric: tabular-nums; color: var(--soft); }
 .inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* the settings' groups, each a details that folds away; the pixel stages' details keep the rules above */
+.settings .group { margin: 0; border-top: 1px solid var(--line); }
+.settings .group > summary { gap: 8px; }
+.settings .group > summary::-webkit-details-marker { display: none; }
+.settings .group > summary::after {
+  content: "";
+  margin-left: auto;
+  margin-right: 4px;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--soft);
+  border-bottom: 2px solid var(--soft);
+  transform: translateY(-2px) rotate(45deg);
+}
+.settings .group:not([open]) > summary::after { transform: rotate(-45deg); }
+.settings .group > fieldset { border-top: 0; padding-top: 0; padding-bottom: 12px; }
+.settings h3 { font-size: 14px; font-weight: 600; color: var(--soft); margin: 10px 0 0; }
+.settings h3:first-of-type { margin-top: 0; }
+.bytes { margin: 0; font-size: 15px; }
 .check { justify-content: start !important; align-items: center; min-height: 44px; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
