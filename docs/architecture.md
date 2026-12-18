@@ -465,10 +465,11 @@ are:
 ([ADR 0004](design/0004-a-browser-page-runs-kento-through-wasm-bindgen.md)): plain HTML, CSS and JavaScript modules,
 with no framework and no bundler. `web/build.sh` builds it: the `web/` crate for `wasm32-unknown-unknown`, its
 bindings with `wasm-bindgen --target web` into `web/page/pkg/`, and the example pictures and their settings into
-`web/page/examples/`. The pictures come from the test fixtures, as do the discs' settings. The Great Wave's are the
-page's own, `web/examples/great-wave.json`: the picture's own size for the frame and the key, and half of it for
-the blocks, where the test fixture's are sized for a fast test. Neither built folder is tracked; serve `web/page`
-as it is.
+`web/page/examples/`. The pictures, Hokusai's Great Wave and Van Gogh's *Wheat Field with Cypresses*, come from
+the test fixtures. Their settings are the page's own, in `web/examples/`, each frame at its picture's own size,
+where the test fixtures' are sized for a fast test. The Great Wave's key is at its size too, and its blocks at
+half. The wheat field's blocks are 800 wide, the most Detail goes to, and it has comic-spec's fourteen inks for
+the painting and no line. Neither built folder is tracked; serve `web/page` as it is.
 
 - **Nothing leaves the machine.** The picture is read from a file, a drop, or an address the page fetches itself, and
   its bytes go to kento's own decoder under the same limits as the command line's. The browser reads the picture too,

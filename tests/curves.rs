@@ -1158,3 +1158,44 @@ fn the_pages_own_great_wave_settings_are_at_its_size_and_trace_it_with_a_line() 
         .collect();
     assert_eq!(names, ["paper", "night", "sea", "line", "spray"]);
 }
+
+#[test]
+fn the_pages_own_wheat_field_settings_are_at_its_size_and_trace_it_without_a_line() {
+    // web/build.sh gives the browser page these settings for its painting example: the frame at the picture's
+    // own size, 1,200 × 946, and the blocks at 800 wide, the most the page's Detail goes to
+    let dir = scratch("page-wheat-field");
+    let settings = Path::new(env!("CARGO_MANIFEST_DIR")).join("web/examples/wheat-field.json");
+    let original = Path::new(FIXTURES).join("wheat-field.jpg");
+    let read: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap();
+    assert_eq!(read["frame"], serde_json::json!([1200, 946]));
+    let sides = |of: &serde_json::Value| [of["width"].as_u64(), of["height"].as_u64()];
+    assert_eq!(sides(&read["blocks"]), [Some(800), Some(631)]);
+    let out = dir.join("trace.json");
+    let ran = kento(&[
+        Path::new("trace"),
+        &settings,
+        &original,
+        Path::new("-o"),
+        &out,
+    ]);
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    let trace: serde_json::Value = serde_json::from_slice(&std::fs::read(&out).unwrap()).unwrap();
+    let names: Vec<&str> = trace["layers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "cream", "cloud", "mint", "sky", "haze", "straw", "blue", "teal", "gold", "leaf",
+            "ochre", "deep", "cypress", "dark"
+        ]
+    );
+}

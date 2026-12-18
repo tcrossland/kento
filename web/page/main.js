@@ -608,10 +608,10 @@ $("from-url").addEventListener("submit", async (event) => {
 
 async function example(which) {
   const [picture, given] = await Promise.all([
-    fetch(`examples/${which}.${which === "discs" ? "png" : "jpg"}`).then((r) => (r.ok ? body(r) : Promise.reject(new Error(`examples/${which}: ${r.status}`)))),
+    fetch(`examples/${which}.jpg`).then((r) => (r.ok ? body(r) : Promise.reject(new Error(`examples/${which}: ${r.status}`)))),
     fetch(`examples/${which}.json`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`examples/${which}.json: ${r.status}`)))),
   ]);
-  await open(picture, `${which}.${which === "discs" ? "png" : "jpg"}`, given);
+  await open(picture, `${which}.jpg`, given);
 }
 for (const button of document.querySelectorAll("[data-example]")) {
   button.addEventListener("click", () => example(button.dataset.example));
