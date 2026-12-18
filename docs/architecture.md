@@ -69,10 +69,14 @@ XML would need escaped, and names aren't written. It draws nothing, so the bound
 a pixel at a time, as comic-spec's `--diffs` pictures do: what a change of settings did to a trace. See
 [Comparing two traces](#comparing-two-traces).
 
-`kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>] [--diff <picture.pgm>]` scores a trace
-against the original it was traced from, as a line of JSON on standard output: the trace drawn at the frame's size
-against the reference at it. The trace is drawn, and its line compared, before the original is read. With
-`--diff` it also writes where the two differ, as a picture. Without a trace it scores the ink
+`kento score <settings.json> <original> [<trace.json>...] [--line <line.pgm>] [--diff <picture.pgm>]` scores a
+trace against the original it was traced from, as a line of JSON on standard output: the trace drawn at the frame's
+size against the reference at it. The trace is drawn, and its line compared, before the original is read. Given
+several traces of one original, it scores each against one reference, a line each in the order given, the original
+decoded and rectified once. Every trace's form, its path data included, is checked before the original is read,
+and the first is drawn before it too; only a later trace's drawing steps are counted after. It holds one drawing
+at a time and writes nothing unless every trace is scored, and a refusal about one of several names it. With
+`--diff`, which takes one trace, it also writes where the two differ, as a picture. Without a trace it scores the ink
 grid `pixels` sorts, painted in its inks, against the picture it was sorted from: what the inks and the smoothing
 cost before anything is traced. See [Scoring a trace](#scoring-a-trace).
 
@@ -619,9 +623,9 @@ the reason without the usage. The keys come in the order below, and those a refu
 |---|---|---|
 | `settings` | The settings are bad | |
 | `original` | The original can't be decoded | |
-| `trace` | A trace can't be read, or isn't in the schema's form | `layer`, when it is one layer's fill or path data; a bad name is quoted only in the message |
+| `trace` | A trace can't be read, or isn't in the schema's form | `trace`, the trace's path, when `score` was given several and the message begins with it; `layer`, when it is one layer's fill or path data; a bad name is quoted only in the message |
 | `grid` | A grid can't be read, or isn't the one the settings describe | |
-| `work` | A run would pass a work limit | `layer` (the curve stage's), `limit` (`visits`, `points`, `loop-points`, `trace-bytes`, `stage-bytes` or `draw-steps`) and `most`, the limit |
+| `work` | A run would pass a work limit | `trace`, as for `trace`; `layer` (the curve stage's), `limit` (`visits`, `points`, `loop-points`, `trace-bytes`, `stage-bytes` or `draw-steps`) and `most`, the limit |
 | `asked` | A size or layer asked for is out of bounds or missing | |
 | `budget` | A search can't give what it was asked for | `coarsest` and `budget`, in bytes, when the coarsest trace is over the budget |
 | `file` | A file can't be read or written | |

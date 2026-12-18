@@ -924,6 +924,36 @@ fn score_refuses_what_it_can_before_it_reads_the_original() {
     let said = refused(&[&ok, &none, &trace, Path::new("--diff"), &diff]);
     assert!(said.starts_with(&format!("kento: {}", none.display())));
     assert!(!diff.exists());
+    // with several traces, each one's form, its path data included, before the original, the refusal naming it
+    let bad = dir.join("bad.json");
+    std::fs::write(
+        &bad,
+        r##"{"width":4,"height":4,"layers":[{"name":"paper","fill":"#FFFFFF","d":"M0 0H4z"}]}"##,
+    )
+    .unwrap();
+    assert_eq!(
+        refused(&[&ok, &none, &trace, &bad]),
+        format!(
+            "kento: {}: trace: layer paper: 'H' is no command here\n",
+            bad.display()
+        )
+    );
+    let said: serde_json::Value = serde_json::from_str(&refused(&[
+        &ok,
+        &none,
+        &trace,
+        &bad,
+        Path::new("--errors"),
+        Path::new("json"),
+    ]))
+    .unwrap();
+    assert_eq!(said["refused"], "trace");
+    assert_eq!(said["trace"], bad.display().to_string());
+    assert_eq!(said["layer"], "paper");
+    // two good traces, then the original
+    assert!(
+        refused(&[&ok, &none, &trace, &trace]).starts_with(&format!("kento: {}", none.display()))
+    );
 }
 
 #[test]
