@@ -96,6 +96,22 @@
         <input id="min-area" type="range" min="0" max="400" step="1">
       </fieldset>
       <fieldset>
+        <legend>Line</legend>
+        <label class="check"><input id="lined" type="checkbox"> Trace a line: the marks darker than around them</label>
+        <label for="key-size">The size the line is found at <output id="key-size-out"></output></label>
+        <input id="key-size" type="range" min="100" max="1600" step="10">
+        <label for="key-smooth">Smoothing before it is found <output id="key-smooth-out"></output></label>
+        <input id="key-smooth" type="range" min="0" max="4" step="1">
+        <label for="key-window">The neighbourhood a mark is compared with <output id="key-window-out"></output></label>
+        <input id="key-window" type="range" min="3" max="51" step="2">
+        <label for="line-threshold">How much darker a mark is <output id="line-threshold-out"></output></label>
+        <input id="line-threshold" type="range" min="0.5" max="30" step="0.5">
+        <div id="spray-controls" hidden>
+          <label for="spray-threshold">How much lighter a fleck of spray is <output id="spray-threshold-out"></output></label>
+          <input id="spray-threshold" type="range" min="0.5" max="30" step="0.5">
+        </div>
+      </fieldset>
+      <fieldset>
         <legend>Size</legend>
         <label class="check"><input id="budgeted" type="checkbox"> Keep the trace within a budget</label>
         <div class="inline">
@@ -120,7 +136,8 @@
 
 <footer class="band foot">
   <p><a href="https://github.com/tcrossland/kento">kento</a> traces the same bytes on every machine; this page runs
-    its library, built for the browser. The Great Wave is Katsushika Hokusai's, public domain from the Met.</p>
+    its library, built for the browser. The Great Wave is Katsushika Hokusai's and the wheat field Vincent van Gogh's,
+    both public domain from the Met.</p>
   <p id="version"></p>
 </footer>
 </body>
