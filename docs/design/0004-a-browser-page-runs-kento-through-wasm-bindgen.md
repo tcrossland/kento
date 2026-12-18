@@ -7,7 +7,7 @@
 kento runs on the command line, natively or as `kento.wasm` under a WASI runtime (ADR 0002). To see what its
 settings do, a person writes JSON, runs a command and opens the pictures it writes. A page in the browser would
 let anyone open an image, move the settings and see the trace and its difference from the original change. The
-same page would serve someone tuning an artwork by eye. The plan is `docs/plans/browser-page.md`.
+same page would serve someone tuning an artwork by eye. The plan is `docs/plans/archive/browser-page.md`.
 
 The page must run kento in the browser, with no server, so a visitor's image stays on their machine. And what it
 shows must be what kento makes everywhere else, the bytes the stage hashes hold, not an approximation.

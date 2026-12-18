@@ -11,7 +11,7 @@ outcome to CHANGELOG.md (Unreleased), then delete the line here. Now names the
 active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- [docs/plans/browser-page.md](plans/browser-page.md): a page in the browser that shows kento working, the image before, the trace after and where they differ, with `kento score --diff` and `kento compare` to make those pictures ([ADR 0004](design/0004-a-browser-page-runs-kento-through-wasm-bindgen.md)) — why now: so anyone can see kento work without installing it
+(none — no active plan)
 
 ## Next
 

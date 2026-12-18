@@ -1,6 +1,6 @@
 # Plan: a browser page for kento   (approved 2026-12-17)
 
-**Status:** in progress — Stage 4 of 4
+**Status:** done (2026-12-17)
 
 ## Goal
 
@@ -8,7 +8,7 @@ A page in the browser where anyone can open an image, move kento's settings and 
 the rectified original (before), the drawn trace (after), and where they differ (diff). The trace can be pinned
 and compared with the next. The page offers the SVG and the settings that made it. kento runs in the visitor's
 browser, so their image never leaves their machine. It is served by GitHub Pages from this repository, and it
-gives the bytes CI makes ([ADR 0004](../design/0004-a-browser-page-runs-kento-through-wasm-bindgen.md)).
+gives the bytes CI makes ([ADR 0004](../../design/0004-a-browser-page-runs-kento-through-wasm-bindgen.md)).
 
 ## Out of scope
 
@@ -107,7 +107,7 @@ Suggested model: Opus 5.5 (interaction and visual judgement).
 - Acceptance: checked in the browser at desktop width and 375 px, in light and dark. The SVG and settings it
   offers make the same SVG through `kento trace`. A standard review finds nothing Critical.
 
-## Stage 4 — Publish   [current]
+## Stage 4 — Publish   [done]
 Suggested model: Sonnet 5.5 (workflow and docs, checked once deployed).
 - [x] A workflow that builds `web/` and the page and deploys to GitHub Pages, on each release and on demand,
   never on a pull request. The page names the kento version it was built from — files:
@@ -115,7 +115,7 @@ Suggested model: Sonnet 5.5 (workflow and docs, checked once deployed).
 - [x] Pages enabled for the repository with the source "GitHub Actions", a step in the repository's settings
   that the maintainer takes
 - [x] README: a link near the top and a line in "Try it". CHANGELOG Added.
-- [ ] The backlog item goes, when the plan closes once the live page is checked
+- [x] The backlog item goes, when the plan closes once the live page is checked
 - Acceptance: the live page traces a fixture. A standard review of the workflow, which holds deploy permissions,
   finds nothing Critical.
 
@@ -230,6 +230,15 @@ Suggested model: Sonnet 5.5 (workflow and docs, checked once deployed).
   served as a JPEG, not the WebP a browser's own request gets. That one opened and traced at 1,200 by 1,200. The
   messages for an address the page can't read, and for one that answers with a web page, now say to copy the
   picture's own address.
+- 2026-12-17 — Stage 4 re-run, 71f755d..9ce57f3, standard, for the page changes after the first review:
+  `/code-review medium` found no important issues; the reviewer (Sonnet, 35 s, 33,314 tokens) found no Critical or
+  Warning, and five Suggestions, left for a later change. Recorded in #45's description rather than here, so as
+  not to start CI again before the merge. #45 merged as 9bdfe99.
+- 2026-12-17 — Stage 4 accepted: the Page workflow, started by hand on `main` at 9bdfe99, built in 1 min 39 s and
+  deployed in 10 s. The live page, https://tcrossland.github.io/kento/, traced the Great Wave in 0.4 s and the
+  discs in 0.2 s, named its build "kento 0.3.0, main at 9bdfe99f715b", and opened and traced a YouTube video's
+  still from that origin. The `v*` tag rule for the `github-pages` environment, which a release's deploy needs,
+  is still the maintainer's to add.
 
 ## Decisions
 - 2026-12-17 — The diff's white point, `score::DIFFERENCE_AT`, is 0.5 in Lab on `colour`'s scale: half of black
