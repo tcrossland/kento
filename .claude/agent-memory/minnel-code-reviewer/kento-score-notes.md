@@ -30,3 +30,10 @@ Verified 2026-12-17 on 82e613f, re-reviewed on d9937ea (merged in PR #26); reche
 - Tiny-box count (100,000 1-px boxes, 600x400 frame) costs 0.04 s: per-box allocation is not a problem.
 - Mutants: `cargo test --offline --lib score::` in a scratch copy ([[kento-review-notes]], Habits), mutated by a
   python replace of the original text. A 16-bit RGBA PNG from zlib with a repeated row is 9 MB.
+- Multi-trace score (claude/score-several-traces, f8d2acc, reviewed 2026-12-18; recheck `score` in main.rs): the
+  check pass is `draw::checked` = `formed` (`read` + `walk` with a no-op step), which does NOT scale points, so
+  `Canvas::scaled`'s "a point lies too far from the canvas" (frame-dependent, `MOST_REACH`) is only found when a
+  trace is drawn: a later trace gives it after the original is read (`h1000000000` in a 4-unit trace at 600 px).
+  Docs claimed only draw steps were left. Also `kento::traced` checks the `--line` size inside the first trace's
+  `about`, so it is named `trace` with several (confirmed). Later-trace peak = reference (3 B/px) + one draw,
+  about 1.9 GB at 100 MP by derivation, below the rectify peak. `scored_against`'s size refusal has no test.

@@ -136,11 +136,31 @@ const run = {
   },
   score() {
     const { paths, options } = parsed(rest, ["--line", "--diff"], []);
-    if (paths.length < 2 || paths.length > 3) usage("score takes a settings file, an original and perhaps a trace");
-    const trace = paths[2] === undefined ? undefined : bytes(paths[2]);
+    if (paths.length < 2) usage("score takes a settings file, an original and perhaps traces");
+    const traces = paths.slice(2);
+    const diff = options["--diff"] !== undefined;
+    if (traces.length > 1 && diff) usage("--diff shows where one trace differs: give one trace");
     const line = options["--line"] === undefined ? undefined : bytes(options["--line"]);
-    const made = kento.score(text(paths[0]), bytes(paths[1]), trace, line, options["--diff"] !== undefined);
-    written(made, options["--diff"]);
+    const scored = (trace) => kento.score(text(paths[0]), bytes(paths[1]), trace, line, diff);
+    if (traces.length <= 1) {
+      written(scored(traces[0] === undefined ? undefined : bytes(traces[0])), options["--diff"]);
+      return;
+    }
+    // several traces: each scored by the binding on its own, which decodes the original each time, and nothing
+    // printed until every one is; a refusal names its trace, as the command line's does
+    const lines = traces.map((path) => {
+      try {
+        const made = scored(bytes(path));
+        const said = made.line();
+        made.free();
+        return said;
+      } catch (refusal) {
+        if (typeof refusal !== "string") throw refusal;
+        const { refused, message, ...particulars } = JSON.parse(refusal);
+        throw JSON.stringify({ refused, message: `${path}: ${message}`, trace: path, ...particulars });
+      }
+    });
+    process.stdout.write(lines.map((said) => `${said}\n`).join(""));
   },
   survey() {
     const { paths, options } = parsed(rest, ["--colours", "--size", "--accents", "--more"], ["--focus"]);

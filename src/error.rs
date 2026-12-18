@@ -103,6 +103,11 @@ impl Error {
     /// The refusal as one line of JSON, without a newline: its kind, its message as `Display` gives it, and its
     /// particulars where it has them.
     pub fn json(&self) -> String {
+        self.refusal().line()
+    }
+
+    /// The refusal as `--errors json` writes it (`json`).
+    pub fn refusal(&self) -> Refusal<'_> {
         let mut said = Refusal::new(self.kind(), self.to_string());
         match self {
             Error::Trace { layer, .. } => said.layer = layer.as_deref(),
@@ -119,7 +124,7 @@ impl Error {
             }
             _ => {}
         }
-        said.line()
+        said
     }
 }
 
@@ -128,6 +133,8 @@ impl Error {
 pub struct Refusal<'a> {
     refused: &'static str,
     message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    trace: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     layer: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -147,6 +154,7 @@ impl Refusal<'_> {
         Refusal {
             refused,
             message,
+            trace: None,
             layer: None,
             limit: None,
             most: None,
@@ -158,6 +166,16 @@ impl Refusal<'_> {
     /// As one line of JSON, without a newline.
     pub fn line(&self) -> String {
         serde_json::to_string(self).expect("a refusal is strings and numbers")
+    }
+}
+
+impl<'a> Refusal<'a> {
+    /// The refusal about the trace at `trace`, one of several a command was given: its message begins with the
+    /// path, which is also given as `trace`.
+    pub fn about(mut self, trace: &'a str) -> Refusal<'a> {
+        self.message = format!("{trace}: {}", self.message);
+        self.trace = Some(trace);
+        self
     }
 }
 
@@ -243,6 +261,13 @@ mod tests {
         assert_eq!(
             Refusal::new("usage", "unknown option --x".into()).line(),
             r#"{"refused":"usage","message":"unknown option --x"}"#
+        );
+        assert_eq!(
+            Error::layer("sea", "'H' is no command here")
+                .refusal()
+                .about("b.json")
+                .line(),
+            r#"{"refused":"trace","message":"b.json: trace: layer sea: 'H' is no command here","trace":"b.json","layer":"sea"}"#
         );
     }
 }

@@ -454,6 +454,32 @@ fn score_hashed(case: &str, original: &str) -> Vec<(String, String)> {
         "score-{case}: --diff moved the scores"
     );
     found.push(("diff.pgm".into(), sha256(&std::fs::read(&diff).unwrap())));
+    // two traces in one call: each line as the trace alone gives it, in the order given
+    let first = fixture.join("trace-0.json");
+    let alone = |trace: &Path| {
+        let mut args = vec![Path::new("score"), &settings, &original, trace];
+        if line.exists() {
+            args.extend([Path::new("--line"), &line]);
+        }
+        let ran = kento(&args);
+        assert!(ran.status.success(), "score-{case} alone");
+        ran.stdout
+    };
+    let mut args = vec![Path::new("score"), &settings, &original, &first, &trace];
+    if line.exists() {
+        args.extend([Path::new("--line"), &line]);
+    }
+    let ran = kento(&args);
+    assert!(
+        ran.status.success(),
+        "score-{case} two traces: {}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert_eq!(
+        String::from_utf8(ran.stdout).unwrap(),
+        String::from_utf8([alone(&first), alone(&trace)].concat()).unwrap(),
+        "score-{case}: two traces in one call moved a score"
+    );
     found.sort();
     found
 }

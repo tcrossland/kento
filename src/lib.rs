@@ -711,6 +711,27 @@ pub fn score_and_difference(
     Ok((scores, difference.expect("a difference asked for is made")))
 }
 
+/// A trace scored as `score` scores it, against a reference already made: the original rectified at the frame's
+/// size, as `picture(original, settings, None)` makes it. Several traces of one original are scored against one
+/// reference this way, the original decoded and rectified once. A reference of any other size is refused.
+pub fn scored_against(
+    reference: &Rgb,
+    settings: &Settings,
+    traced: Traced,
+) -> Result<score::Scores, Error> {
+    let frame = picture_size(settings, None)?;
+    if [reference.width, reference.height] != frame {
+        return Err(Error::Asked(format!(
+            "the reference is {} × {}: it must be the frame's size, {} × {}",
+            reference.width, reference.height, frame[0], frame[1]
+        )));
+    }
+    Ok(score::Scores {
+        line: traced.line,
+        ..score::scored(reference, &traced.drawn, focus_boxes(settings))
+    })
+}
+
 /// `score`, with the difference picture if `difference` is asked for.
 fn scored(
     original: Vec<u8>,
@@ -719,12 +740,8 @@ fn scored(
     difference: bool,
 ) -> Result<(score::Scores, Option<raster::Grey>), Error> {
     let reference = picture(original, settings, None)?;
-    let scores = score::Scores {
-        line: traced.line,
-        ..score::scored(&reference, &traced.drawn, focus_boxes(settings))
-    };
     let difference = difference.then(|| score::difference(&reference, &traced.drawn));
-    Ok((scores, difference))
+    Ok((scored_against(&reference, settings, traced)?, difference))
 }
 
 /// The ink grid scored against the picture it was sorted from (`score::Mapped`), as `pixels` sorts it at the
@@ -1132,6 +1149,19 @@ mod curve_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reference_not_at_the_frames_size_is_refused() {
+        let settings = settings::parse(r#"{"version": 1, "frame": [4, 3]}"#).unwrap();
+        let trace = br##"{"width":4,"height":3,"layers":[{"name":"paper","fill":"#FFFFFF","d":"M0 0h4v3h-4z"}]}"##;
+        let at = |w: u32, h: u32| Rgb::new(w, h, vec![255; (w * h * 3) as usize]);
+        let drawn = || traced(&settings, trace, None).unwrap();
+        assert!(scored_against(&at(4, 3), &settings, drawn()).is_ok());
+        assert_eq!(
+            scored_against(&at(3, 4), &settings, drawn()).unwrap_err(),
+            Error::Asked("the reference is 3 × 4: it must be the frame's size, 4 × 3".into())
+        );
+    }
 
     #[test]
     fn skipping_the_stages_changes_no_output() {

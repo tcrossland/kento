@@ -18,7 +18,7 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
        kento draw <trace.json> -o <picture.ppm> [--size WxH] [--mask <layer>]
        kento svg <trace.json> -o <picture.svg>
        kento compare <a.json> <b.json> -o <picture.ppm> [--size WxH]
-       kento score <settings.json> <original> [<trace.json>] [--line <line.pgm>] [--diff <picture.pgm>]
+       kento score <settings.json> <original> [<trace.json>...] [--line <line.pgm>] [--diff <picture.pgm>]
        kento survey <settings.json> <original> --colours N [--size WxH] [--focus]
                     [--accents N | --more N]
        kento measure <settings.json> <original> [--size WxH]
@@ -82,16 +82,19 @@ usage: kento pixels <settings.json> <original> -o <dir> [--stages]
             structural dissimilarity, (1 - SSIM)/2; accents is colour over the original's most
             saturated hundredth; focus, when the settings' curves have focus boxes, is colour and
             structure over them, each box scored on its own; the boxes may cover at most four times
-            the frame in all, each box and the frame counted with 5 pixels more every way. Without a trace it scores the ink grid pixels sorts, painted in its
-            inks, against the picture it was sorted from: colour, and focus's colour
+            the frame in all, each box and the frame counted with 5 pixels more every way. Given
+            several traces, it scores each against the original, decoded and rectified once, a line
+            each in the order given, and writes nothing if any is refused. Without a trace it scores
+            the ink grid pixels sorts, painted in its inks, against the picture it was sorted from:
+            colour, and focus's colour
   --line    the original's line, a PGM such as pixels writes, set where a pixel is over half its
             largest value: line gives how much of it the trace's line layer, drawn at its size,
             covers (kept) and how much of the trace's lies off it (stray), within 1.5 thousandths of
-            its width rounded to hundredths, as comic-spec gives ImageMagick. The trace is drawn a
+            its width rounded to hundredths, as comic-spec gives ImageMagick. Each trace is drawn a
             second time for its line
   --diff    write where the trace differs from the original as a PGM at the frame's size: each pixel
             the distance in CIELAB between the two, black where they are the same, white from half of
-            black to white on
+            black to white on. It takes one trace
   survey    a first palette for an original, as a line of JSON on standard output: the picture
             rectify makes at WxH, the frame's size if --size is not given, smoothed by a 3 x 3
             median, its colours reduced to at most N by Wu's quantiser and each pixel counted to the
@@ -163,7 +166,7 @@ enum Asked {
     Score {
         settings: PathBuf,
         original: PathBuf,
-        trace: Option<PathBuf>,
+        traces: Vec<PathBuf>,
         line: Option<PathBuf>,
         diff: Option<PathBuf>,
     },
@@ -585,23 +588,25 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
             }
             let count = paths.len();
             let mut paths = paths.into_iter();
-            let (Some(settings), Some(original), trace, None) =
-                (paths.next(), paths.next(), paths.next(), paths.next())
-            else {
+            let (Some(settings), Some(original)) = (paths.next(), paths.next()) else {
                 return Err(format!(
-                    "score takes a settings file, an original and perhaps a trace; {count} paths given"
+                    "score takes a settings file, an original and perhaps traces; {count} paths given"
                 ));
             };
-            if trace.is_none() && line.is_some() {
+            let traces: Vec<PathBuf> = paths.collect();
+            if traces.is_empty() && line.is_some() {
                 return Err("--line scores a trace's line: give the trace".into());
             }
-            if trace.is_none() && diff.is_some() {
+            if traces.is_empty() && diff.is_some() {
                 return Err("--diff shows where a trace differs: give the trace".into());
+            }
+            if traces.len() > 1 && diff.is_some() {
+                return Err("--diff shows where one trace differs: give one trace".into());
             }
             Ok(Asked::Score {
                 settings,
                 original,
-                trace,
+                traces,
                 line,
                 diff,
             })
@@ -703,6 +708,11 @@ fn is_option(arg: &OsStr) -> bool {
 #[derive(Debug)]
 enum Failed {
     Refused(Error),
+    /// kento's own refusal about the trace at `trace`, one of several a command was given.
+    About {
+        trace: String,
+        error: Error,
+    },
     /// `kind` as `--errors json` names it: `file` for a file that can't be read or written.
     Said {
         kind: &'static str,
@@ -723,6 +733,8 @@ impl Failed {
         match (self, form) {
             (Failed::Refused(e), Form::Text) => format!("kento: {e}"),
             (Failed::Refused(e), Form::Json) => e.json(),
+            (Failed::About { trace, error }, Form::Text) => format!("kento: {trace}: {error}"),
+            (Failed::About { trace, error }, Form::Json) => error.refusal().about(trace).line(),
             (Failed::Said { why, .. }, Form::Text) => format!("kento: {why}"),
             (Failed::Said { kind, why }, Form::Json) => Refusal::new(kind, why.clone()).line(),
         }
@@ -739,6 +751,7 @@ impl std::fmt::Display for Failed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Failed::Refused(e) => write!(f, "{e}"),
+            Failed::About { trace, error } => write!(f, "{trace}: {error}"),
             Failed::Said { why, .. } => write!(f, "{why}"),
         }
     }
@@ -944,23 +957,32 @@ fn svg(trace: &Path, out: &Path) -> Result<(), Failed> {
     std::fs::write(out, written).map_err(|e| Failed::file(out, e))
 }
 
-/// A trace scored against its original, or without one the ink grid against its picture, as a line of JSON on
-/// standard output; with `diff`, where the trace differs from its original, written there as a PGM.
+/// Traces scored against their original, a line of JSON each in the order given, or without one the ink grid
+/// against its picture, as a line of JSON on standard output; with `diff`, where the one trace differs from its
+/// original, written there as a PGM. Every trace's form is checked before the original is read, the first is drawn
+/// before it is read too, and the original is decoded and rectified once. Nothing is written unless every trace is
+/// scored.
 fn score(
     settings: &Path,
     original: &Path,
-    trace: Option<&Path>,
+    traces: &[PathBuf],
     diff: Option<&Path>,
     line: Option<&Path>,
 ) -> Result<(), Failed> {
     let settings = settings_at(settings)?;
-    let written = match trace {
-        Some(trace) => {
-            // before the trace and the original are read, which may be large
+    let written = match traces {
+        [] => {
+            kento::sortable(&settings)?;
+            let boxes = kento::focus_boxes(&settings);
+            kento::score::focus_checked(boxes, settings.frame)?;
+            let original = read_at_most(original, MOST_BYTES)?;
+            vec![serde_json::to_string(&kento::mapped(original, &settings)?)]
+        }
+        [first, rest @ ..] => {
+            // before the traces and the original are read, which may be large
             let frame = kento::picture_size(&settings, None)?;
             let boxes = kento::focus_boxes(&settings);
             kento::score::focus_checked(boxes, frame)?;
-            let text = read_at_most(trace, kento::draw::MOST_TRACE_FILE)?;
             let line = match line {
                 Some(path) => {
                     let bytes = read_at_most(path, MOST_GRID_BYTES)?;
@@ -978,32 +1000,60 @@ fn score(
                 }
                 None => None,
             };
-            let traced = kento::traced(&settings, &text, line.as_ref())?;
-            drop(text);
+            // the line's own size, before any trace is read, so a refusal of it names no trace
+            if let Some(there) = &line {
+                kento::draw::size_checked("the line's size", [there.width, there.height])?;
+            }
+            // with several traces, a refusal about one names it
+            let about = |trace: &Path, error: kento::Error| match rest.is_empty() {
+                true => Failed::Refused(error),
+                false => Failed::About {
+                    trace: trace.display().to_string(),
+                    error,
+                },
+            };
+            let traced = |trace: &Path| -> Result<kento::Traced, Failed> {
+                let text = read_at_most(trace, kento::draw::MOST_TRACE_FILE)?;
+                kento::traced(&settings, &text, line.as_ref()).map_err(|e| about(trace, e))
+            };
+            // each trace's form, its path data included, before the original is read; one trace is drawn as it is
+            // checked, so it is checked only when there are others. A point too far from the canvas at the size it
+            // is drawn at, and a drawing's steps, are found only when a later trace is drawn, after the original
+            if !rest.is_empty() {
+                for trace in traces {
+                    let text = read_at_most(trace, kento::draw::MOST_TRACE_FILE)?;
+                    kento::draw::checked(&text).map_err(|e| about(trace, e))?;
+                }
+            }
+            let drawn = traced(first)?;
             let original = read_at_most(original, MOST_BYTES)?;
-            let scores = match diff {
+            match diff {
                 Some(out) => {
                     let (scores, difference) =
-                        kento::score_and_difference(original, &settings, traced)?;
+                        kento::score_and_difference(original, &settings, drawn)?;
                     let bytes = kento::netpbm::pgm(&difference, 255);
                     std::fs::write(out, bytes).map_err(|e| Failed::file(out, e))?;
-                    scores
+                    vec![serde_json::to_string(&scores)]
                 }
-                None => kento::score(original, &settings, traced)?,
-            };
-            serde_json::to_string(&scores)
-        }
-        None => {
-            kento::sortable(&settings)?;
-            let boxes = kento::focus_boxes(&settings);
-            kento::score::focus_checked(boxes, settings.frame)?;
-            let original = read_at_most(original, MOST_BYTES)?;
-            serde_json::to_string(&kento::mapped(original, &settings)?)
+                None => {
+                    let reference = kento::picture(original, &settings, None)?;
+                    let mut written = vec![serde_json::to_string(&kento::scored_against(
+                        &reference, &settings, drawn,
+                    )?)];
+                    for trace in rest {
+                        let scores = kento::scored_against(&reference, &settings, traced(trace)?)?;
+                        written.push(serde_json::to_string(&scores));
+                    }
+                    written
+                }
+            }
         }
     };
     // a struct of numbers always serialises, a non-finite one as null; `score` and `mapped` check in debug
     // builds that the colour, structure and accents scores are finite
-    println!("{}", written.expect("scores serialise"));
+    for line in written {
+        println!("{}", line.expect("scores serialise"));
+    }
     Ok(())
 }
 
@@ -1121,13 +1171,13 @@ fn main() -> ExitCode {
         Ok(Asked::Score {
             settings,
             original,
-            trace,
+            traces,
             line,
             diff,
         }) => finished(score(
             &settings,
             &original,
-            trace.as_deref(),
+            &traces,
             diff.as_deref(),
             line.as_deref(),
         )),
@@ -1486,13 +1536,25 @@ mod tests {
     }
 
     #[test]
-    fn score_takes_settings_an_original_and_perhaps_a_trace_and_a_line() {
+    fn score_takes_settings_an_original_and_perhaps_traces_and_a_line() {
         assert_eq!(
             asked(&args("score s.json o.jpg t.json --line l.pgm")),
             Ok(Asked::Score {
                 settings: "s.json".into(),
                 original: "o.jpg".into(),
-                trace: Some("t.json".into()),
+                traces: vec!["t.json".into()],
+                line: Some("l.pgm".into()),
+                diff: None,
+            })
+        );
+        assert_eq!(
+            asked(&args(
+                "score s.json o.jpg t.json u.json v.json --line l.pgm"
+            )),
+            Ok(Asked::Score {
+                settings: "s.json".into(),
+                original: "o.jpg".into(),
+                traces: vec!["t.json".into(), "u.json".into(), "v.json".into()],
                 line: Some("l.pgm".into()),
                 diff: None,
             })
@@ -1502,7 +1564,7 @@ mod tests {
             Ok(Asked::Score {
                 settings: "s.json".into(),
                 original: "o.jpg".into(),
-                trace: None,
+                traces: vec![],
                 line: None,
                 diff: None,
             })
@@ -1512,7 +1574,7 @@ mod tests {
             Ok(Asked::Score {
                 settings: "s.json".into(),
                 original: "o.jpg".into(),
-                trace: Some("t.json".into()),
+                traces: vec!["t.json".into()],
                 line: None,
                 diff: Some("d.pgm".into()),
             })
@@ -1520,11 +1582,11 @@ mod tests {
         for (line, said) in [
             (
                 "score s.json",
-                "score takes a settings file, an original and perhaps a trace; 1 paths given",
+                "score takes a settings file, an original and perhaps traces; 1 paths given",
             ),
             (
-                "score s.json o.jpg t.json u.json",
-                "score takes a settings file, an original and perhaps a trace; 4 paths given",
+                "score s.json o.jpg t.json u.json --diff d.pgm",
+                "--diff shows where one trace differs: give one trace",
             ),
             (
                 "score s.json o.jpg --line l.pgm",
