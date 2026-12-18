@@ -23,6 +23,8 @@ let settings = null;
 let trace = null;
 let scores = null;
 let pinned = null; // { trace, scores }
+let drawn = null; // { run, size }: the run that made the trace in hand, and the size its after pane is drawn at
+const hidden = new Set(); // the names of the layers the after pane leaves out, kept from one trace to the next
 let held = null; // { key, line, over }: what turning the line off took away, put back when it is turned on again
 let opened = null; // the frame the picture opened at: the largest it is traced at, and the shape every frame keeps
 let base = null; // what the frame's control scales from, taken at its first move after any other edit
@@ -106,14 +108,22 @@ function received(message) {
     return;
   }
   if (["before", "after", "scores", "compare"].includes(message.type) && message.id !== latest) return;
+  if (message.type === "drawn") {
+    // a redraw of a trace a newer run has replaced would paint over that run's
+    waiting.delete(message.id);
+    if (message.run !== latest) return;
+  }
   switch (message.type) {
     case "before":
       paint($("before"), message.picture);
       $("wipe").style.aspectRatio = `${message.picture.width} / ${message.picture.height}`;
       break;
     case "after": {
-      paint($("after"), message.picture);
+      if (message.picture) paint($("after"), message.picture);
+      else clear($("after"));
       trace = message.trace;
+      drawn = { run: message.id, size: message.size };
+      layered();
       scores = null; // until this trace's arrive, so a pin never pairs it with the last one's
       $("pin").disabled = true;
       $("get-svg").disabled = false;
@@ -147,6 +157,10 @@ function received(message) {
       $("pin-caption").append(strong, ` of the pixels changed since the pin (${message.changed.toLocaleString("en-GB")}), marked in red.`);
       break;
     }
+    case "drawn":
+      if (message.picture) paint($("after"), message.picture);
+      else clear($("after"));
+      break;
     case "survey":
       waiting.delete(message.id);
       takeInks(message.colours);
@@ -197,7 +211,7 @@ function run() {
   began = performance.now();
   running = ++next;
   latest = running;
-  worker.postMessage({ type: "run", id: running, settings, budget, pinned: pinned?.trace ?? null });
+  worker.postMessage({ type: "run", id: running, settings, budget, pinned: pinned?.trace ?? null, hidden: [...hidden] });
   say("Tracing…");
   command();
   if ($("stages").open) stages();
@@ -483,6 +497,57 @@ $("unpin").addEventListener("click", () => {
   showScores();
 });
 
+/** Lists the trace's layers, from the bottom up, each with a switch to hide it and a button to show it alone. */
+function layered() {
+  const { layers } = JSON.parse(new TextDecoder().decode(trace));
+  const paper = layers[0].name;
+  $("layer-list").replaceChildren(
+    ...layers.map(({ name, fill }) => {
+      const row = document.createElement("div");
+      row.className = "layer";
+      const label = document.createElement("label");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.dataset.name = name;
+      box.checked = !hidden.has(name);
+      box.addEventListener("change", () => {
+        if (box.checked) hidden.delete(name);
+        else hidden.add(name);
+        redraw();
+      });
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      if (/^#[0-9A-Fa-f]{6}$/.test(fill)) chip.style.background = fill;
+      label.append(box, chip, name);
+      const alone = document.createElement("button");
+      alone.type = "button";
+      alone.className = "link";
+      alone.textContent = "alone";
+      alone.setAttribute("aria-label", `Show ${name} alone`);
+      // alone over the paper, the backdrop every other layer is laid on
+      alone.addEventListener("click", () => show(layers.map((l) => l.name).filter((n) => n !== name && n !== paper)));
+      row.append(label, alone);
+      return row;
+    }),
+  );
+}
+
+/** Hides the layers named, shows the rest, and draws the after pane again. */
+function show(names) {
+  hidden.clear();
+  for (const name of names) hidden.add(name);
+  for (const box of $("layer-list").querySelectorAll("input")) box.checked = !hidden.has(box.dataset.name);
+  redraw();
+}
+
+/** The after pane drawn again with the layers hidden now, from the trace in hand: the trace isn't made again. */
+function redraw() {
+  if (!trace || !drawn) return;
+  const [width, height] = drawn.size;
+  ask({ type: "layers", run: drawn.run, trace, hidden: [...hidden], width, height });
+}
+$("show-all").addEventListener("click", () => show([]));
+
 function stages() {
   if (original && settings) ask({ type: "stages", settings });
 }
@@ -566,6 +631,9 @@ async function open(bytes, file, given = null) {
     scores = null;
     pinned = null;
     held = null;
+    drawn = null;
+    hidden.clear();
+    $("layer-list").replaceChildren();
     opened = [...frame];
     base = null;
     $("bytes-out").textContent = "none yet";
@@ -774,7 +842,7 @@ fetch("version.txt")
 try {
   // on a narrow screen the settings' groups start folded, so the picture stays in sight while one is changed
   if (matchMedia("(max-width: 900px)").matches) {
-    for (const group of document.querySelectorAll(".settings .group")) group.open = false;
+    for (const group of document.querySelectorAll(".settings .group, #layers")) group.open = false;
   }
   say("Loading kento…");
   module = await WebAssembly.compileStreaming(fetch("pkg/kento_web_bg.wasm"));

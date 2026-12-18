@@ -64,7 +64,19 @@ function beforeKey(settings) {
   return JSON.stringify([settings.frame, settings.rectify ?? null]);
 }
 
-function run({ id, settings, budget, pinned }) {
+/**
+ * The trace's after pane: the trace drawn without the layers named in `hidden`, or null when every layer is hidden
+ * (kento refuses a trace with no layers). Only `layers` changes, so kento reads the rest as it wrote it.
+ */
+function shown(trace, hidden, width, height) {
+  if (hidden.length === 0) return rgba(taken(draw(trace, width, height, undefined)).out);
+  const read = JSON.parse(new TextDecoder().decode(trace));
+  read.layers = read.layers.filter((layer) => !hidden.includes(layer.name));
+  if (read.layers.length === 0) return null;
+  return rgba(taken(draw(new TextEncoder().encode(JSON.stringify(read)), width, height, undefined)).out);
+}
+
+function run({ id, settings, budget, pinned, hidden }) {
   const text = JSON.stringify(settings);
   const [width, height] = settings.frame;
   if (kept.before !== beforeKey(settings)) {
@@ -84,8 +96,8 @@ function run({ id, settings, budget, pinned }) {
   }
   const traced = budget === null ? taken(curves(text, kept.grids, false)) : taken(search(text, kept.grids, BigInt(budget), 1));
   const trace = traced.out;
-  const after = rgba(taken(draw(trace, width, height, undefined)).out);
-  post({ id, type: "after", picture: after, trace, by: traced.line?.by ?? null }, [after]);
+  const after = shown(trace, hidden, width, height);
+  post({ id, type: "after", picture: after, trace, size: [width, height], by: traced.line?.by ?? null }, after ? [after] : []);
   const scored = taken(score(text, original, trace, kept.line, true));
   const diff = rgba(scored.out);
   post({ id, type: "scores", scores: scored.line, picture: diff }, [diff]);
@@ -106,6 +118,12 @@ function surveyed({ id, settings, colours, width, height }) {
   post({ id, type: "survey", colours: line.colours });
 }
 
+/** The after pane again, for the run `run` made, with other layers hidden. */
+function layers({ id, run, trace, hidden, width, height }) {
+  const picture = shown(trace, hidden, width, height);
+  post({ id, type: "drawn", run, picture }, picture ? [picture] : []);
+}
+
 function svgOf({ id, trace }) {
   post({ id, type: "svg", bytes: taken(svg(trace)).out });
 }
@@ -121,6 +139,7 @@ self.onmessage = ({ data }) => {
     else if (data.type === "stages") stages(data);
     else if (data.type === "survey") surveyed(data);
     else if (data.type === "svg") svgOf(data);
+    else if (data.type === "layers") layers(data);
     post({ id: data.id, type: "done" });
   } catch (thrown) {
     let refusal = null;
