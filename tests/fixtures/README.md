@@ -44,6 +44,20 @@ same hashes must come out on every platform CI runs on; that is the test that ke
   `magick great-wave.jpg -crop 160x120+520+300 +repage -strip great-wave-crop.png`: 160 × 120, 26,604 bytes,
   SHA-256 `f85ea773e04254dcac47bddfad2767792425dac533dcddc0ecbf21f959c78728`.
 
+## wheat-field.jpg
+
+- **Work:** Vincent van Gogh, *Wheat Field with Cypresses*, 1889, oil on canvas.
+- **Source:** The Metropolitan Museum of Art, object 436535,
+  <https://www.metmuseum.org/art/collection/search/436535>, from the museum's original,
+  <https://images.metmuseum.org/CRDImages/ep/original/DP-42549-001.jpg>: 4000 × 3184, 8,291,194 bytes, SHA-256
+  `b46d02a42fd3bb13b022cefc5beaa997b1d7a28cd7b53e4413d940aa0dc4014d`. The original isn't kept here.
+- **Licence:** Public Domain, as the Met's collection API states it (`isPublicDomain: true`, read 2026-12-18),
+  under the Met's Open Access programme.
+- **File:** made from the original with ImageMagick 7.1.2-38, its canvas's edges cropped away,
+  `magick DP-42549-001.jpg -crop 3730x2940+135+132 +repage -resize 1200x -sampling-factor 4:2:0 -quality 85 -strip
+  wheat-field.jpg`: a baseline JPEG, 1200 × 946, 4:2:0, 413,692 bytes, SHA-256
+  `7fa6b206b6c8af2eb3dc8f38830a0630a3a87b7166bb13b8694e232fe686be4a`. The browser page's second example.
+
 ## discs.png
 
 - **Made for the tests**, not from an artwork: `magick -size 200x150 xc:'#F7E8D0' +antialias -fill '#1B2A4A'
