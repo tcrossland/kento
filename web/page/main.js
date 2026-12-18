@@ -23,6 +23,7 @@ let settings = null;
 let trace = null;
 let scores = null;
 let pinned = null; // { trace, scores }
+let held = null; // { key, line, over }: what turning the line off took away, put back when it is turned on again
 let timer;
 let began = 0;
 let crashes = 0; // since the last request that finished: a worker that can't start isn't started for ever
@@ -250,6 +251,18 @@ function swatches() {
 }
 
 const windows = [0, 3, 5, 7, 9];
+// a line for a picture whose settings have none: the Great Wave's key, line and curves, the key at the frame's size
+const LINE = { smooth: 3, window: 9, threshold: 8, tolerance: 0.9, min_area: 4 };
+
+/** The ink of least relative luminance, or black when there are no inks yet. */
+function darkest(inks) {
+  const linear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const luminance = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => linear(parseInt(hex.slice(i, i + 2), 16) / 255));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  return inks.length === 0 ? "#000000" : inks.reduce((a, b) => (luminance(b) < luminance(a) ? b : a));
+}
 
 /** Sets the controls from the settings. */
 function controls() {
@@ -262,6 +275,19 @@ function controls() {
   $("mode").value = Math.max(0, windows.indexOf(blocks.mode));
   $("tolerance").value = curves.tolerance;
   $("min-area").value = curves.min_area;
+  const { key, line, spray } = settings;
+  $("lined").checked = Boolean(line);
+  $("key-size").min = Math.min(100, frame[0]);
+  $("key-size").max = frame[0];
+  $("key-size").value = key ? key.width : frame[0];
+  $("key-smooth").value = key ? Math.max(0, windows.indexOf(key.smooth ?? 0)) : windows.indexOf(LINE.smooth);
+  $("key-window").value = key ? key.window : LINE.window;
+  $("line-threshold").value = line ? line.threshold : LINE.threshold;
+  // the key's controls work while a line or a spray needs the key; the line's only while there is a line
+  for (const id of ["key-size", "key-smooth", "key-window"]) $(id).disabled = !key;
+  $("line-threshold").disabled = !line;
+  $("spray-controls").hidden = !spray;
+  if (spray) $("spray-threshold").value = spray.threshold;
   outputs();
 }
 
@@ -272,6 +298,12 @@ function outputs() {
   $("mode-out").textContent = blocks.mode === 0 ? "none" : `${blocks.mode} px`;
   $("tolerance-out").textContent = `${Number(curves.tolerance).toFixed(1)} px`;
   $("min-area-out").textContent = `${curves.min_area} px²`;
+  const { key, line, spray } = settings;
+  $("key-size-out").textContent = key ? `${key.width} × ${key.height}` : "";
+  $("key-smooth-out").textContent = !key ? "" : (key.smooth ?? 0) === 0 ? "none" : `${key.smooth} px`;
+  $("key-window-out").textContent = key ? `${key.window} px` : "";
+  $("line-threshold-out").textContent = line ? `${line.threshold}%` : "";
+  $("spray-threshold-out").textContent = spray ? `${spray.threshold}%` : "";
 }
 
 function edited(id, apply) {
@@ -291,6 +323,36 @@ edited("median", (v) => (settings.blocks.median = windows[v]));
 edited("mode", (v) => (settings.blocks.mode = windows[v]));
 edited("tolerance", (v) => (settings.curves.tolerance = v));
 edited("min-area", (v) => (settings.curves.min_area = v));
+edited("key-size", (v) => {
+  if (!settings.key) return;
+  settings.key.width = v;
+  settings.key.height = Math.max(1, Math.round((v * settings.frame[1]) / settings.frame[0]));
+});
+edited("key-smooth", (v) => settings.key && (settings.key.smooth = windows[v]));
+edited("key-window", (v) => settings.key && (settings.key.window = v));
+edited("line-threshold", (v) => settings.line && (settings.line.threshold = v));
+edited("spray-threshold", (v) => settings.spray && (settings.spray.threshold = v));
+$("lined").addEventListener("change", () => {
+  if (!settings) return;
+  if ($("lined").checked) {
+    const [width, height] = settings.frame;
+    const back = held ?? {
+      key: { width, height, smooth: LINE.smooth, window: LINE.window },
+      line: { threshold: LINE.threshold },
+      over: { fill: darkest(settings.inks), tolerance: LINE.tolerance, min_area: LINE.min_area },
+    };
+    settings.key ??= back.key; // a spray's key stays as it is
+    settings.line = back.line;
+    if (back.over) settings.curves.line = back.over;
+  } else {
+    held = { key: settings.key, line: settings.line, over: settings.curves.line };
+    delete settings.line;
+    delete settings.curves.line;
+    if (!settings.spray) delete settings.key;
+  }
+  controls();
+  change();
+});
 $("ink-count").addEventListener("change", () => settings && suggest());
 $("suggest").addEventListener("click", () => settings && suggest());
 $("budgeted").addEventListener("change", () => {
@@ -435,6 +497,7 @@ async function open(bytes, file, given = null) {
     trace = null;
     scores = null;
     pinned = null;
+    held = null;
     $("unpin").hidden = true;
     $("compared").hidden = true;
     for (const id of ["before", "after", "diff"]) clear($(id));
