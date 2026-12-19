@@ -1,4 +1,9 @@
 name: Page
+# A run is named for what it deploys, whatever started it, so the list reads alike.
+run-name: >-
+  ${{ github.event_name == 'release'
+  && format('Page for kento {0}', github.event.release.tag_name)
+  || format('Page from {0}', github.ref_name) }}
 
 # Builds the browser page (web/page, ADR 0004), with the gallery under it at docs/ (site/), and deploys it to
 # GitHub Pages: from the tag when a release is published, and from main when started by hand. Never on a pull

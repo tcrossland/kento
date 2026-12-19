@@ -1,4 +1,5 @@
 name: Release
+run-name: Release kento ${{ github.event.release.tag_name }}
 
 # When a release is published, build kento.wasm from its tag, hold it to the same stage hashes and expected files
 # as CI does, and attach it with its SHA-256. comic-spec pins kento.wasm by that hash (docs/design/0002).

@@ -153,3 +153,18 @@ Suggested model: Sonnet 5.5: settled text and one CI step.
   option it relies on itself.
 
 ## Corrections
+- 2026-12-19 — The plan was offered to start at once, where the maintainer wanted it saved to the local notes
+  first and nothing started; saved, then started on request.
+- 2026-12-19 — The Decision on pinning said a dependent needing another version of a pinned crate gets two copies;
+  Cargo refuses to resolve instead. `/code-review` caught it on PR 62; the Decision, README and crate docs were
+  corrected before merge.
+- 2026-12-19 — Out of scope had the first publish straight after the merge, with `Cargo.toml` still at 0.4.0,
+  whose tag held the earlier tree. The pre-merge review caught it; the publish followed the 0.5.0 cut.
+- 2026-12-19 — The 0.4.0 and 0.5.0 GitHub releases were titled with the bare tag, as `/minnel:release` proposes,
+  where the first three were titled `kento X.Y.Z`. The maintainer caught it; both were renamed, and CLAUDE.md
+  gained a Releases convention (PR 64).
+- 2026-12-19 — Two local backlog items were tagged `effort: S` (and one `test`), off the backlog's H/M/L scale and
+  feat/fix/debt/chore types. Caught when the maintainer asked what S meant; retagged.
+- 2026-12-20 — The reviewer said twice, on PR 61 and PR 64, that the commit trailer should name Sonnet because it
+  ran on Sonnet; the trailer names the session's model. Not acted on either time.
+- 2026-12-20 — retro: 0 escaped of 0 fixes since b2be467
