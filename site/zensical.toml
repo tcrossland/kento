@@ -1,0 +1,38 @@
+# The gallery's site, built by Zensical: `bench/gallery.py` copies this folder into `target/site/` and adds a page
+# for each artwork, and `zensical build --strict -f target/site/zensical.toml` builds it into `target/site/build/`.
+# It is served under the tracing page, at /kento/docs/.
+
+[project]
+site_name = "kento"
+site_description = "kento traces a scanned artwork into flat vector shapes, with the same bytes on every machine."
+site_url = "https://tcrossland.github.io/kento/docs/"
+repo_url = "https://github.com/tcrossland/kento"
+repo_name = "tcrossland/kento"
+docs_dir = "docs"
+site_dir = "build"
+extra_css = ["stylesheets/gallery.css"]
+
+[project.theme]
+language = "en"
+font = false   # the system's fonts, not ones fetched from Google
+features = ["navigation.footer", "navigation.indexes", "navigation.sections", "navigation.top", "content.tabs.link"]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions]
+attr_list = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.superfences = {}
+pymdownx.tabbed.alternate_style = true

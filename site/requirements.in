@@ -1,0 +1,3 @@
+# The gallery's one direct dependency, compiled with its own into requirements.txt with hashes:
+#   uv pip compile site/requirements.in --universal --python-version 3.11 --generate-hashes -o site/requirements.txt
+zensical==0.1.7

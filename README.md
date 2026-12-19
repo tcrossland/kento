@@ -6,7 +6,7 @@ The name is from Japanese woodblock printing: *kentō* are the registration mark
 
 **Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data, and `kento trace` runs both stages in one go. `kento rectify` writes the rectified original at any size, `kento draw` draws a trace, `kento svg` writes it as a standalone SVG, `kento compare` shows where two traces differ, `kento score` scores it against its original, `kento survey` suggests a first palette, and `kento measure` measures what kind of picture an original is.
 
-**In the browser:** [tcrossland.github.io/kento](https://tcrossland.github.io/kento/) runs kento's library on your own machine. Open a picture, move the settings, and see the trace beside the picture, where they differ, and the scores; then take away the SVG and the settings that made it, or open settings written elsewhere to tune them by eye.
+**In the browser:** [tcrossland.github.io/kento](https://tcrossland.github.io/kento/) runs kento's library on your own machine. Open a picture, move the settings, and see the trace beside the picture, where they differ, and the scores; then take away the SVG and the settings that made it, or open settings written elsewhere to tune them by eye. [The gallery](https://tcrossland.github.io/kento/docs/artworks/) shows paintings and prints traced at four levels of detail.
 
 ## What it does
 
@@ -53,7 +53,7 @@ It is not a general image library, and it does not use the GPU: floating-point r
 
 ## Try it
 
-kento comes as `kento.wasm`, one WebAssembly file that runs the same on every machine, or can be built from source. To try it without installing anything, open [the page](https://tcrossland.github.io/kento/), which also gives the commands that make the same trace here.
+kento comes as `kento.wasm`, one WebAssembly file that runs the same on every machine, or can be built from source. To try it without installing anything, open [the page](https://tcrossland.github.io/kento/), which also gives the commands that make the same trace here. To see what it makes first, [the gallery](https://tcrossland.github.io/kento/docs/artworks/) shows paintings and prints traced.
 
 **With Wasmtime.** Install [Wasmtime](https://wasmtime.dev), then download `kento.wasm` and its SHA-256 from the [latest release](https://github.com/tcrossland/kento/releases/latest) and check it:
 
