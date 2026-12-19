@@ -851,6 +851,59 @@ fn a_command_line_mistake_exits_2() {
 }
 
 #[test]
+fn help_comes_for_kento_or_for_a_command() {
+    let mistake = Some(if common::in_wasm() { 1 } else { 2 });
+    let said = |ran: &Output| String::from_utf8_lossy(&ran.stdout).into_owned();
+    let told = |ran: &Output| String::from_utf8_lossy(&ran.stderr).into_owned();
+    // a bare kento: the usage alone, on standard error, as a mistake
+    let bare = common::kento::<&str>(&[]);
+    assert_eq!(bare.status.code(), mistake);
+    assert!(said(&bare).is_empty());
+    assert!(
+        told(&bare).starts_with("usage: kento pixels"),
+        "{}",
+        told(&bare)
+    );
+    assert!(told(&bare).ends_with("`kento --help` says what each command does.\n"));
+    // and with --errors json, a refusal of kind usage, as every other mistake is
+    let bare_json = common::kento::<&str>(&["--errors", "json"]);
+    assert_eq!(bare_json.status.code(), mistake);
+    assert_eq!(
+        told(&bare_json),
+        "{\"refused\":\"usage\",\"message\":\"no command given\"}\n"
+    );
+    // --help: the usage and a line a command, on standard output
+    let overview = common::kento::<&str>(&["--help"]);
+    assert!(overview.status.success());
+    assert!(
+        said(&overview).contains("\n  measure   what kind of picture"),
+        "{}",
+        said(&overview)
+    );
+    assert!(said(&overview).lines().count() < 40);
+    // a command's help, asked for either way
+    let help = common::kento::<&str>(&["help", "curves"]);
+    assert!(help.status.success());
+    assert!(said(&help).starts_with("usage: kento curves"));
+    assert!(said(&help).contains("--finest <by>"));
+    assert_eq!(
+        said(&common::kento::<&str>(&["curves", "--help"])),
+        said(&help)
+    );
+    // a mistake: its reason, then the command's usage alone
+    let wrong = common::kento::<&str>(&["svg", "trace.json"]);
+    assert_eq!(wrong.status.code(), mistake);
+    assert_eq!(
+        told(&wrong),
+        "kento: svg needs -o <picture.svg>\n\nusage: kento svg <trace.json> -o <picture.svg>\n\n\
+         `kento svg --help` says more.\n"
+    );
+    let unknown = common::kento::<&str>(&["help", "nosuch"]);
+    assert_eq!(unknown.status.code(), mistake);
+    assert!(told(&unknown).starts_with("kento: no command nosuch\n\nusage: kento pixels"));
+}
+
+#[test]
 fn without_stages_only_the_outputs_are_written() {
     let dir = scratch("no-stages");
     let settings_file = dir.join("settings.json");

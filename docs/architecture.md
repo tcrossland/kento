@@ -614,7 +614,7 @@ one try frees for the next.
 |---|---|
 | 0 | Success: the files were written, or the help or the version was printed |
 | 1 | Bad settings, a size asked for that is out of bounds or a layer that isn't there, an original, a trace or a grid that can't be read, a run past its work limits, a search with no trace within its budget, or a file that can't be written |
-| 2 | A mistake on the command line |
+| 2 | A mistake on the command line, or `kento` with no arguments: it prints the usage and where to read more |
 
 ### Refusals as JSON
 

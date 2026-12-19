@@ -9,118 +9,246 @@ use kento::netpbm::MOST_GRID_BYTES;
 use kento::settings::MOST_SETTINGS_FILE;
 use kento::{Error, Stages};
 
-const USAGE: &str = "\
+/// The usage of every command. A line that doesn't start `kento ` after its first seven columns carries on the
+/// command above it.
+const SYNOPSIS: &str = "\
 usage: kento pixels <settings.json> <original> -o <dir> [--stages]
-       kento curves <settings.json> <dir> -o <trace.json> [--stages <dir>] [--work]
-       kento curves <settings.json> <dir> -o <trace.json> --budget <bytes> [--finest <by>]
+       kento curves <settings.json> <dir> -o <trace.json> [--stages <dir>]
+                    [--work]
+       kento curves <settings.json> <dir> -o <trace.json> --budget <bytes>
+                    [--finest <by>]
        kento trace <settings.json> <original> -o <trace.json>
        kento rectify <settings.json> <original> -o <picture.ppm> [--size WxH]
        kento draw <trace.json> -o <picture.ppm> [--size WxH] [--mask <layer>]
        kento svg <trace.json> -o <picture.svg>
        kento compare <a.json> <b.json> -o <picture.ppm> [--size WxH]
-       kento score <settings.json> <original> [<trace.json>...] [--line <line.pgm>] [--diff <picture.pgm>]
-       kento survey <settings.json> <original> --colours N [--size WxH] [--focus]
-                    [--accents N | --more N]
+       kento score <settings.json> <original> [<trace.json>...]
+                   [--line <line.pgm>] [--diff <picture.pgm>]
+       kento survey <settings.json> <original> --colours N [--size WxH]
+                    [--focus] [--accents N | --more N]
        kento measure <settings.json> <original> [--size WxH]
-       kento --help | --version
+       kento help [<command>] | --help | --version";
 
-  Any command also takes --errors json: a refusal is then one line of JSON on standard error, its
-  kind, its message and, where there are any, its particulars (see the README).
+/// A command, the line `kento --help` gives it, and what `kento help <command>` says of it under its usage.
+struct Command {
+    name: &'static str,
+    line: &'static str,
+    help: &'static str,
+}
 
-  pixels    decode an original, rectify it (its region, corners, levels and saturation), resize it
-            to the blocks' and the key's sizes and sort its pixels into inks (a median, each pixel's
-            nearest ink, the mode of the inks about it, and `only`), as netpbm files in <dir>:
-            blocks.pgm, each pixel's ink as its index in the settings' inks; and, when the settings
-            have key with line or spray, the key's grey compared with its neighbourhood's median:
-            line.pgm (the pixels darker than it) and spray.pgm (those lighter, over the spray's inks
-            only), each 0 or 1 at the key's size
-  --stages  write every intermediate picture, numbered in the order they are made; two made from
-            the same picture share a number
-  curves    trace the grids `pixels` wrote in <dir> as the settings' curves say, and write the
-            trace as JSON: its width and height and its layers from the bottom up, each a name, a
-            fill and SVG path data. It reads blocks.pgm, and line.pgm and spray.pgm when curves
-            has a line or a spray.
-            With --stages <dir> it writes what it made on the way to <dir> as text, a file a layer and a
-            line a loop: each layer's loops, their corners as x,y (1-loops-), the indices of their sharp
-            corners (2-corners-) and their cubics, each float as 16 hexadecimal digits (3-cubics-).
-            With --work it writes what fitting took to standard error, a JSON line a layer: the loops
-            fitted, the longest in points, the points held, the points the skeleton and the fit
-            visited, the same on every machine, and the seconds spent finding corners and fitting,
-            which are not. With --stages too, every loop is fitted, those the trace leaves out as
-            well, and counted.
-            A run is refused if it would visit more than 10^9 points, hold more than 2^24 points,
-            find a loop of more than 2^24 points, or write more than 256 MiB of path data or 512 MiB
-            of stages, all its layers together.
-            With --budget it writes the finest trace of at most <bytes> bytes, as comic-spec's `within`
-            finds it: from --finest times the settings' coarseness (0.001 to 8, 1 if not given) to 8
-            times it, it tries the coarsest, refused if that is over the budget, then the finest, kept
-            if it fits, then halves the range 7 times by the geometric mean, keeping the finest that
-            fits. It reads the grids and finds each layer's loops once; each try is limited as a run
-            is. It writes how many times coarser than the settings the trace is to standard output, as
-            a line of JSON, {\"by\":<by>}. It takes neither --stages nor --work
-  trace     pixels then curves on an original, in one go, the grids kept in memory: the same trace
-            as the two write
-  rectify   decode an original, rectify it as pixels does and resize it to WxH pixels, the frame's
-            size if --size is not given, as a binary PPM: the picture pixels sorts, at any size.
-            Its settings need no inks or blocks. The size must be at most 16384 a side and
-            100,000,000 pixels in all
-  draw      draw a trace as a binary PPM of WxH pixels, its own width and height in its units if
-            --size is not given: each layer filled even-odd over the ones below it, its edges
-            anti-aliased, the same bytes on every machine. Each axis is scaled on its own. The trace
-            must be in the form kento writes. The size is held to rectify's bounds
-  --mask    draw only the named layer, as a PGM of how much of each pixel it covers, 0 to 255
-  svg       write a trace as a standalone SVG, each layer a path with its fill, filled even-odd, in
-            a view box of its width and height. The trace must be in the form kento writes
-  compare   draw two traces as draw does, at the first's own size if --size is not given, and
-            write the first as a PPM faded toward white where the second draws the same pixel, and
-            marked where it doesn't, as comic-spec's --diffs pictures are. It prints a line of
-            JSON, {\"changed\":<pixels>,\"share\":<of all>}. Traces of different sizes need --size
-  score     score a trace against its original, as a line of JSON on standard output: the trace drawn
-            at the frame's size against the original rectified at it, each 0 for the same picture
-            but kept, which is 1.
-            colour is the root mean square difference in CIELAB, times 100; structure is the
-            structural dissimilarity, (1 - SSIM)/2; accents is colour over the original's most
-            saturated hundredth; focus, when the settings' curves have focus boxes, is colour and
-            structure over them, each box scored on its own; the boxes may cover at most four times
-            the frame in all, each box and the frame counted with 5 pixels more every way. Given
-            several traces, it scores each against the original, decoded and rectified once, a line
-            each in the order given, and writes nothing if any is refused. Without a trace it scores
-            the ink grid pixels sorts, painted in its inks, against the picture it was sorted from:
-            colour, and focus's colour
-  --line    the original's line, a PGM such as pixels writes, set where a pixel is over half its
-            largest value: line gives how much of it the trace's line layer, drawn at its size,
-            covers (kept) and how much of the trace's lies off it (stray), within 1.5 thousandths of
-            its width rounded to hundredths, as comic-spec gives ImageMagick. Each trace is drawn a
-            second time for its line
-  --diff    write where the trace differs from the original as a PGM at the frame's size: each pixel
-            the distance in CIELAB between the two, black where they are the same, white from half of
-            black to white on. It takes one trace
-  survey    a first palette for an original, as a line of JSON on standard output: the picture
-            rectify makes at WxH, the frame's size if --size is not given, smoothed by a 3 x 3
-            median, its colours reduced to at most N by Wu's quantiser and each pixel counted to the
-            nearest, the colours lightest first, each with its count. Colours alike in the top six
-            bits of every channel share a box of the quantiser. Its settings need no inks or blocks
-  --colours how many colours at most, 1 to 256
-  --focus   count only the pixels in the settings' focus boxes, scaled from the frame, each once
-  --accents write at most N of the colours, chosen to keep small shapes far in colour from the
-            rest: the commonest first, then each time the one whose share's square root times its
-            squared Oklab distance from the nearest chosen is greatest. Colours under 0.2% of the
-            pixels counted are left out, unless all are. Lightest first, 1 to 256
-  --more    write at most N colours to add to the settings' inks, chosen as --accents chooses
-            them, the inks counting as chosen and never offered, and no colour under 0.2%. In the
-            order chosen, 1 to 256
-  measure   what kind of picture an original is, as a line of JSON on standard output, of the
-            picture rectify makes at WxH, the frame's size if --size is not given, its levels and
-            saturation included: colour, the middle pixel's chroma; line, the share of pixels
-            darker than their 9 x 9 median by over 9%; and of the gradients by central differences
-            after a 3 x 3 median, edge, the one a tenth of pixels exceed, texture, the middle one,
-            and spread, the steepest tenth's share of them all. Each is 0 to 1, but edge and
-            texture are over 510 and at most about 0.71. Its settings need no inks or blocks";
+const COMMANDS: [Command; 10] = [
+    Command {
+        name: "pixels",
+        line: "an original's ink grid and masks, as netpbm files",
+        help: "\
+Decodes an original, rectifies it (its region, corners, levels and saturation)
+and sorts its pixels into the settings' inks. It writes blocks.pgm to <dir>,
+each pixel's ink as its index in the inks; and when the settings have a key with
+a line or a spray, line.pgm and spray.pgm, each 0 or 1 at the key's size.
+
+  --stages  also write every picture made on the way, numbered in the order
+            they are made
+
+See \"The pixel stage\" in docs/architecture.md.",
+    },
+    Command {
+        name: "curves",
+        line: "the grids pixels wrote, traced as JSON",
+        help: "\
+Traces the grids pixels wrote in <dir> as the settings' curves say, and writes
+the trace as JSON: its width, its height and its layers from the bottom up, each
+a name, a fill and SVG path data. A run past its work limits is refused.
+
+  --stages <dir>    also write each layer's loops (1-loops-), their sharp
+                    corners (2-corners-) and their cubics (3-cubics-) as text,
+                    a loop a line, every loop whether the trace keeps it or not
+  --work            write what fitting took to standard error, a line of JSON
+                    a layer
+  --budget <bytes>  write the finest trace of at most <bytes>, and print how
+                    many times coarser than the settings it is, {\"by\":<by>};
+                    it takes neither --stages nor --work
+  --finest <by>     the finest --budget tries, times the settings' coarseness,
+                    0.001 to 8; 1 if not given
+
+See \"The curve stage\", \"The coarseness search\" and \"Errors and exit codes\" in
+docs/architecture.md.",
+    },
+    Command {
+        name: "trace",
+        line: "pixels then curves in one go: an original to a trace",
+        help: "\
+Runs pixels then curves on an original in one go, the grids kept in memory, and
+writes the same trace as the two do.
+
+See \"Two stages\" in docs/architecture.md.",
+    },
+    Command {
+        name: "rectify",
+        line: "an original as kento sees it, at any size, as a PPM",
+        help: "\
+Decodes an original, rectifies it as pixels does and resizes it, as a binary
+PPM: the picture pixels sorts, at any size. Its settings need no inks or blocks.
+
+  --size WxH  the picture's size, at most 16384 a side and 100,000,000 pixels
+              in all; the frame's if not given
+
+See \"Making the reference\" in docs/architecture.md.",
+    },
+    Command {
+        name: "draw",
+        line: "a trace drawn as a PPM, or one of its layers as a PGM",
+        help: "\
+Draws a trace as a binary PPM, each layer filled even-odd over the ones below
+it, anti-aliased, the same bytes on every machine. The trace must be in the form
+kento writes.
+
+  --size WxH      the picture's size, each axis scaled on its own, within
+                  rectify's bounds; the trace's width and height if not given
+  --mask <layer>  draw only the named layer, as a PGM of how much of each pixel
+                  it covers, 0 to 255
+
+See \"Drawing a trace\" in docs/architecture.md.",
+    },
+    Command {
+        name: "svg",
+        line: "a trace as a standalone SVG",
+        help: "\
+Writes a trace as a standalone SVG, each layer a path with its fill, filled
+even-odd, in a view box of the trace's width and height. The trace must be in
+the form kento writes.",
+    },
+    Command {
+        name: "compare",
+        line: "where two traces differ, as a PPM and a line of JSON",
+        help: "\
+Draws two traces as draw does and writes the first as a binary PPM, faded toward
+white where the second draws the same pixel and marked where it doesn't. It
+prints a line of JSON, {\"changed\":<pixels>,\"share\":<of all>}.
+
+  --size WxH  the size both are drawn at; the first's own if not given. Traces
+              of different sizes need it
+
+See \"Comparing two traces\" in docs/architecture.md.",
+    },
+    Command {
+        name: "score",
+        line: "traces scored against their original, as JSON",
+        help: "\
+Scores each trace against its original, both at the frame's size, and prints a
+line of JSON a trace in the order given: colour, structure, accents, and focus
+when the settings have focus boxes, each 0 for the same picture. The original is
+read once, and nothing is printed if any trace is refused. With no trace, it
+scores the ink grid pixels sorts against the picture it was sorted from.
+
+  --line <line.pgm>     also score the trace's line layer against this line, as
+                        pixels writes it: kept, 1 at best, and stray
+  --diff <picture.pgm>  also write where the trace differs from the original,
+                        as a PGM at the frame's size; it takes one trace
+
+What each score means is under \"The scores\" in the README, and how each is
+made under \"Scoring a trace\" in docs/architecture.md.",
+    },
+    Command {
+        name: "survey",
+        line: "a first palette for an original, as JSON",
+        help: "\
+Suggests a first palette: the original as rectify makes it, smoothed, and its
+colours reduced to at most N, printed as a line of JSON, lightest first, each
+with its count of pixels. Its settings need no inks or blocks, but for --more.
+
+  --colours N  how many colours at most, 1 to 256
+  --size WxH   the size it is surveyed at; the frame's if not given
+  --focus      count only the pixels in the settings' focus boxes
+  --accents N  write at most N of the colours, chosen to keep small shapes far
+               in colour from the rest, 1 to 256
+  --more N     write at most N colours to add to the settings' inks, chosen as
+               --accents chooses, 1 to 256
+
+See \"Surveying a palette\" in docs/architecture.md.",
+    },
+    Command {
+        name: "measure",
+        line: "what kind of picture an original is, as JSON",
+        help: "\
+Measures what kind of picture an original is, as rectify makes it with its
+levels and saturation, and prints a line of JSON: colour, line, edge, texture
+and spread, each 0 to 1. Its settings need no inks or blocks.
+
+  --size WxH  the size it is measured at; the frame's if not given
+
+What each field means is under \"The kind\" in the README, and how each is
+measured under \"Measuring a picture\" in docs/architecture.md.",
+    },
+];
+
+/// The command named, if kento has one of that name.
+fn command(name: &str) -> Option<&'static Command> {
+    COMMANDS.iter().find(|c| c.name == name)
+}
+
+/// The synopsis's lines, each with the command it belongs to, as written after the first seven columns.
+fn synopsis_lines() -> Vec<(&'static str, &'static str)> {
+    let mut owner = "";
+    SYNOPSIS
+        .lines()
+        .map(|line| {
+            let rest = &line[7..]; // the synopsis is ASCII, so the seventh byte is a character's end
+            if let Some(after) = rest.strip_prefix("kento ") {
+                owner = after.split(' ').next().unwrap_or("");
+            }
+            (owner, rest)
+        })
+        .collect()
+}
+
+/// `kento --help`: the synopsis and a line a command.
+fn overview() -> String {
+    let commands: Vec<String> = COMMANDS
+        .iter()
+        .map(|c| format!("  {:<9} {}", c.name, c.line))
+        .collect();
+    format!(
+        "{SYNOPSIS}\n\n{}\n\n\
+         Any command also takes --errors json: a refusal is then one line of JSON on\n\
+         standard error. `kento help <command>` or `kento <command> --help` gives a\n\
+         command's options. The reference is the README and docs/architecture.md, at\n\
+         https://github.com/tcrossland/kento.",
+        commands.join("\n")
+    )
+}
+
+/// The command's lines of the synopsis.
+fn usage_of(command: &Command) -> String {
+    let usage: Vec<String> = synopsis_lines()
+        .into_iter()
+        .filter(|(owner, _)| *owner == command.name)
+        .enumerate()
+        .map(|(i, (_, rest))| format!("{}{rest}", if i == 0 { "usage: " } else { "       " }))
+        .collect();
+    usage.join("\n")
+}
+
+/// `kento help <command>`: the command's usage, then what it does and its options.
+fn help_of(command: &Command) -> String {
+    format!("{}\n\n{}", usage_of(command), command.help)
+}
+
+/// What follows a mistake on the command line: the usage of the command the arguments name and where to read
+/// more of it, or if they name none, the whole synopsis and where to read more.
+fn usage_after_mistake(args: &[OsString]) -> String {
+    match args.first().and_then(|a| a.to_str()).and_then(command) {
+        Some(c) => format!("{}\n\n`kento {} --help` says more.", usage_of(c), c.name),
+        None => format!("{SYNOPSIS}\n\n`kento --help` says more."),
+    }
+}
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq)]
 enum Asked {
-    Help,
+    /// A bare `kento`.
+    Usage,
+    /// `--help`, or with a command, `help <command>` or `<command> --help`.
+    Help(Option<&'static str>),
     Version,
     Pixels {
         settings: PathBuf,
@@ -380,8 +508,24 @@ fn size_of(given: &OsStr) -> Result<[u32; 2], String> {
 /// What the arguments ask for. They are read as the system gives them, so a path that isn't UTF-8 is still a
 /// path; an option or a command must be UTF-8.
 fn asked(args: &[OsString]) -> Result<Asked, String> {
-    match args.first().map(|a| a.to_str().unwrap_or("")) {
-        None | Some("--help" | "-h") => Ok(Asked::Help),
+    let first = args.first().map(|a| a.to_str().unwrap_or(""));
+    // a command's --help only straight after it, so a --help given as an option's value stays that value
+    if let Some(named) = first.and_then(command)
+        && matches!(args.get(1).and_then(|a| a.to_str()), Some("--help" | "-h"))
+    {
+        return Ok(Asked::Help(Some(named.name)));
+    }
+    match first {
+        None => Ok(Asked::Usage),
+        Some("--help" | "-h") => Ok(Asked::Help(None)),
+        Some("help") => match &args[1..] {
+            [] => Ok(Asked::Help(None)),
+            [name] => match name.to_str().and_then(command) {
+                Some(named) => Ok(Asked::Help(Some(named.name))),
+                None => Err(format!("no command {}", name.to_string_lossy())),
+            },
+            _ => Err("help takes one command".into()),
+        },
         Some("--version" | "-V") => Ok(Asked::Version),
         Some("pixels") => {
             let Parsed {
@@ -1114,14 +1258,33 @@ fn main() -> ExitCode {
     let (args, form) = match errors_form(&args) {
         Ok(found) => found,
         Err(why) => {
-            eprintln!("kento: {why}\n\n{USAGE}");
+            eprintln!("kento: {why}\n\n{}", usage_after_mistake(&args));
             return ExitCode::from(2);
         }
     };
     let finished = |ran| finished(ran, form);
     match asked(&args) {
-        Ok(Asked::Help) => {
-            println!("{USAGE}");
+        Ok(Asked::Usage) => {
+            match form {
+                Form::Text => {
+                    eprintln!("{SYNOPSIS}\n\n`kento --help` says what each command does.")
+                }
+                Form::Json => eprintln!(
+                    "{}",
+                    Refusal::new("usage", "no command given".into()).line()
+                ),
+            }
+            ExitCode::from(2)
+        }
+        Ok(Asked::Help(None)) => {
+            println!("{}", overview());
+            ExitCode::SUCCESS
+        }
+        Ok(Asked::Help(Some(name))) => {
+            println!(
+                "{}",
+                help_of(command(name).expect("asked names only kento's commands"))
+            );
             ExitCode::SUCCESS
         }
         Ok(Asked::Version) => {
@@ -1196,7 +1359,7 @@ fn main() -> ExitCode {
         }) => finished(measure(&settings, &original, size)),
         Err(why) => {
             match form {
-                Form::Text => eprintln!("kento: {why}\n\n{USAGE}"),
+                Form::Text => eprintln!("kento: {why}\n\n{}", usage_after_mistake(&args)),
                 Form::Json => eprintln!("{}", Refusal::new("usage", why).line()),
             }
             ExitCode::from(2)
@@ -1880,7 +2043,60 @@ mod tests {
     }
 
     #[test]
-    fn no_command_is_help() {
-        assert_eq!(asked(&[]), Ok(Asked::Help));
+    fn no_command_is_usage() {
+        assert_eq!(asked(&[]), Ok(Asked::Usage));
+    }
+
+    #[test]
+    fn help_is_asked_for_kento_or_a_command() {
+        assert_eq!(asked(&args("--help")), Ok(Asked::Help(None)));
+        assert_eq!(asked(&args("-h")), Ok(Asked::Help(None)));
+        assert_eq!(asked(&args("help")), Ok(Asked::Help(None)));
+        assert_eq!(asked(&args("help trace")), Ok(Asked::Help(Some("trace"))));
+        assert_eq!(asked(&args("trace --help")), Ok(Asked::Help(Some("trace"))));
+        assert_eq!(
+            asked(&args("score -h s.json")),
+            Ok(Asked::Help(Some("score")))
+        );
+        assert_eq!(asked(&args("help nosuch")), Err("no command nosuch".into()));
+        assert_eq!(
+            asked(&args("help trace score")),
+            Err("help takes one command".into())
+        );
+        // anywhere but straight after the command, --help is an option kento doesn't know, or a value
+        assert!(asked(&args("trace s.json --help")).is_err());
+        assert!(matches!(
+            asked(&args("draw t.json -o d.pgm --mask --help")),
+            Ok(Asked::Draw { .. })
+        ));
+    }
+
+    #[test]
+    fn every_line_of_help_fits_80_columns() {
+        // synopsis_lines slices each line at its seventh byte
+        assert!(SYNOPSIS.is_ascii());
+        let mut texts = vec![SYNOPSIS.to_string(), overview()];
+        texts.extend(COMMANDS.iter().map(help_of));
+        for text in &texts {
+            for line in text.lines() {
+                assert!(
+                    line.chars().count() <= 80,
+                    "{} columns: {line}",
+                    line.chars().count()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_synopsis_and_the_commands_name_the_same() {
+        let mut named: Vec<&str> = synopsis_lines()
+            .into_iter()
+            .map(|(owner, _)| owner)
+            .filter(|owner| !owner.starts_with('-') && *owner != "help")
+            .collect();
+        named.dedup();
+        let commands: Vec<&str> = COMMANDS.iter().map(|c| c.name).collect();
+        assert_eq!(named, commands);
     }
 }
