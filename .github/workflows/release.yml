@@ -14,18 +14,18 @@ name: Release
 #
 # The publish job puts the crate on crates.io through trusted publishing: crates.io trusts this workflow, in the
 # release environment, and rust-lang/crates-io-auth-action swaps the job's GitHub OIDC token for a crates.io token
-# that lasts 30 minutes and is revoked when the job ends. No token is stored in the repository. The job runs
-# after the build, which checked the tag against the version kento reports, and publishes the commit the release
-# event names, so a tag moved while it waits changes nothing. It builds nothing itself: any step of a job that
-# may mint a token could mint one, so no dependency's build script runs there (`--no-verify`; CI's dry run builds
-# the same package from each pull request). If the publish fails, re-run the job; crates.io refuses a version it
-# already has, so a re-run after a publish that did go through fails without harm.
+# that lasts 30 minutes and is revoked when the job ends. No token is stored in the repository. The job runs after
+# the build, which checked the tag against the version kento reports, and both check out the commit the release
+# event names, so a tag moved after the release is published changes nothing. It builds nothing itself: any step of
+# a job that may mint a token could mint one, so no dependency's build script runs there (`--no-verify`; CI's dry
+# run builds the same package from each pull request). If the publish fails, re-run the job; crates.io refuses a
+# version it already has, so a re-run after a publish that did go through fails without harm.
 #
-# The publish waits for approval only with these settings, outside the repository: crates.io's trusted publisher
-# for kento names this repository, release.yml and the environment `release`, so no other job can mint a token;
-# the `release` environment has a required reviewer, self-review allowed, and deploys only from tags v*; and a
-# tag ruleset lets only an admin create, move or delete a tag v*, so no one else can publish a release whose
-# release.yml has been changed.
+# The publish waits for approval only with these settings, outside the repository: crates.io's trusted publisher for
+# kento names this repository, release.yml and the environment `release`, so no other job can mint a token; the
+# `release` environment has a required reviewer (self-review allowed; an admin can bypass it), and deploys only from
+# tags v*; and a tag ruleset lets only an admin create, move or delete a tag v*, so no one else can publish a
+# release whose release.yml has been changed.
 on:
   release:
     types: [published]
@@ -43,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.sha }}   # the release's commit, the one the publish job publishes
           persist-credentials: false
       - name: Install the toolchain rust-toolchain.toml names, with the wasm32-wasip2 target
         run: rustup toolchain install --no-self-update && rustup target add wasm32-wasip2
