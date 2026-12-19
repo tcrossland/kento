@@ -1,0 +1,25 @@
+# libFuzzer dictionary for the read_pgm target: the netpbm magic numbers, the header's separators and the
+# numbers at the edges of what read_pgm accepts.
+
+# P5 is the one read; the rest are refused
+pgm_binary="P5"
+pgm_plain="P2"
+pbm_binary="P4"
+ppm_binary="P6"
+pam="P7"
+
+# white space and comments before each number, and the one byte that ends the header
+space=" "
+newline="\x0A"
+tab="\x09"
+return="\x0D"
+comment="#"
+
+# numbers: a byte's largest value and one over it, and the edges of u32, which a width or height overflows past
+zero="0"
+one="1"
+byte_most="255"
+byte_over="256"
+u16_most="65535"
+u32_most="4294967295"
+u32_over="4294967296"

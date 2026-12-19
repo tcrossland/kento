@@ -1,0 +1,53 @@
+# libFuzzer dictionary for the draw target: the tokens of a trace as schema/trace.schema.json defines it, and
+# of the SVG path data in its layers, so the fuzzer spends its time past the JSON parser.
+
+# the trace's keys, and keys it refuses
+key_width="\"width\""
+key_height="\"height\""
+key_layers="\"layers\""
+key_name="\"name\""
+key_fill="\"fill\""
+key_d="\"d\""
+key_version="\"version\""
+
+# JSON
+object_open="{"
+object_close="}"
+array_open="["
+array_close="]"
+colon=":"
+comma=","
+quote="\""
+true="true"
+false="false"
+null="null"
+escape_nul="\\u0000"
+escape_surrogate="\\ud800"
+
+# numbers at the schema's edges: 2^53 is the largest frame side it allows
+zero="0"
+one="1"
+minus_one="-1"
+side_most="9007199254740992"
+side_over="9007199254740993"
+fraction="1.5"
+exponent="1e308"
+negative_zero="-0"
+
+# fills: capitals only, so the lowercase one is refused
+fill_white="\"#FFFFFF\""
+fill_black="\"#000000\""
+fill_lower="\"#ffffff\""
+
+# path data: an absolute M, then relative c, l, h and v, then z; the capitals are refused
+path_move="M"
+path_cubic="c"
+path_line="l"
+path_horizontal="h"
+path_vertical="v"
+path_close="z"
+path_cubic_absolute="C"
+path_line_absolute="L"
+path_start="M0 0"
+space=" "
+minus="-"
