@@ -781,6 +781,14 @@ which is pure Rust.
   its hash check guards only the handover between the jobs. comic-spec pins the file by that hash, and the pin is
   what rejects a bad module ([ADR 0002](design/0002-comic-spec-runs-kento-wasm.md)).
   CI and the release install Wasmtime through one local action, checked against its SHA-256.
+- **The crate** is published to crates.io by the release's third job, once the build has passed and the `release`
+  environment's reviewer has approved it. It uses crates.io's trusted publishing: the job's GitHub OIDC token is
+  swapped for a crates.io token that lasts 30 minutes, so no token is stored in the repository. The job builds
+  nothing, since any step of it could mint a token; CI's `cargo publish --dry-run` builds the same package from
+  each pull request. The approval holds only with three settings outside the repository, which `release.yml`'s
+  header lists: crates.io's trusted publisher names the environment `release`, the environment has a required
+  reviewer, whom an admin can bypass, and deploys only from tags `v*`, and a tag ruleset keeps those tags to an
+  admin.
 
 The fixtures are public-domain scans, or files made for the tests; `tests/fixtures/README.md` gives each one's
 source and how it was made.

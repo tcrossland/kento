@@ -20,3 +20,4 @@
 - [kento web notes](kento-web-notes.md) — Stage 2 web/ crate, kento.mjs stand-in, web job, lock guard mutation check, JS u32 wrap, dated 2026-12-17
 - [kento gallery notes](kento-gallery-notes.md) — bench/gallery review: pip wheel check method, unescaped titles, cache claim, timing, dated 2026-12-19
 - [kento crate notes](kento-crate-notes.md) — crates.io prep: `=` pins vs library users, unpinned transitive crates, 0.4.0 vs 0.5.0 publish gap, dated 2026-12-19
+- [kento publish notes](kento-publish-notes.md) — release.yml publish job: action source checked, release environment/crates.io settings carry the security, dated 2026-12-20
