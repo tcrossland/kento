@@ -15,7 +15,10 @@
     <p>Trace a picture into flat vector shapes. It runs in this page: the picture never leaves your machine.</p>
   </div>
   <div class="open">
-    <label class="button" for="file">Open a picture<input id="file" type="file" accept="image/jpeg,image/png"></label>
+    <div class="inline">
+      <label class="button" for="file">Open a picture<input id="file" type="file" accept="image/jpeg,image/png"></label>
+      <label class="button quiet" for="settings-file">Open settings<input id="settings-file" type="file" accept="application/json,.json"></label>
+    </div>
     <form id="from-url" class="url">
       <input id="url" type="url" placeholder="or a picture's address" aria-label="A picture's address">
       <button type="submit">Open</button>

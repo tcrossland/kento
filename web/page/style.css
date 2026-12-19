@@ -56,6 +56,7 @@ button, .button {
   align-items: center;
 }
 button:disabled { opacity: 0.4; cursor: default; }
+.button.quiet { background: none; color: var(--ink); }
 .button input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .button:focus-within, button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 button.link {

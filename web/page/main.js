@@ -4,6 +4,7 @@
 // into a u32 modulo 2^32, so a check in kento would come too late.
 
 const MOST_FILE = 512 * 1024 * 1024; // kento refuses an original over this, and reads no further
+const MOST_SETTINGS = 1 << 20; // kento's settings::MOST_SETTINGS_FILE: a settings file over it is refused unread
 const LONGEST = 1600; // the frame's longest side: a change then traces in about 0.3 s and scores in 1.5 s
 const WAIT = 250; // ms after the last change before a run starts
 // video sites whose pages hold no still the page can fetch: Vimeo's need its API, and a YouTube address that names
@@ -33,6 +34,7 @@ let began = 0;
 let crashes = 0; // since the last request that finished: a worker that can't start isn't started for ever
 let stopped = false; // given up on until a picture is opened again
 let coarser = ""; // what the budget's search found, said beside the size
+let checking = null; // { id, file, text }: a settings file kento is checking, taken once it passes
 
 /** A whole number from least to most, or an error naming it: a binding never sees one out of range. */
 function whole(value, least, most, what) {
@@ -175,9 +177,18 @@ function received(message) {
       waiting.delete(message.id);
       save(message.bytes, "trace.svg", "image/svg+xml");
       break;
+    case "checked":
+      waiting.delete(message.id);
+      if (checking?.id === message.id) given(checking);
+      break;
     case "refused":
       waiting.delete(message.id);
       if (message.id === running) running = null;
+      if (checking?.id === message.id) {
+        checking = null;
+        opening(message.message, true); // kento's own, which starts "settings:"
+        break;
+      }
       say(message.message, true);
       break;
     case "done":
@@ -770,6 +781,36 @@ async function fetched(address) {
   return body(response);
 }
 
+/** Has kento check a settings file before the page takes it: settings it would refuse never reach the controls. */
+async function settingsFile(file) {
+  if (!original) {
+    opening("Open a picture first: settings are given for the picture open.", true);
+    return;
+  }
+  if (file.size > MOST_SETTINGS) {
+    opening(`settings: it is over ${MOST_SETTINGS} bytes`, true); // as kento says it
+    return;
+  }
+  const text = await file.text();
+  opening("Checking the settings…");
+  const id = ask({ type: "check", text });
+  checking = id === null ? null : { id, file: file.name, text };
+}
+
+/** Traces the picture open with settings kento has checked. */
+async function given({ file, text }) {
+  checking = null;
+  const parsed = JSON.parse(text); // kento refuses a key given twice, so this is the settings it checked
+  await open(original, name, parsed);
+  if (settings === parsed) opening(`Traced with the settings in ${file}.`); // open says why if it didn't take them
+}
+
+$("settings-file").addEventListener("change", async () => {
+  const file = $("settings-file").files[0];
+  if (file) await settingsFile(file);
+  $("settings-file").value = "";
+});
+
 $("file").addEventListener("change", async () => {
   const file = $("file").files[0];
   if (file) await open(new Uint8Array(await file.arrayBuffer()), file.name);
@@ -832,7 +873,9 @@ document.addEventListener("drop", async (event) => {
   event.preventDefault();
   document.body.classList.remove("dropping");
   const file = event.dataTransfer.files[0];
-  if (file) await open(new Uint8Array(await file.arrayBuffer()), file.name);
+  // a settings file is given for the picture open; anything else is opened as a picture
+  if (file && (file.type === "application/json" || /\.json$/i.test(file.name))) await settingsFile(file);
+  else if (file) await open(new Uint8Array(await file.arrayBuffer()), file.name);
 });
 
 // the line naming the build, which web/build.sh writes; a page without one says nothing

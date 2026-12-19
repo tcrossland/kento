@@ -493,6 +493,10 @@ the painting and no line. Neither built folder is tracked; serve `web/page` as i
 - **Every number is checked before it reaches a binding.** wasm-bindgen wraps a JavaScript number into a `u32`
   modulo 2^32, and a `u64` takes only a BigInt, so a check in kento would come too late. The settings themselves
   reach kento as JSON text, which it checks as it checks a file's.
+- **Settings can be given back.** A settings file opened or dropped on the page is checked with `checked` in the
+  worker, as `kento trace` checks it, before the page takes it. Settings kento refuses are named under the open
+  controls, and the page keeps its own. Settings it takes trace the picture open, and those the page has no control
+  for (`rectify`, `only`, `focus` and the like) pass through as given.
 - **What it offers to take away** is the SVG, the settings, and the commands that make the same SVG from them:
   `kento trace` and `kento svg`, or with a budget `kento pixels`, `kento curves --budget` and `kento svg`. The page
   runs kento's own library, so the SVG is the command line's, byte for byte.
@@ -754,7 +758,8 @@ which is pure Rust.
   `simd128` and never relaxed SIMD, and makes its Node bindings with `wasm-bindgen-cli` at the version
   `web/Cargo.lock` pins for `wasm-bindgen`. The crate has a binding for each command, thin over the library: each
   takes bytes and the settings' text and gives back the bytes the command line would write, its folder's files and
-  the line it would print, or throws the line `--errors json` writes. Its lock is held to kento's, as the fuzz
+  the line it would print, or throws the line `--errors json` writes. One more, `checked`, only checks settings as
+  `kento trace` does before it reads a picture, for the page to check a settings file it is given. Its lock is held to kento's, as the fuzz
   crate's is. `web/test/kento.mjs` stands in for the command line over it under Node, reading and writing the files,
   and with `KENTO_WEB` naming it the stage and curve tests start it in place of the binary, so the page's build is
   held to the same hashes and expected files. The tests of the command line's own behaviour are skipped, its exit

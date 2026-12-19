@@ -2,7 +2,7 @@
 //! traces as bytes and the settings as JSON text, calls the library as the command line does, and gives back what
 //! the command line would write: the bytes of its output, the files of its folder and the line it prints. The stage
 //! test holds them to the same hashes as the native build, through `test/kento.mjs`. A refusal is thrown as the line
-//! of JSON `--errors json` writes.
+//! of JSON `--errors json` writes. `checked`, the one binding that is no command, only checks settings.
 //!
 //! The fit is never timed: `std::time::Instant` has no clock on `wasm32-unknown-unknown`, so `--work` has no binding.
 
@@ -184,6 +184,19 @@ pub fn trace(settings_text: &str, original: Vec<u8>) -> Result<Made, JsValue> {
         kento::traceable(&settings)?;
         kento::sortable(&settings)?;
         Ok(Made::written(kento::trace(original, &settings)?))
+    };
+    run().map_err(refused)
+}
+
+/// The settings checked as `kento trace` checks them before it reads a picture, so the page refuses a settings file
+/// it is given, with what is wrong, before it takes it. The crate's one binding that is no command.
+#[wasm_bindgen]
+pub fn checked(settings_text: &str) -> Result<(), JsValue> {
+    let run = || {
+        let settings = settings(settings_text)?;
+        kento::traceable(&settings)?;
+        kento::sortable(&settings)?;
+        Ok(())
     };
     run().map_err(refused)
 }
