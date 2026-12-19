@@ -25,7 +25,7 @@ kento owns its operations instead:
 
 - integer arithmetic up to the ink grid, with resize kernels in fixed point and medians and modes on integers;
 - where floats remain (resize weights, Oklab colour, perspective correction, curve fitting), the same operations in the same order, and pure-Rust maths in place of the platform's;
-- CI that compares the bytes of every stage on Linux aarch64 and x86_64 and in WebAssembly (`wasm32-wasip2`) for each change, and on macOS aarch64 for each merge, and on Linux x86_64 again with the latest stable Rust in place of the pinned one.
+- CI that compares the bytes of every stage on Linux aarch64 and x86_64 and in WebAssembly (`wasm32-wasip2`) for each change; on macOS aarch64 for each merge; and on Linux x86_64 again with the latest stable Rust in place of the pinned one.
 
 The promise holds across machines for one release of kento, not across releases: a later release may trace the same original and settings differently. To keep stored traces stable, pin the release that made them, as comic-spec pins `kento.wasm` by its SHA-256, and check a new release against them before taking it.
 
