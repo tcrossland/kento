@@ -16,7 +16,6 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 ## Next
 
 ### 0.5.0
-- Decoder fixtures for the paths no hash covers: JPEG 4:2:2, CMYK or Adobe, and with restart markers; PNG 16-bit, with alpha, and greyscale. Each re-encoded from a public-domain original already in `tests/fixtures/`, added to the stage hashes, and the JPEGs to the test that decodes with zune-jpeg's vector code on and off — chore — value: M, effort: L — why now: zune-jpeg has its own upsampling and colour code for each, and `image` converts each PNG kind to RGB its own way; a `cargo update` that changed one would leave CI green
 - The same bytes on other Rust versions: a CI job on the latest stable Rust that runs the stage hashes, beside the 1.100.0 that `rust-toolchain.toml` pins — chore — value: M, effort: L — why now: the README says Rust 1.100 or later gives the same bytes, but CI runs only the pinned version, and `cargo install` from crates.io doesn't honour the pin
 - kento on crates.io: `cargo install kento --locked` for the command line and the library as `kento`. The manifest's metadata, a package of the source and schemas alone, the decoders and `libm` pinned with `=` so a library user's build gives the same bytes, the internal modules made private and the public ones documented, absolute links in the README, and `cargo publish --dry-run` in CI — chore — value: H, effort: M — why now: a first trace today needs Wasmtime installed first; the two items above hold the promise for builds outside the lockfile's toolchain
 

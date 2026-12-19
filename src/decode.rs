@@ -241,12 +241,16 @@ mod tests {
 
     #[test]
     fn the_jpeg_decoder_gives_the_same_pixels_with_its_vector_code_off() {
-        // 4:2:0 baseline and progressive, 4:4:4, and grey: each takes its own upsampling and colour path
+        // 4:2:0 baseline and progressive, 4:4:4, 4:2:2, grey, Adobe YCCK, and restart markers: each takes its own
+        // upsampling, colour or entropy-decoding path
         for name in [
             "great-wave.jpg",
             "great-wave-progressive.jpg",
             "great-wave-444.jpg",
+            "great-wave-422.jpg",
             "great-wave-grey.jpg",
+            "great-wave-cmyk.jpg",
+            "great-wave-restart.jpg",
         ] {
             let file = fixture(name);
             let (on, off) = (decode_with(&file, Simd::On), decode_with(&file, Simd::Off));

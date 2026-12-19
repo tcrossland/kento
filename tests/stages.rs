@@ -53,6 +53,12 @@ fn cases() -> Vec<(&'static str, &'static str, String)> {
         ("progressive", "great-wave-progressive.jpg", settings("{}")),
         ("jpeg-444", "great-wave-444.jpg", settings("{}")),
         ("jpeg-grey", "great-wave-grey.jpg", settings("{}")),
+        ("jpeg-422", "great-wave-422.jpg", settings("{}")),
+        ("jpeg-cmyk", "great-wave-cmyk.jpg", settings("{}")),
+        ("jpeg-restart", "great-wave-restart.jpg", settings("{}")),
+        ("png-16", "great-wave-16.png", settings("{}")),
+        ("png-alpha", "great-wave-alpha.png", settings("{}")),
+        ("png-grey", "great-wave-grey.png", settings("{}")),
         (
             "png",
             "great-wave-crop.png",
