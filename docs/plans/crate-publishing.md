@@ -1,6 +1,6 @@
 # Plan: kento on crates.io   (approved 2026-12-19)
 
-**Status:** in progress — Stage 1 of 4
+**Status:** in progress — Stage 2 of 4
 
 ## Goal
 
@@ -33,21 +33,21 @@ What stands in the way today (surveyed 2026-12-19 on main at e78294e):
 
 ---
 
-## Stage 1 — The manifest   [current]
+## Stage 1 — The manifest   [done]
 Suggested model: Sonnet 5.5 (a judgement, not from a measured run): mechanical, and `cargo publish --dry-run`
 checks it.
 
-- [ ] Remove `publish = false`. Add `homepage` (the tracing page), `keywords` and `categories` — files:
+- [x] Remove `publish = false`. Add `homepage` (the tracing page), `keywords` and `categories` — files:
   `Cargo.toml`
-- [ ] An `include` list: `src/`, `schema/`, `README.md`, `LICENSE`, `CHANGELOG.md`. Cargo adds `Cargo.lock`
+- [x] An `include` list: `src/`, `schema/`, `README.md`, `LICENSE`, `CHANGELOG.md`. Cargo adds `Cargo.lock`
   itself, since the crate has a binary.
-- [ ] Pin `zune-jpeg`, `image` and `libm` with `=` at the versions `Cargo.lock` holds, each with a comment saying
+- [x] Pin `zune-jpeg`, `image` and `libm` with `=` at the versions `Cargo.lock` holds, each with a comment saying
   why: they decide the pixels and the floats, and the stage hashes are checked against these versions only.
   `serde` and `serde_json` keep their ranges.
 - Acceptance: `cargo publish --dry-run --locked` passes, and `cargo package --list` shows only what `include`
   names.
 
-## Stage 2 — The public API   [not started]
+## Stage 2 — The public API   [current]
 Suggested model: Opus 5.5: deciding what stays public is a SemVer promise.
 
 - [ ] Make the internal modules `pub(crate)`: `blocks`, `fit`, `key`, `loops`, `path`, `rectify`, `resize` and
@@ -86,6 +86,13 @@ Suggested model: Sonnet 5.5: settled text and one CI step.
 ---
 
 ## Deviations
+- 2026-12-19, Stage 1 — `keywords` are `vectorizer`, `svg`, `image-tracing`, `bitmap` and `deterministic`, not
+  `tracing` and `image`: `tracing` is the name of Rust's logging crate, and searching for it on crates.io finds
+  its ecosystem.
+- 2026-12-19, Stage 1 — The package is 30 files, 601.9 KiB (164.0 KiB compressed). `cargo publish --dry-run`
+  warns that each integration test in `tests/` is left out, as `include` means it to be. The unit tests that read
+  `tests/fixtures/` with `include_bytes!` are compiled only under `cfg(test)`, so the package builds, but
+  `cargo test` from the package alone doesn't: the repository is where the tests run.
 
 ## Decisions
 - 2026-12-19 — One crate for the library and the command line, not two — because the command line is a thin
@@ -93,5 +100,9 @@ Suggested model: Sonnet 5.5: settled text and one CI step.
 - 2026-12-19 — Pin the decoders and `libm` with `=` — because the same-bytes promise depends on their exact
   versions, and a library user's build doesn't read kento's lockfile. A dependent that needs another version of
   one of them gets two copies, which is the cheaper failure.
+
+- 2026-12-19 — `zune-core`, which zune-jpeg depends on, is not pinned — because it holds the decoder's options,
+  byte reader and colour-space names but none of its arithmetic (read in its 0.5.4 source), and kento sets every
+  option it relies on itself.
 
 ## Corrections
