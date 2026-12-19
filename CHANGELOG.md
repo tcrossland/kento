@@ -4,6 +4,16 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
+### Added
+
+- `kento init <original> -o <settings.json> [--inks N]` writes starter settings: the frame from the picture and the inks from a survey of it, the same bytes on every machine.
+- `kento trace <original> -o <out>` traces with those starter settings when it is given no settings file.
+- `kento trace` writes SVG when `-o` ends in `.svg`, with or without a settings file.
+
+### Changed
+
+- The browser page takes its starter settings and suggested inks from kento's library, so they match `kento init`; the frame of an EXIF-rotated JPEG now has the shape kento traces, not the rotated one.
+
 ## [0.5.0] - 2026-12-19
 
 ### Added

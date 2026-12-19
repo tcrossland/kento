@@ -5,7 +5,6 @@
 
 const MOST_FILE = 512 * 1024 * 1024; // kento refuses an original over this, and reads no further
 const MOST_SETTINGS = 1 << 20; // kento's settings::MOST_SETTINGS_FILE: a settings file over it is refused unread
-const LONGEST = 1600; // the frame's longest side: a change then traces in about 0.3 s and scores in 1.5 s
 const WAIT = 250; // ms after the last change before a run starts
 // video sites whose pages hold no still the page can fetch: Vimeo's need its API, and a YouTube address that names
 // no video has none
@@ -35,6 +34,7 @@ let crashes = 0; // since the last request that finished: a worker that can't st
 let stopped = false; // given up on until a picture is opened again
 let coarser = ""; // what the budget's search found, said beside the size
 let checking = null; // { id, file, text }: a settings file kento is checking, taken once it passes
+let starting = null; // { id, bytes, file }: a picture kento is making starter settings for, opened once it has
 
 /** A whole number from least to most, or an error naming it: a binding never sees one out of range. */
 function whole(value, least, most, what) {
@@ -165,9 +165,17 @@ function received(message) {
       if (message.picture) paint($("after"), message.picture);
       else clear($("after"));
       break;
-    case "survey":
+    case "inks":
       waiting.delete(message.id);
-      takeInks(message.colours);
+      takeInks(message.chosen);
+      break;
+    case "starter":
+      waiting.delete(message.id);
+      if (starting?.id === message.id) {
+        const { bytes, file } = starting;
+        starting = null;
+        open(bytes, file, JSON.parse(message.text));
+      }
       break;
     case "stages":
       waiting.delete(message.id);
@@ -187,6 +195,12 @@ function received(message) {
       if (checking?.id === message.id) {
         checking = null;
         opening(message.message, true); // kento's own, which starts "settings:"
+        break;
+      }
+      if (starting?.id === message.id) {
+        starting = null;
+        say("");
+        opening(message.message, true); // kento's own: the picture open stays open
         break;
       }
       say(message.message, true);
@@ -230,32 +244,27 @@ function run() {
   if ($("stages").open) stages();
 }
 
-/** Asks for a first palette of the picture's colours, as many as the count says. */
+/** The count of inks asked for, 2 to 16. */
+const inkCount = () => whole(Number($("ink-count").value), 2, 16, "The number of inks");
+
+/** Asks kento for inks as its starter settings choose them, as many as the count says, for the frame as it is. */
 function suggest() {
-  let colours;
+  let inks;
   try {
-    colours = whole(Number($("ink-count").value), 2, 16, "The number of inks");
+    inks = inkCount();
   } catch (error) {
     say(error.message, true);
     return;
   }
-  const [w, h] = settings.frame;
-  const width = Math.min(400, w);
-  const height = Math.max(1, Math.round((width * h) / w));
-  ask({ type: "survey", settings: { version: 1, frame: settings.frame, ...(settings.rectify ? { rectify: settings.rectify } : {}) }, colours, width, height });
+  ask({ type: "inks", settings: { version: 1, frame: settings.frame, ...(settings.rectify ? { rectify: settings.rectify } : {}) }, inks });
   say("Choosing inks…");
 }
 
-/** Takes the surveyed colours as the inks, the most common first, as the paper. */
-function takeInks(colours) {
-  const inks = [...colours].sort((a, b) => b.pixels - a.pixels).map((c) => c.colour.toUpperCase());
-  if (inks.length < 2) {
-    say("The picture has fewer than two colours to trace.", true);
-    return;
-  }
+/** Takes the inks kento chose, the commonest first as the paper, and their names. */
+function takeInks({ inks, names }) {
   base = null;
   settings.inks = inks;
-  settings.names = inks.map((_, i) => (i === 0 ? "paper" : `ink-${i}`));
+  settings.names = names;
   // keep the indices other settings give to inks within the new count
   if (settings.spray) {
     settings.spray.over = settings.spray.over.filter((i) => i < inks.length);
@@ -607,36 +616,27 @@ $("copy").addEventListener("click", async () => {
   setTimeout(() => ($("copy").textContent = "Copy the command"), 1500);
 });
 
-/** The picture's width and height, read by the browser: kento decodes the pixels itself. */
-function measured(bytes) {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(new Blob([bytes]));
-    const image = new Image();
-    image.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve([image.naturalWidth, image.naturalHeight]);
-    };
-    image.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("That isn't a picture this page can read: kento takes JPEG and PNG."));
-    };
-    image.src = url;
-  });
-}
-
-/** The frame a picture is traced at: its own size, its longest side at most LONGEST. */
-function framed([width, height]) {
-  const scale = Math.min(1, LONGEST / Math.max(width, height));
-  return [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
-}
-
-/** Opens a picture, with the settings given, or with settings of its own and inks surveyed from it. */
+/**
+ * Opens a picture with the settings given, or first asks kento for starter settings (`kento init`'s), and opens it
+ * with those once they come. The picture open stays open until then, and if kento refuses the new one.
+ */
 async function open(bytes, file, given = null) {
   try {
     if (bytes.length > MOST_FILE) throw new Error("That picture is over 512 MiB, the most kento reads.");
     const why = unreadable(bytes.subarray(0, 12));
     if (why) throw new Error(why);
-    const frame = given ? given.frame : framed(await measured(bytes));
+    if (!given) {
+      const inks = inkCount();
+      if (stopped) {
+        stopped = false;
+        crashes = 0;
+        start();
+      }
+      starting = { id: ask({ type: "starter", bytes, inks }), bytes, file };
+      say("Choosing inks…");
+      return;
+    }
+    const frame = given.frame;
     opening("");
     original = bytes;
     name = file;
@@ -662,23 +662,9 @@ async function open(bytes, file, given = null) {
     crashes = 0;
     stopped = false;
     start();
-    if (given) {
-      settings = given;
-      controls();
-      run();
-    } else {
-      const width = Math.min(300, frame[0]);
-      settings = {
-        version: 1,
-        frame,
-        inks: [],
-        names: [],
-        blocks: { width, height: Math.max(1, Math.round((width * frame[1]) / frame[0])), median: 3, mode: 3 },
-        curves: { grid: 2, tolerance: 1.3, min_area: 12 },
-      };
-      controls();
-      suggest();
-    }
+    settings = given;
+    controls();
+    run();
   } catch (error) {
     opening(error.message, true);
   }

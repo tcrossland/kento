@@ -9,9 +9,10 @@ are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larg
 [coarseness search](plans/archive/coarseness-search.md) and the
 [advisory measures](plans/archive/advisory-measures.md).
 
-Last updated 2026-12-17, with both stages, `kento trace`, the coarseness search, `kento rectify`, `kento draw`,
+Last updated 2026-12-20, with both stages, `kento trace`, the coarseness search, `kento rectify`, `kento draw`,
 `kento svg`, `kento compare`, `kento score`, `kento survey` and `kento measure` complete, hashed, and checked in
 Wasm too: the measures that guide a person's choice of settings ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md)).
+`kento init` writes starter settings, which `kento trace` uses when it is given no settings file.
 
 ## Two stages
 
@@ -25,7 +26,9 @@ Tracing runs in two stages, and each can be run on its own; `kento trace` runs b
 `kento trace <settings.json> <original> -o <trace.json>` hands the pixel stage's grids to the curve stage in
 memory, as the same PGM bytes `pixels` writes, so its trace is the one `pixels` then `curves` write; the stage test
 checks that on every curve case. It checks that the settings have `curves` and `names` before it decodes the
-original, and keeps no stages: run the two commands for those.
+original, and keeps no stages: run the two commands for those. Given only an original, `kento trace <original> -o
+<out>` traces it with the settings `kento init` would write (see [Starter settings](#starter-settings)), and with
+`-o` ending in `.svg`, in any case, it writes the trace as `kento svg` would; otherwise it writes the trace's JSON.
 
 Every command reads one settings file, version 1, which `settings::parse` reads and checks before any pixel work.
 [`schema/settings.schema.json`](../schema/settings.schema.json) describes it, so a caller can check a file before
@@ -36,6 +39,32 @@ corners that aren't convex.
 The trace's format is kento's ([ADR 0001](design/0001-kento-owns-the-trace-format.md)), and
 [`schema/trace.schema.json`](../schema/trace.schema.json) defines it: a width and a height, and layers from the
 bottom up, each a name, a `#RRGGBB` fill and SVG path data.
+
+## Starter settings
+
+`kento init <original> -o <settings.json> [--inks N]` writes settings to start from, as the browser page makes
+them when it opens a picture: the page asks the library for them (`kento::starter`), so the two agree.
+`src/starter.rs` chooses them:
+
+- **The frame** is the decoded picture's size, its longest side at most 1,600 pixels (`starter::LONGEST`) and the
+  other scaled to keep its shape. The size is kento's decoded one, so an EXIF orientation is ignored, as
+  everywhere else.
+- **The inks** are a survey of the picture, as `kento survey` makes one with no `rectify`, at most 400 pixels
+  wide in the frame's shape, with N colours (4 if `--inks` isn't given, 2 to 256). They are laid commonest
+  first, so the commonest is the paper, and among colours as common the lighter first. A picture with fewer
+  colours gets fewer inks, and one with fewer than two is refused. They are named `paper`, `ink-1`, `ink-2` and
+  on.
+- **The blocks** are at most 300 pixels wide in the frame's shape, with a median and a mode of 3; **the curves**
+  have a grid of 2, a tolerance of 1.3 and a smallest patch of 12.
+
+Every size is a whole number of pixels, a side scaled as `(2 × side × to + from) / (2 × from)` in integers, so
+halves round up and no float decides it; the survey is integer throughout. The settings are written as the page
+writes them, JSON indented by two spaces with a newline at the end, so the same original gives the same bytes on
+every machine. What `init` writes passes the checks `trace` makes. The original is decoded once for them; a
+`trace` without a settings file decodes it again to trace it.
+
+The page's control for the number of inks asks the library for the same choice, `kento::starter_inks`, at the
+frame it has and its `rectify`.
 
 ## The measures
 
@@ -472,8 +501,9 @@ half. The wheat field's blocks are 800 wide, the most Detail goes to, and it has
 the painting and no line. Neither built folder is tracked; serve `web/page` as it is.
 
 - **Nothing leaves the machine.** The picture is read from a file, a drop, or an address the page fetches itself, and
-  its bytes go to kento's own decoder under the same limits as the command line's. The browser reads the picture too,
-  but only to find its width and height, before kento's limits apply. An address whose host doesn't allow
+  its bytes go to kento's own decoder under the same limits as the command line's. Its settings, unless a settings
+  file is opened with it, are kento's starter settings (see [Starter settings](#starter-settings)), and until kento
+  has made them the picture open before stays open. An address whose host doesn't allow
   cross-origin reads (CORS) is refused with a message that says to download the picture and open the file, and a
   Vimeo address with one that says it is a video's page, not a picture. A YouTube video's address opens the video's
   thumbnail, the still YouTube shows for it, which `i.ytimg.com` lets other pages read. A file that isn't a JPEG or
@@ -486,7 +516,7 @@ the painting and no line. Neither built folder is tracked; serve `web/page` as i
   grids and the picture before between runs: a change to the curves alone redoes neither.
 - **A newer run supersedes one still going** by replacing the worker. A binding can't be stopped part way, and a
   trap leaves an instance unusable, so the page starts a new one in either case.
-- **The frame is at most 1,600 pixels on its longest side.** Scoring dominates a run's time. Measured under Node 24
+- **The frame starts at most 1,600 pixels on its longest side**, as the starter settings make it. Scoring dominates a run's time. Measured under Node 24
   on an Apple M2 with the command-line stand-in, its start included: a trace of the Great Wave took 0.16 s at any
   frame, and scoring with the diff 0.65 s at 1,024 pixels, 1.4 s at 1,600 and 2.9 s at 2,400. At 1,600 the trace
   shows within a fraction of a second and its scores follow.
@@ -512,10 +542,11 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 
 | Module | What it holds |
 |---|---|
-| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; `picture`, the original rectified and resized, which `rectify` writes; `traced`, `score` and `mapped`, which draw a trace and score it, or score the ink grid, and `score_and_difference`, which also makes the difference picture; `survey`, a first palette; and `measure`, the kind measures |
+| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; `picture`, the original rectified and resized, which `rectify` writes; `traced`, `score` and `mapped`, which draw a trace and score it, or score the ink grid, and `score_and_difference`, which also makes the difference picture; `survey`, a first palette; `measure`, the kind measures; and `starter` and `starter_inks`, starter settings and their inks |
 | `draw.rs` | A trace read and drawn: its path data parsed, flattened and filled even-odd by coverage, and its layers laid, or one layer's mask; and two traces drawn and compared |
 | `svg.rs` | A trace, read as `draw` reads it, written as a standalone SVG |
 | `score.rs` | The scores: colour in Lab, structure by SSIM, the accents, the focus boxes and the line; and the difference picture |
+| `starter.rs` | Starter settings: the frame, the survey's size, the inks in the order they are laid and their names, and the JSON text |
 | `survey.rs` | A palette survey: Wu's quantiser in integers, each pixel counted to its nearest colour, and the accents or more inks chosen from it |
 | `measure.rs` | The kind measures: chroma, the line's share, and the gradients' ranks and spread |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
@@ -685,6 +716,8 @@ platform does alike.
 - **The survey** is integer throughout: the quantiser's moments are integers and each comparison is made exactly
   in 192 bits, and its JSON holds only integers and colours. The accents and more inks are chosen in floats
   that are only compared, worked by IEEE 754's basic operations, `sqrt` and `libm`.
+- **Starter settings** scale each size in integers, take their inks from the survey, and are written by
+  `serde_json` from integers, strings and one constant, 1.3.
 - **The measures** are integers per pixel, their ranks found exactly from histograms; each becomes a float at its
   last division, and `spread` sums square roots in ascending order of the squares.
 - **Writing** uses the shortest netpbm header the format allows, so a picture is always the same bytes.
@@ -716,6 +749,10 @@ which is pure Rust.
 - **The survey cases** survey each curve case's original at 400 pixels wide, with 8 and with 64 colours and 8
   accents of 64, and where it has focus boxes with 64 over them and 2 more inks of those, and hash each line of
   JSON. A choice must be some of the colours it was chosen among, with their counts.
+- **The init cases** run `kento init` on a JPEG, a grey JPEG and two PNGs, and once with 8 inks, and hash the
+  settings, and the trace `kento trace` makes from the original alone. The inks must be `kento survey`'s at the
+  starter's size, commonest first; the trace must be the one made with the settings `init` wrote; and `trace -o`
+  to a `.SVG` must write what `kento svg` makes of it.
 - **The measure cases** measure each curve case's original at 600 pixels wide, as comic-spec does, and hash each
   line of JSON.
 - **The schema test**, `tests/schema.rs`, checks both schemas against JSON Schema 2020-12. Every fixture trace

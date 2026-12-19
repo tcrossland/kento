@@ -1,5 +1,5 @@
-//! Both stages and the measures (`rectify`, `draw`, `score`, `survey` and `measure`) run as a user runs them,
-//! through the `kento` binary, on the test pictures. Every file or line of JSON each case writes is hashed, and
+//! Both stages, the measures (`rectify`, `draw`, `score`, `survey` and `measure`) and `init` run as a user runs
+//! them, through the `kento` binary, on the test pictures. Every file or line of JSON each case writes is hashed, and
 //! the hashes must match `tests/fixtures/stages.sha256` on every platform.
 //!
 //! After a change meant to alter the output, rewrite the hashes with `KENTO_BLESS=1 cargo test --test stages`,
@@ -614,6 +614,138 @@ fn measure_hashed(case: &str, original: &str) -> Vec<(String, String)> {
     vec![("600.json".to_string(), sha256(&ran.stdout))]
 }
 
+/// The paths as `kento` takes them.
+fn refs(paths: &[PathBuf]) -> Vec<&Path> {
+    paths.iter().map(PathBuf::as_path).collect()
+}
+
+/// Each `init` case: its name, its original and the inks asked for, `None` for the default.
+fn init_cases() -> Vec<(&'static str, &'static str, Option<&'static str>)> {
+    vec![
+        ("jpeg", "great-wave.jpg", None),
+        ("jpeg-8", "great-wave.jpg", Some("8")),
+        ("jpeg-grey", "great-wave-grey.jpg", None),
+        ("png", "great-wave-crop.png", None),
+        ("png-discs", "discs.png", None),
+    ]
+}
+
+/// Runs `kento init` on an original, then `kento trace` with no settings file, to JSON and to SVG, and gives the
+/// settings and the JSON trace with their hashes. The inks must be `kento survey`'s at the starter's survey size,
+/// the commonest first; the trace must be the one `kento trace` makes with the settings `init` wrote; and the SVG
+/// must be what `kento svg` makes of the trace.
+fn init_hashed(case: &str, original: &str, inks: Option<&str>) -> Vec<(String, String)> {
+    let dir = scratch(&format!("init-{case}"));
+    let original = Path::new(FIXTURES).join(original);
+    // `--inks N`, if asked for, after the other arguments
+    let asked: Vec<&Path> = inks
+        .map(|n| vec![Path::new("--inks"), Path::new(n)])
+        .unwrap_or_default();
+    let with_inks = |args: &[&Path]| -> Vec<PathBuf> {
+        args.iter().chain(&asked).map(|p| p.to_path_buf()).collect()
+    };
+    let run = |args: &[&Path]| {
+        let ran = kento(args);
+        assert!(
+            ran.status.success(),
+            "init-{case} {args:?}: {}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        ran
+    };
+    let settings = dir.join("settings.json");
+    run(&refs(&with_inks(&[
+        Path::new("init"),
+        &original,
+        Path::new("-o"),
+        &settings,
+    ])));
+    let read: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap();
+
+    // the inks are the survey's, the commonest first, named from the paper
+    let [width, height] = [0, 1].map(|i| read["frame"][i].as_u64().unwrap());
+    let across = width.min(400);
+    let size = format!(
+        "{across}x{}",
+        ((2 * height * across + width) / (2 * width)).max(1)
+    );
+    let colours = inks.unwrap_or("4");
+    let surveyed = run(&[
+        Path::new("survey"),
+        &settings,
+        &original,
+        Path::new("--colours"),
+        Path::new(colours),
+        Path::new("--size"),
+        Path::new(&size),
+    ]);
+    let surveyed: serde_json::Value = serde_json::from_slice(&surveyed.stdout).unwrap();
+    let mut found: Vec<(u64, String)> = surveyed["colours"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            let colour = c["colour"].as_str().unwrap().to_string();
+            (c["pixels"].as_u64().unwrap(), colour)
+        })
+        .collect();
+    found.sort_by_key(|c| std::cmp::Reverse(c.0));
+    let expected: Vec<&str> = found.iter().map(|(_, c)| c.as_str()).collect();
+    assert_eq!(read["inks"], serde_json::json!(expected), "init-{case}");
+    let names: Vec<String> = (0..expected.len())
+        .map(|i| {
+            if i == 0 {
+                "paper".into()
+            } else {
+                format!("ink-{i}")
+            }
+        })
+        .collect();
+    assert_eq!(read["names"], serde_json::json!(names), "init-{case}");
+
+    // a trace without the settings is the trace with them
+    let (bare, given, svg, drawn) = (
+        dir.join("trace.json"),
+        dir.join("given.json"),
+        dir.join("trace.SVG"),
+        dir.join("svg.svg"),
+    );
+    run(&refs(&with_inks(&[
+        Path::new("trace"),
+        &original,
+        Path::new("-o"),
+        &bare,
+    ])));
+    run(&[
+        Path::new("trace"),
+        &settings,
+        &original,
+        Path::new("-o"),
+        &given,
+    ]);
+    assert!(
+        std::fs::read(&bare).unwrap() == std::fs::read(&given).unwrap(),
+        "init-{case}: the trace without settings differs from the trace with init's"
+    );
+    run(&refs(&with_inks(&[
+        Path::new("trace"),
+        &original,
+        Path::new("-o"),
+        &svg,
+    ])));
+    run(&[Path::new("svg"), &bare, Path::new("-o"), &drawn]);
+    assert!(
+        std::fs::read(&svg).unwrap() == std::fs::read(&drawn).unwrap(),
+        "init-{case}: trace -o .SVG differs from svg of the trace"
+    );
+    let hash = |path: &Path| sha256(&std::fs::read(path).unwrap());
+    vec![
+        ("settings.json".into(), hash(&settings)),
+        ("trace.json".into(), hash(&bare)),
+    ]
+}
+
 /// Each file in `dir` with its hash, in name order.
 fn hashes_in(dir: &Path) -> Vec<(String, String)> {
     let mut files: Vec<_> = std::fs::read_dir(dir)
@@ -774,6 +906,9 @@ fn every_stage_hashes_as_recorded() {
     let measured = curve_cases()
         .into_iter()
         .map(|(case, original)| (format!("measure-{case}"), measure_hashed(&case, &original)));
+    let started = init_cases()
+        .into_iter()
+        .map(|(case, original, inks)| (format!("init-{case}"), init_hashed(case, original, inks)));
     let found: String = pixels
         .chain(curves)
         .chain(rectified)
@@ -782,6 +917,7 @@ fn every_stage_hashes_as_recorded() {
         .chain(scored)
         .chain(surveyed)
         .chain(measured)
+        .chain(started)
         .flat_map(|(name, files)| {
             files
                 .into_iter()
@@ -866,7 +1002,7 @@ fn help_comes_for_kento_or_for_a_command() {
     assert_eq!(bare.status.code(), mistake);
     assert!(said(&bare).is_empty());
     assert!(
-        told(&bare).starts_with("usage: kento pixels"),
+        told(&bare).starts_with("usage: kento init"),
         "{}",
         told(&bare)
     );
@@ -906,7 +1042,7 @@ fn help_comes_for_kento_or_for_a_command() {
     );
     let unknown = common::kento::<&str>(&["help", "nosuch"]);
     assert_eq!(unknown.status.code(), mistake);
-    assert!(told(&unknown).starts_with("kento: no command nosuch\n\nusage: kento pixels"));
+    assert!(told(&unknown).starts_with("kento: no command nosuch\n\nusage: kento init"));
 }
 
 #[test]
@@ -1072,4 +1208,58 @@ fn an_original_too_long_is_refused() {
         String::from_utf8_lossy(&ran.stderr),
         "kento: original: its file is over 512 MiB, the most kento reads\n"
     );
+}
+
+#[test]
+fn init_refuses_its_inks_before_it_reads_the_original() {
+    let dir = scratch("starter-inks");
+    let out = dir.join("settings.json");
+    // the count is refused before the original is read: there is none
+    let ran = kento(&[
+        Path::new("init"),
+        &dir.join("none.png"),
+        Path::new("-o"),
+        &out,
+        Path::new("--inks"),
+        Path::new("1"),
+    ]);
+    assert_eq!(ran.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stderr),
+        "kento: the inks asked for are 1: they must be 2 to 256\n"
+    );
+    let ran = kento(&[
+        Path::new("trace"),
+        &dir.join("none.png"),
+        Path::new("-o"),
+        &dir.join("out.svg"),
+        Path::new("--inks"),
+        Path::new("257"),
+    ]);
+    assert_eq!(ran.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stderr),
+        "kento: the inks asked for are 257: they must be 2 to 256\n"
+    );
+}
+
+#[test]
+fn a_picture_of_one_colour_has_no_starter() {
+    let dir = scratch("starter-flat");
+    let out = dir.join("settings.json");
+    // one grey, from which no second ink can be surveyed
+    let flat = dir.join("flat.png");
+    image::RgbImage::from_pixel(8, 6, image::Rgb([200, 200, 200]))
+        .save(&flat)
+        .unwrap();
+    for command in ["init", "trace"] {
+        let ran = kento(&[Path::new(command), &flat, Path::new("-o"), &out]);
+        assert_eq!(ran.status.code(), Some(1), "{command}");
+        assert_eq!(
+            String::from_utf8_lossy(&ran.stderr),
+            "kento: the picture has fewer than two colours to trace\n",
+            "{command}"
+        );
+        assert!(!out.exists(), "{command} wrote a file it refused");
+    }
 }
