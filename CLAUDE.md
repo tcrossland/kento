@@ -60,6 +60,8 @@ the whole document into every turn).
 - Code style: `cargo fmt` and clippy decide it; `clippy.toml` lists the float methods allowed.
 - Commit style: Conventional Commits, imperative mood, one concern per commit.
 - Changelog: Keep a Changelog with SemVer and ISO dates, `CHANGELOG.md` at the root.
+- Releases: tag `vX.Y.Z`, and title the GitHub release `kento X.Y.Z`
+  (`gh release create vX.Y.Z --title "kento X.Y.Z"`).
 - Layout: `src/lib.rs` runs the two stages, a module a step: `decode`, `rectify`, `resize`, `blocks` and `key`
   for the pixels, `loops`, `fit`, `path` and `trace` for the curves. `draw` reads and draws a trace and compares
   two, `svg` writes one as SVG, `score` scores it, `survey` surveys a palette, and `measure` measures a picture's
