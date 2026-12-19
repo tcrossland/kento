@@ -4,7 +4,7 @@
 // thrown (a trap, out of memory) leaves the instance unusable, so it is posted as a crash and the page starts a
 // new worker.
 
-import { initSync, Grids, pixels, curves, search, rectify, draw, score, compare, survey, svg } from "./pkg/kento_web.js";
+import { initSync, Grids, pixels, curves, search, rectify, draw, score, compare, survey, svg, checked } from "./pkg/kento_web.js";
 
 let original;
 let kept = { pixels: undefined, grids: undefined, line: undefined, before: undefined };
@@ -140,6 +140,10 @@ self.onmessage = ({ data }) => {
     else if (data.type === "survey") surveyed(data);
     else if (data.type === "svg") svgOf(data);
     else if (data.type === "layers") layers(data);
+    else if (data.type === "check") {
+      checked(data.text);
+      post({ id: data.id, type: "checked" });
+    }
     post({ id: data.id, type: "done" });
   } catch (thrown) {
     let refusal = null;
