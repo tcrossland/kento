@@ -1,6 +1,6 @@
 ---
 name: kento-crate-notes
-description: crates.io prep (claude/crate, e78294e..f97f9c9): pins vs library users, unpinned transitive crates, release-version gap, how checked; dated 2026-12-19
+description: crates.io prep (claude/crate, e78294e..f97f9c9): pins vs library users, unpinned transitive crates, how checked; dated 2026-12-19
 metadata:
   type: project
 ---
@@ -18,8 +18,5 @@ See [[kento-review-notes]].
   unused by `ZCursor`); png, fdeflate, flate2, miniz_oxide, moxcms matched. Crate docs say a build outside the
   lockfile gives the same bytes; only the three crates are pinned. A CI job that builds with the latest
   semver-compatible dependencies (no lockfile) would show drift.
-- Cargo.toml still says 0.4.0 and tag v0.4.0 holds the old public API; Unreleased has breaking changes, so the
-  publish must be a 0.5.0 cut. The plan only says "the first cargo publish is run by hand after this merges".
-- crates.io name `kento`: api and sparse index both 404 on 2026-12-19, so unclaimed (check again before publish).
 - Method: `curl -A <generic name> https://index.crates.io/ke/nt/kento`; registry sources are under
   `~/.cargo/registry/src/index.crates.io-*/` for diffing two versions of a crate.
