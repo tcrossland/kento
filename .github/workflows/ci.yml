@@ -75,6 +75,9 @@ jobs:
         run: cargo clippy --locked --manifest-path fuzz/Cargo.toml --target-dir target -- -D warnings
       - name: Build
         run: cargo build --locked --release
+      - name: Package the crate as crates.io would take it, and build it from the package alone
+        # A file the code needs that Cargo.toml's `include` leaves out fails here, not after a publish
+        run: cargo publish --dry-run --locked
       - name: Test, debug build
         run: cargo test --locked
       - name: Test, release build

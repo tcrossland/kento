@@ -1,3 +1,5 @@
+//! Why kento refuses what it is asked, and the particulars some refusals carry for `--errors json`.
+
 use std::fmt;
 
 use serde::Serialize;
@@ -14,38 +16,55 @@ pub enum Error {
     Decode(String),
     /// A trace given to be drawn can't be read, or isn't in the form `schema/trace.schema.json` defines; `layer`
     /// when the refusal is about one layer, whose name is then valid and begins `why`.
-    Trace { why: String, layer: Option<String> },
+    Trace {
+        /// The refusal, in kento's words.
+        why: String,
+        /// The layer it is about, if it is about one.
+        layer: Option<String>,
+    },
     /// A grid the curve stage was given can't be read, or isn't the grid the settings describe.
     Grid(String),
-    /// A run would pass one of its work limits: the curve stage's (`fit::Allowance::run`), tracing `layer`, or a
-    /// drawing's steps. `most` is the limit.
+    /// A run would pass one of its work limits: the curve stage's ([`trace::MOST_VISITS`] and the rest) or a
+    /// drawing's steps ([`draw::MOST_DRAW_STEPS`]).
+    ///
+    /// [`trace::MOST_VISITS`]: crate::trace::MOST_VISITS
+    /// [`draw::MOST_DRAW_STEPS`]: crate::draw::MOST_DRAW_STEPS
     Work {
+        /// The refusal, in kento's words.
         why: String,
+        /// The layer being traced when it would, if the limit is the curve stage's.
         layer: Option<String>,
+        /// The limit it would pass.
         limit: Limit,
+        /// That limit's value.
         most: u64,
     },
     /// What the caller asked for beyond the settings, such as the size of a picture, is out of bounds.
     Asked(String),
     /// A search for a coarseness was asked for what it can't give: no trace within its budget, when `over` gives
     /// the coarsest trace's bytes and the budget, or a range it can't search.
-    Budget { why: String, over: Option<Over> },
+    Budget {
+        /// The refusal, in kento's words.
+        why: String,
+        /// The coarsest trace's bytes and the budget, when no trace is within it.
+        over: Option<Over>,
+    },
 }
 
 /// A work limit a run would pass.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Limit {
-    /// Points visited fitting (`fit::MOST_VISITS`).
+    /// Points visited fitting ([`trace::MOST_VISITS`](crate::trace::MOST_VISITS)).
     Visits,
-    /// Points held at once (`fit::MOST_POINTS`).
+    /// Points held at once ([`trace::MOST_POINTS`](crate::trace::MOST_POINTS)).
     Points,
-    /// Points in one loop (`fit::MOST_POINTS`).
+    /// Points in one loop ([`trace::MOST_POINTS`](crate::trace::MOST_POINTS)).
     LoopPoints,
-    /// Bytes of path data (`fit::MOST_TRACE_BYTES`).
+    /// Bytes of path data ([`trace::MOST_TRACE_BYTES`](crate::trace::MOST_TRACE_BYTES)).
     TraceBytes,
-    /// Bytes of stage text (`fit::MOST_STAGE_BYTES`).
+    /// Bytes of stage text ([`trace::MOST_STAGE_BYTES`](crate::trace::MOST_STAGE_BYTES)).
     StageBytes,
-    /// A drawing's steps (`draw::MOST_DRAW_STEPS`).
+    /// A drawing's steps ([`draw::MOST_DRAW_STEPS`](crate::draw::MOST_DRAW_STEPS)).
     DrawSteps,
 }
 
@@ -66,7 +85,9 @@ impl Limit {
 /// How far over its budget a search's coarsest trace is, in bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Over {
+    /// The coarsest trace's length.
     pub coarsest: u64,
+    /// The budget it is over.
     pub budget: u64,
 }
 

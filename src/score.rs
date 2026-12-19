@@ -22,11 +22,16 @@ use crate::window::median3;
 /// A trace's scores, in the order they are written.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Scores {
+    /// The root mean square difference in CIELAB, times 100.
     pub colour: f64,
+    /// The structural dissimilarity, (1 − SSIM)/2.
     pub structure: f64,
+    /// `colour` over the original's most saturated hundredth.
     pub accents: f64,
+    /// Over the settings' focus boxes, if they have any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focus: Option<Focus>,
+    /// Against the original's line, when one is given.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<Line>,
 }
@@ -34,7 +39,9 @@ pub struct Scores {
 /// The scores over the focus boxes.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Focus {
+    /// As `Scores::colour`, each box a picture of its own.
     pub colour: f64,
+    /// As `Scores::structure`, each box a picture of its own.
     pub structure: f64,
 }
 
@@ -51,7 +58,9 @@ pub struct Line {
 /// smoothing cost before anything is traced.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Mapped {
+    /// As `Scores::colour`.
     pub colour: f64,
+    /// Over the settings' focus boxes, if they have any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focus: Option<MappedFocus>,
 }
@@ -59,15 +68,20 @@ pub struct Mapped {
 /// `Mapped`'s colour over the focus boxes.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct MappedFocus {
+    /// As `Scores::colour`, each box a picture of its own.
     pub colour: f64,
 }
 
 /// A rectangle of a picture, in whole pixels, with area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Region {
+    /// Its left edge.
     pub x: u32,
+    /// Its top edge.
     pub y: u32,
+    /// Its width, at least 1.
     pub width: u32,
+    /// Its height, at least 1.
     pub height: u32,
 }
 

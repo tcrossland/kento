@@ -62,6 +62,7 @@ fn straight([x1, y1, x2, y2, x, y]: [i128; 6]) -> bool {
 /// that is exactly a line once rounded is written as `h`, `v` or `l`, the rest as `c`; one that goes nowhere is
 /// left out, and a command's letter is written once for a run of it. Nothing is left of a subpath that never leaves
 /// its start.
+#[cfg(test)]
 pub fn path_data(curves: &[Cubic], scale: [f64; 2], decimals: u32) -> String {
     let mut out = String::new();
     write_path(

@@ -12,9 +12,14 @@ use crate::loops::{self, HalfPixels};
 use crate::path::write_path;
 use crate::raster::Grey;
 
+/// The curve stage's work limits, for one run across all its layers.
+pub use crate::fit::{MOST_POINTS, MOST_STAGE_BYTES, MOST_TRACE_BYTES, MOST_VISITS};
+/// What fitting a layer took, as `Effort` gives it.
+pub use crate::fit::{Times, Work};
+
 /// How one grid's pixels are traced. Areas and tolerances are in the grid's pixels.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Tracing {
+pub(crate) struct Tracing {
     /// How far a curve may stray from the edge of the pixels.
     pub tolerance: f64,
     /// The area under which a patch, or a hole, is left out.
@@ -61,7 +66,7 @@ impl Tracing {
 
 /// What one grid at one level came to.
 #[derive(Debug, Clone)]
-pub struct Traced {
+pub(crate) struct Traced {
     /// The path data, to be filled even-odd.
     pub d: String,
     /// The text of each loop, of its sharp corners and of its cubics, a line a loop: every loop, whether or not it
@@ -76,19 +81,23 @@ pub struct Traced {
 /// those the trace leaves out too, and counted.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Effort {
+    /// The loops fitted.
     pub loops: u64,
+    /// The longest of them, in points.
     pub longest: usize,
     /// The points of the loops whose middles were found: what the run holds grows with them.
     pub points: u64,
-    pub work: fit::Work,
-    pub times: fit::Times,
+    /// The points visited finding the corners and fitting the runs between them.
+    pub work: Work,
+    /// The time that took, or zero if it wasn't timed.
+    pub times: Times,
 }
 
 /// The pixels of `grid` valued `level` or more, traced: a subpath per patch and per hole, those under the least
 /// area left out. `keep_stages` says whether to keep what was made on the way, which takes every loop being fitted.
 /// Each loop's points are charged to `left` before its middles are found, and its fit as it goes: `Over` once a
 /// charge doesn't fit.
-pub fn traced(
+pub(crate) fn traced(
     grid: &Grey,
     level: u8,
     how: &Tracing,
@@ -142,7 +151,7 @@ pub fn traced(
 /// A loop of one grid at one level, found once to be traced at many coarsenesses, none finer than the one it was
 /// found at (`found`).
 #[derive(Debug, Clone)]
-pub enum Found {
+pub(crate) enum Found {
     /// A loop held at that coarseness but never kept: a small patch out of every box. Only its points are charged.
     Held { twice: i64, points: u64 },
     /// A loop kept at that coarseness, which a coarser one may leave out: what fitting it at any tolerance takes.
@@ -160,7 +169,7 @@ pub enum Found {
 /// tracing, whose areas are no smaller. What finding them takes is charged to `left` as `traced` charges it, the
 /// loop cap, each loop's points held and the skeletons of those kept, so finding them is refused where the
 /// trace at `floor` would be, or earlier.
-pub fn found(
+pub(crate) fn found(
     grid: &Grey,
     level: u8,
     floor: &Tracing,
@@ -198,7 +207,7 @@ pub fn found(
 
 /// The path data `traced` writes for the loops `found` found, traced as `how` says, which must be no finer than
 /// the tracing they were found with: each loop charged to `left` as `traced` charges it.
-pub fn refitted(
+pub(crate) fn refitted(
     found: &[Found],
     how: &Tracing,
     left: &mut fit::Allowance,

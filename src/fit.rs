@@ -126,7 +126,8 @@ impl Allowance {
         }
     }
 
-    /// No limit, for fitting one loop on its own.
+    /// No limit, for fitting one loop on its own in the tests.
+    #[cfg(test)]
     pub fn unlimited() -> Allowance {
         Allowance {
             visits: u64::MAX,
@@ -531,6 +532,7 @@ pub struct Outline {
 /// A closed loop, given by the middles of its edges (`loops::midpoints`), as cubics end to end: sharp where the
 /// loop turns a corner, smooth between: Python's `outline`. A run between two corners with a point in one of
 /// `boxes`, in the loop's pixels, is fitted to `tolerance / detail` along its whole length.
+#[cfg(test)]
 pub fn outline(pts: &[HalfPixels], tolerance: f64, boxes: &[FocusBox], detail: f64) -> Outline {
     outlined(
         pts,

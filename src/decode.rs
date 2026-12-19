@@ -27,7 +27,9 @@ pub const MOST_BYTES: u64 = 512 * 1024 * 1024;
 /// Whether the JPEG decoder may use the platform's vector instructions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Simd {
+    /// zune-jpeg may use AVX2 or NEON, as it picks at run time.
     On,
+    /// Scalar code alone.
     Off,
 }
 

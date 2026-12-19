@@ -11,12 +11,8 @@ outcome to CHANGELOG.md (Unreleased), then delete the line here. Now names the
 active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-(none — no active plan)
 
 ## Next
-
-### 0.5.0
-- kento on crates.io: `cargo install kento --locked` for the command line and the library as `kento`. The manifest's metadata, a package of the source and schemas alone, the decoders and `libm` pinned with `=` so a library user's build gives the same bytes, the internal modules made private and the public ones documented, absolute links in the README, and `cargo publish --dry-run` in CI — chore — value: H, effort: M — why now: a first trace today needs Wasmtime installed first; the decoder fixtures and CI's stable-Rust job now hold the same-bytes promise for builds outside the lockfile's toolchain
 
 ### Unscheduled
 - A trace with no settings file: `kento init <original> -o settings.json` writes starter settings, the frame from the picture and the inks from `kento survey`, as the page already does when it opens a picture (`open()` in `web/page/main.js`); `kento trace <original> -o out.svg` runs on those settings without the file, and writes SVG when the output ends in `.svg` — feat — value: H, effort: M — why now: the settings file is the first thing that stops a newcomer, and every general tracer runs on a picture alone. The starter settings must be the same bytes everywhere, as `survey` already is, and the page's way of choosing them should move into the crate so both agree

@@ -7,10 +7,12 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 ### Added
 
 - A gallery, [tcrossland.github.io/kento/docs](https://tcrossland.github.io/kento/docs/), of public-domain paintings and prints beside kento's traces of them at four levels of detail, with each trace's size and scores.
+- kento on crates.io: `cargo install kento --locked` installs the command, and `cargo add kento` adds the library, documented on [docs.rs/kento](https://docs.rs/kento).
 
 ### Changed
 
 - `kento --help` lists the commands a line each, and `kento help <command>` or `kento <command> --help` gives one with its options; a mistake prints the command's usage alone. A bare `kento` now prints the usage and exits 2, where it printed the help and exited 0.
+- The library's internal modules are no longer public: `blocks`, `fit`, `key`, `loops`, `path`, `rectify`, `resize` and `window`. `trace` re-exports what callers used of `fit`: `Work`, `Times` and the work limits such as `MOST_VISITS`; `settings` re-exports `window::MOST_WINDOW`.
 
 ## [0.4.0] - 2026-12-19
 

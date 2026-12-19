@@ -6,16 +6,24 @@ rust-version = "1.100"
 description = "A tracer that turns a scanned artwork into flat vector shapes, byte-identical on every machine."
 license = "Apache-2.0"
 repository = "https://github.com/tcrossland/kento"
-publish = false
+homepage = "https://tcrossland.github.io/kento/"
+keywords = ["vectorizer", "svg", "image-tracing", "bitmap", "deterministic"]
+categories = ["multimedia::images", "graphics", "command-line-utilities"]
+# The source and what it reads at run time. The tests' pictures, the bench and the docs stay in the repository;
+# Cargo adds Cargo.lock itself, since the crate has a binary.
+include = ["/src/", "/schema/", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 
 [dependencies]
-image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
-libm = "0.2.16"
+# `image`, `libm` and `zune-jpeg` are pinned to one version each: they decide the decoded pixels and the
+# transcendental floats, and the stage hashes are checked against these versions only. A build that doesn't
+# read kento's Cargo.lock, a library user's or `cargo install` without `--locked`, still gets them.
+image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png"] }
+libm = "=0.2.16"
 serde = { version = "1.0.230", features = ["derive"] }
 # `float_roundtrip`: without it about one float in nine written to 17 digits is read a unit in the last place off
 # (measured over 2,000,000 on 2026-12-16), and the curve fitter must start from the caller's own floats.
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
-zune-jpeg = "0.5.15"
+zune-jpeg = "=0.5.15"
 
 [dev-dependencies]
 jsonschema = { version = "0.66.1", default-features = false }

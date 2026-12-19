@@ -17,14 +17,18 @@ pub const MOST_COLOURS: u32 = 256;
 /// A survey: how many pixels were counted, and the colours they were given to, lightest first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Survey {
+    /// The pixels counted.
     pub pixels: u64,
+    /// The colours, lightest first.
     pub colours: Vec<Counted>,
 }
 
 /// A colour of a survey, `#RRGGBB`, and the counted pixels nearest it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Counted {
+    /// The colour, `#RRGGBB`.
     pub colour: String,
+    /// The counted pixels nearest it.
     pub pixels: u64,
 }
 
