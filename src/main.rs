@@ -47,9 +47,9 @@ const COMMANDS: [Command; 11] = [
         help: "\
 Writes settings to start from, as the browser page makes them when it opens a
 picture: the frame, the original's size with its longest side at most 1600; the
-inks, from a survey of it 400 pixels wide, the commonest first as the paper; and
-the blocks and curves the page starts from. The same original gives the same
-bytes on every machine.
+inks, from a survey of it 400 pixels wide, laid lightest first, so the lightest
+is the paper; and the blocks and curves the page starts from. The same original
+gives the same bytes on every machine.
 
   --inks N  how many inks, the paper among them, 2 to 256; 4 if not given. A
             picture with fewer colours gets fewer, and one with fewer than two

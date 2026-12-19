@@ -50,8 +50,11 @@ them when it opens a picture: the page asks the library for them (`kento::starte
   other scaled to keep its shape. The size is kento's decoded one, so an EXIF orientation is ignored, as
   everywhere else.
 - **The inks** are a survey of the picture, as `kento survey` makes one with no `rectify`, at most 400 pixels
-  wide in the frame's shape, with N colours (4 if `--inks` isn't given, 2 to 256). They are laid commonest
-  first, so the commonest is the paper, and among colours as common the lighter first. A picture with fewer
+  wide in the frame's shape, with N colours (4 if `--inks` isn't given, 2 to 256). They are laid lightest
+  first, as the survey lists them, so the lightest is the paper. Each ink's layer covers every ink laid after
+  it, so where two inks meet, the edges of the layers between them fall there too, and anti-aliasing blends
+  those inks into the edge. Laid by lightness, they lie between the two in tone; laid by how common they are, a
+  dark ink between two light ones would darken the edge where the light ones meet. A picture with fewer
   colours gets fewer inks, and one with fewer than two is refused. They are named `paper`, `ink-1`, `ink-2` and
   on.
 - **The blocks** are at most 300 pixels wide in the frame's shape, with a median and a mode of 3; **the curves**
@@ -751,7 +754,7 @@ which is pure Rust.
   JSON. A choice must be some of the colours it was chosen among, with their counts.
 - **The init cases** run `kento init` on a JPEG, a grey JPEG and two PNGs, and once with 8 inks, and hash the
   settings, and the trace `kento trace` makes from the original alone. The inks must be `kento survey`'s at the
-  starter's size, commonest first; the trace must be the one made with the settings `init` wrote; and `trace -o`
+  starter's size, in the survey's order; the trace must be the one made with the settings `init` wrote; and `trace -o`
   to a `.SVG` must write what `kento svg` makes of it.
 - **The measure cases** measure each curve case's original at 600 pixels wide, as comic-spec does, and hash each
   line of JSON.

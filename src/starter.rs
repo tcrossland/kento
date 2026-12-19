@@ -62,23 +62,24 @@ pub fn counted(inks: u32) -> Result<(), Error> {
 /// A starter's inks and their names, in the order they are laid.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Inks {
-    /// The inks, `#RRGGBB`: the survey's colours, the commonest first, the first the paper.
+    /// The inks, `#RRGGBB`: the survey's colours, lightest first, the first the paper.
     pub inks: Vec<String>,
     /// `paper`, then `ink-1`, `ink-2` and on.
     pub names: Vec<String>,
 }
 
-/// The survey's colours as inks: the commonest first, so the first is the paper, and of colours as common, the
-/// lighter first, as the survey lists them. Refused if the survey found fewer than two.
+/// The survey's colours as inks, lightest first as the survey lists them, so the lightest is the paper. Each ink's
+/// layer covers every ink laid after it, so where two inks meet, the edges of the layers between them fall there
+/// too and their anti-aliasing blends those inks into the edge. Laid by lightness, those inks lie between the two
+/// in tone; laid by how common they are, a dark ink between two light ones darkens the edge where they meet.
+/// Refused if the survey found fewer than two.
 pub(crate) fn chosen(found: &Survey) -> Result<Inks, Error> {
     if found.colours.len() < 2 {
         return Err(Error::Asked(
             "the picture has fewer than two colours to trace".into(),
         ));
     }
-    let mut colours = found.colours.clone();
-    // a stable sort, so colours as common stay lightest first
-    colours.sort_by_key(|c| std::cmp::Reverse(c.pixels));
+    let colours = &found.colours;
     let names = (0..colours.len())
         .map(|i| match i {
             0 => "paper".to_string(),
@@ -86,7 +87,7 @@ pub(crate) fn chosen(found: &Survey) -> Result<Inks, Error> {
         })
         .collect();
     Ok(Inks {
-        inks: colours.into_iter().map(|c| c.colour).collect(),
+        inks: colours.iter().map(|c| c.colour.clone()).collect(),
         names,
     })
 }
@@ -197,7 +198,8 @@ mod tests {
     }
 
     #[test]
-    fn the_commonest_colour_is_the_paper_and_ties_keep_the_lighter_first() {
+    fn the_inks_are_the_surveys_lightest_first_whatever_their_counts() {
+        // as the survey lists them, lightest first
         let found = survey(&[
             ("#F0F0F0", 10),
             ("#A0A0A0", 30),
@@ -205,7 +207,7 @@ mod tests {
             ("#101010", 30),
         ]);
         let inks = chosen(&found).unwrap();
-        assert_eq!(inks.inks, ["#A0A0A0", "#101010", "#F0F0F0", "#808080"]);
+        assert_eq!(inks.inks, ["#F0F0F0", "#A0A0A0", "#808080", "#101010"]);
         assert_eq!(inks.names, ["paper", "ink-1", "ink-2", "ink-3"]);
     }
 

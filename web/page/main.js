@@ -260,7 +260,7 @@ function suggest() {
   say("Choosing inks…");
 }
 
-/** Takes the inks kento chose, the commonest first as the paper, and their names. */
+/** Takes the inks kento chose, lightest first as the paper, and their names. */
 function takeInks({ inks, names }) {
   base = null;
   settings.inks = inks;

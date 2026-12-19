@@ -12,7 +12,7 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ### Changed
 
-- The browser page takes its starter settings and suggested inks from kento's library, so they match `kento init`; the frame of an EXIF-rotated JPEG now has the shape kento traces, not the rotated one.
+- The browser page takes its starter settings and suggested inks from kento's library, so they match `kento init`. It lays the inks lightest first, not commonest first, so edges where two light inks meet no longer darken, and the frame of an EXIF-rotated JPEG now has the shape kento traces.
 
 ## [0.5.0] - 2026-12-19
 

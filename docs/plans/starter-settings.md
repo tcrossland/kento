@@ -27,8 +27,9 @@ settings file, and writes SVG when `-o` ends in `.svg`; the page opens a picture
 - `frame`: the decoded picture's size, its longest side at most `LONGEST` = 1600, the other side scaled and
   rounded half up, at least 1. In integers: `(2·side·1600 + longest) / (2·longest)`, so no float decides it.
 - `inks`: `kento survey` of the picture (default `rectify`) at `min(400, frame w)` × the frame's shape
-  (same integer rounding), `--colours N` (N from `--inks`, default 4, 2 to 256), sorted by pixel count, most
-  first, ties kept lightest first (stable sort), as `#RRGGBB`. Refused if fewer than 2 colours are found.
+  (same integer rounding), `--colours N` (N from `--inks`, default 4, 2 to 256), as `#RRGGBB`, lightest first
+  as the survey lists them (see Decisions: the page sorted them commonest first). Refused if fewer than 2
+  colours are found.
 - `names`: `paper`, `ink-1`, `ink-2`, …
 - `blocks`: width `min(300, frame w)`, height by the frame's shape, `median` 3, `mode` 3.
 - `curves`: `grid` 2, `tolerance` 1.3, `min_area` 12.
@@ -136,5 +137,12 @@ working agreement.
   count a person asked for when they open another picture, and needs the crate to honour it.
 - 2026-12-20 — the starter's JSON comes from its own small struct, not a `Serialize` on `Settings` — because
   only six keys are written, in the page's order, and `Settings` would write every default.
+
+- 2026-12-20 — the starter's inks are laid lightest first, the survey's order, not commonest first as the page
+  laid them — because each ink's layer covers every later ink, so the layers between two inks share their edge
+  and anti-aliasing blends them in; commonest first can put a dark ink between two light ones and darken their
+  edge. On the Great Wave, the wheat field and the PNG crop at 4 and 8 inks, lightest first scored better on
+  colour and structure in all six (the Great Wave at 8 inks, colour 7.60 to 6.87); accents moved by under 0.01
+  but on the Great Wave, where they improved. The ten `init` hashes moved with it, and no other.
 
 ## Corrections

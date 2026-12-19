@@ -632,8 +632,8 @@ fn init_cases() -> Vec<(&'static str, &'static str, Option<&'static str>)> {
 
 /// Runs `kento init` on an original, then `kento trace` with no settings file, to JSON and to SVG, and gives the
 /// settings and the JSON trace with their hashes. The inks must be `kento survey`'s at the starter's survey size,
-/// the commonest first; the trace must be the one `kento trace` makes with the settings `init` wrote; and the SVG
-/// must be what `kento svg` makes of the trace.
+/// in the survey's order, lightest first; the trace must be the one `kento trace` makes with the settings `init`
+/// wrote; and the SVG must be what `kento svg` makes of the trace.
 fn init_hashed(case: &str, original: &str, inks: Option<&str>) -> Vec<(String, String)> {
     let dir = scratch(&format!("init-{case}"));
     let original = Path::new(FIXTURES).join(original);
@@ -663,7 +663,7 @@ fn init_hashed(case: &str, original: &str, inks: Option<&str>) -> Vec<(String, S
     let read: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap();
 
-    // the inks are the survey's, the commonest first, named from the paper
+    // the inks are the survey's, in its order, lightest first, named from the paper
     let [width, height] = [0, 1].map(|i| read["frame"][i].as_u64().unwrap());
     let across = width.min(400);
     let size = format!(
@@ -681,17 +681,12 @@ fn init_hashed(case: &str, original: &str, inks: Option<&str>) -> Vec<(String, S
         Path::new(&size),
     ]);
     let surveyed: serde_json::Value = serde_json::from_slice(&surveyed.stdout).unwrap();
-    let mut found: Vec<(u64, String)> = surveyed["colours"]
+    let expected: Vec<&str> = surveyed["colours"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|c| {
-            let colour = c["colour"].as_str().unwrap().to_string();
-            (c["pixels"].as_u64().unwrap(), colour)
-        })
+        .map(|c| c["colour"].as_str().unwrap())
         .collect();
-    found.sort_by_key(|c| std::cmp::Reverse(c.0));
-    let expected: Vec<&str> = found.iter().map(|(_, c)| c.as_str()).collect();
     assert_eq!(read["inks"], serde_json::json!(expected), "init-{case}");
     let names: Vec<String> = (0..expected.len())
         .map(|i| {
