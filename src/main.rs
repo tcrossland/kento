@@ -192,7 +192,7 @@ fn synopsis_lines() -> Vec<(&'static str, &'static str)> {
     SYNOPSIS
         .lines()
         .map(|line| {
-            let rest = &line[7..];
+            let rest = &line[7..]; // the synopsis is ASCII, so the seventh byte is a character's end
             if let Some(after) = rest.strip_prefix("kento ") {
                 owner = after.split(' ').next().unwrap_or("");
             }
@@ -1265,7 +1265,15 @@ fn main() -> ExitCode {
     let finished = |ran| finished(ran, form);
     match asked(&args) {
         Ok(Asked::Usage) => {
-            eprintln!("{SYNOPSIS}\n\n`kento --help` says what each command does.");
+            match form {
+                Form::Text => {
+                    eprintln!("{SYNOPSIS}\n\n`kento --help` says what each command does.")
+                }
+                Form::Json => eprintln!(
+                    "{}",
+                    Refusal::new("usage", "no command given".into()).line()
+                ),
+            }
             ExitCode::from(2)
         }
         Ok(Asked::Help(None)) => {

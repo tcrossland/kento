@@ -10,7 +10,7 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ### Changed
 
-- `kento --help` lists the commands a line each, and `kento help <command>` or `kento <command> --help` gives one with its options; a mistake prints the command's usage alone, and a bare `kento` prints the usage and exits 2.
+- `kento --help` lists the commands a line each, and `kento help <command>` or `kento <command> --help` gives one with its options; a mistake prints the command's usage alone. A bare `kento` now prints the usage and exits 2, where it printed the help and exited 0.
 
 ## [0.4.0] - 2026-12-19
 

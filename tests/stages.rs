@@ -865,6 +865,13 @@ fn help_comes_for_kento_or_for_a_command() {
         told(&bare)
     );
     assert!(told(&bare).ends_with("`kento --help` says what each command does.\n"));
+    // and with --errors json, a refusal of kind usage, as every other mistake is
+    let bare_json = common::kento::<&str>(&["--errors", "json"]);
+    assert_eq!(bare_json.status.code(), mistake);
+    assert_eq!(
+        told(&bare_json),
+        "{\"refused\":\"usage\",\"message\":\"no command given\"}\n"
+    );
     // --help: the usage and a line a command, on standard output
     let overview = common::kento::<&str>(&["--help"]);
     assert!(overview.status.success());
