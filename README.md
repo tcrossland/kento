@@ -15,7 +15,7 @@ Tracing an artwork means redrawing it as flat vector shapes in a few colours. ke
 1. **Pixel work.** Straighten and resize the scan, map each pixel to one of a few **inks** (the flat colours the trace is drawn in), and find the key lines and tones. The result is an **ink grid**, one ink per cell, plus masks for the line and the spray.
 2. **Curve fitting.** Follow the edges of each ink and mask, and fit them with Bézier curves to give SVG path data.
 
-It reads the tracing settings as JSON and the original image, and writes the trace. [`schema/settings.schema.json`](schema/settings.schema.json) describes the settings, so an editor or a caller can check a file before running kento. Either stage can also be run on its own: the pixel stage writes the ink grid and masks as raw bytes, for inspection, for comparing two machines' output, or for a curve fitter of your own.
+It reads the tracing settings as JSON and the original image, and writes the trace. [`schema/settings.schema.json`](https://github.com/tcrossland/kento/blob/main/schema/settings.schema.json) describes the settings, so an editor or a caller can check a file before running kento. Either stage can also be run on its own: the pixel stage writes the ink grid and masks as raw bytes, for inspection, for comparing two machines' output, or for a curve fitter of your own.
 
 ## Why it gives the same bytes everywhere
 
@@ -38,7 +38,7 @@ The operations that decide a trace's bytes:
 | Pixel work | crop, perspective correction, levels, saturation, resize, median and mode filters, mapping to the nearest ink, greyscale, thresholding |
 | Curve fitting | tracing outlines, finding corners, fitting cubic Bézier curves, writing path data |
 
-It also makes the measures that guide a person's choice of settings, so that they too are the same on every machine ([ADR 0003](docs/design/0003-kento-takes-the-advisory-measures.md)):
+It also makes the measures that guide a person's choice of settings, so that they too are the same on every machine ([ADR 0003](https://github.com/tcrossland/kento/blob/main/docs/design/0003-kento-takes-the-advisory-measures.md)):
 
 | Measure | Operations |
 |---|---|
@@ -55,7 +55,7 @@ It is not a general image library, and it does not use the GPU: floating-point r
 
 ## Try it
 
-kento comes as `kento.wasm`, one WebAssembly file that runs the same on every machine, or can be built from source. To try it without installing anything, open [the page](https://tcrossland.github.io/kento/), which also gives the commands that make the same trace here. To see what it makes first, [the gallery](https://tcrossland.github.io/kento/docs/artworks/) shows paintings and prints traced.
+kento comes as `kento.wasm`, one WebAssembly file that runs the same on every machine, or as a crate on crates.io to build with Rust. To try it without installing anything, open [the page](https://tcrossland.github.io/kento/), which also gives the commands that make the same trace here. To see what it makes first, [the gallery](https://tcrossland.github.io/kento/docs/artworks/) shows paintings and prints traced.
 
 **With Wasmtime.** Install [Wasmtime](https://wasmtime.dev), then download `kento.wasm` and its SHA-256 from the [latest release](https://github.com/tcrossland/kento/releases/latest) and check it:
 
@@ -69,7 +69,15 @@ On Linux, `sha256sum --check kento.wasm.sha256` does the same. Wasmtime lets ken
 wasmtime run --dir . kento.wasm --help
 ```
 
-**From source.** With Rust 1.100 or later, `cargo build --release` builds `target/release/kento`, which gives the same bytes.
+**With Cargo.** With Rust 1.100 or later, this installs the `kento` command:
+
+```bash
+cargo install kento --locked
+```
+
+`--locked` builds it with the versions of its dependencies that kento is tested with, which the same bytes are promised for. In a clone of this repository, `cargo build --release` builds `target/release/kento` the same way.
+
+**As a library.** `cargo add kento` adds it to a Rust project; [docs.rs/kento](https://docs.rs/kento) documents it.
 
 **A first trace.** In a clone of this repository, with `kento.wasm` downloaded or copied to its root, trace *The Great Wave* with one of the test settings:
 
@@ -77,7 +85,7 @@ wasmtime run --dir . kento.wasm --help
 wasmtime run --dir . kento.wasm trace tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg -o great-wave.json
 ```
 
-`trace` writes the trace: JSON layers of SVG path data, the same text as comic-spec's Python wrote in `tests/fixtures/curves/jpeg-line-spray/trace-0.json`. [`schema/trace.schema.json`](schema/trace.schema.json) describes the format.
+`trace` writes the trace: JSON layers of SVG path data, the same text as comic-spec's Python wrote in `tests/fixtures/curves/jpeg-line-spray/trace-0.json`. [`schema/trace.schema.json`](https://github.com/tcrossland/kento/blob/main/schema/trace.schema.json) describes the format.
 
 **The stages one at a time.** The same trace in two steps, the grids kept in between:
 
@@ -151,7 +159,7 @@ It prints a line of JSON: `colour`, the middle pixel's chroma (max − min of it
 - optionally `key` (how the picture is read for the masks), and `line` and `spray`, the masks themselves;
 - `names` (each ink's layer name) and `curves` (how finely each layer is traced), which `curves` and `trace` read and `pixels` ignores.
 
-Unknown keys are refused, as is a file over 1 MiB. Each field is described in [`src/settings.rs`](src/settings.rs), and `tests/fixtures/curves/*/settings.json` hold examples.
+Unknown keys are refused, as is a file over 1 MiB. Each field is described in [`src/settings.rs`](https://github.com/tcrossland/kento/blob/main/src/settings.rs), and `tests/fixtures/curves/*/settings.json` hold examples.
 
 **Refusals.** A command kento refuses exits 1, or 2 for a mistake in its arguments, and writes `kento: ` and the reason to standard error. With `--errors json`, given anywhere among a command's arguments, it writes the reason as one line of JSON instead: its kind, the message, and where kento knows them, the layer, the limit and the sizes, so a caller needn't read them out of the words. Under WASI 0.2 a program's exit is only success or failure, so this is how a caller running `kento.wasm` tells one refusal from another:
 
@@ -159,12 +167,12 @@ Unknown keys are refused, as is a file over 1 MiB. Each field is described in [`
 {"refused":"budget","message":"budget: the coarsest trace, 8 times as coarse, is 1066 bytes, over the budget of 1065","coarsest":1066,"budget":1065}
 ```
 
-The kinds and their fields are listed in [the architecture page](docs/architecture.md#refusals-as-json).
+The kinds and their fields are listed in [the architecture page](https://github.com/tcrossland/kento/blob/main/docs/architecture.md#refusals-as-json).
 
 ## First user
 
-[comic-spec](https://github.com/tcrossland/comic-spec) draws comic strips from text and can hang a traced artwork in a panel. Its tracer, `scripts/trace_art.py`, runs both stages through `kento.wasm` in process, with the `wasmtime` Python package ([ADR 0002](docs/design/0002-comic-spec-runs-kento-wasm.md)).
+[comic-spec](https://github.com/tcrossland/comic-spec) draws comic strips from text and can hang a traced artwork in a panel. Its tracer, `scripts/trace_art.py`, runs both stages through `kento.wasm` in process, with the `wasmtime` Python package ([ADR 0002](https://github.com/tcrossland/kento/blob/main/docs/design/0002-comic-spec-runs-kento-wasm.md)).
 
 ## Licence
 
-[Apache License 2.0](LICENSE).
+[Apache License 2.0](https://github.com/tcrossland/kento/blob/main/LICENSE).

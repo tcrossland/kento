@@ -72,14 +72,14 @@ comments once the public list is settled.
 ## Stage 4 — README, CI and changelog   [current]
 Suggested model: Sonnet 5.5: settled text and one CI step.
 
-- [ ] The README's relative links become absolute `https://github.com/tcrossland/kento/blob/main/...` links, and
+- [x] The README's relative links become absolute `https://github.com/tcrossland/kento/blob/main/...` links, and
   Try it gains `cargo install kento --locked`, with a line on why `--locked` matters, and a two-line note on the
   library pointing to docs.rs — files: `README.md`
-- [ ] A CI step that runs `cargo publish --dry-run --locked`: it builds the crate from its packaged files alone,
+- [x] A CI step that runs `cargo publish --dry-run --locked`: it builds the crate from its packaged files alone,
   so a file left out of `include` fails the pull request — files: `.github/workflows/ci.yml`
-- [ ] CHANGELOG, Unreleased: Added, the crate on crates.io; Changed, the library's internal modules no longer
+- [x] CHANGELOG, Unreleased: Added, the crate on crates.io; Changed, the library's internal modules no longer
   public — files: `CHANGELOG.md`
-- [ ] Remove the backlog item — files: `docs/backlog.md`
+- [x] Remove the backlog item — files: `docs/backlog.md`
 - Acceptance: the Definition of Done; a thorough pre-merge review, since the change alters the public surface and
   pins the decoders behind the same-bytes invariant.
 
@@ -117,6 +117,18 @@ Suggested model: Sonnet 5.5: settled text and one CI step.
   warnings; the doctest compiles and passes; `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`
   pass. The front page lists the modules `decode`, `draw`, `error`, `measure`, `netpbm`, `raster`, `score`,
   `settings`, `survey`, `svg` and `trace`.
+- 2026-12-19, Stage 4 — The README's library note is `cargo add kento` rather than a version line, so it
+  doesn't name a release before it exists. The README and the changelog's Added line are true only once the crate
+  is published, so the pull request merges just before the first `cargo publish`. The empty 0.5.0 heading is gone
+  from the backlog, its three items done.
+- 2026-12-19, Stage 4 — The dry run is a step of CI's `test` job, after the build, on every platform it runs on;
+  it took 3.1 s locally, reusing the build's dependencies.
+- **Recorded checks**, on the working tree after Stage 4 (committed as the next commit after 282600b), macOS
+  aarch64: `cargo build --release --locked`, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D
+  warnings`, `cargo clippy` on `fuzz/`, on `web/` for `wasm32-unknown-unknown` and on the root for `wasm32-wasip2`,
+  and `cargo doc --no-deps` with `-D warnings`: all pass. `cargo publish --dry-run --locked`: 30 files, 608.0 KiB
+  (165.7 KiB compressed), builds from the package. `cargo test --locked`: 323 pass (the doctest among them), stage
+  hashes unchanged.
 
 ## Decisions
 - 2026-12-19 — One crate for the library and the command line, not two — because the command line is a thin
