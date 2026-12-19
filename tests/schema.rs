@@ -402,7 +402,7 @@ fn the_settings_schema_has_the_parsers_limits() {
     use kento::settings::*;
     let schema = read(&Path::new(ROOT).join("schema/settings.schema.json"));
     let side = f64::from(kento::decode::MOST_SIDE);
-    let window = f64::from(kento::window::MOST_WINDOW);
+    let window = f64::from(kento::settings::MOST_WINDOW);
     let mut limits = vec![
         ("rectify.saturation".to_owned(), 0.0, MOST_SATURATION),
         (

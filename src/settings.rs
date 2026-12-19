@@ -15,7 +15,7 @@ use serde::Deserialize;
 
 use crate::decode::MOST_SIDE;
 use crate::error::Error;
-use crate::window::MOST_WINDOW;
+pub use crate::window::MOST_WINDOW;
 
 /// The one version of the settings kento reads.
 pub const VERSION: u32 = 1;

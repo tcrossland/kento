@@ -13,25 +13,27 @@
 //! `picture` is the original rectified and resized to any size, without sorting it: the reference a trace is
 //! measured against.
 
-pub mod blocks;
+#![forbid(unsafe_code)]
+
+pub(crate) mod blocks;
 pub mod decode;
 pub mod draw;
 pub mod error;
-pub mod fit;
-pub mod key;
-pub mod loops;
+pub(crate) mod fit;
+pub(crate) mod key;
+pub(crate) mod loops;
 pub mod measure;
 pub mod netpbm;
-pub mod path;
+pub(crate) mod path;
 pub mod raster;
-pub mod rectify;
-pub mod resize;
+pub(crate) mod rectify;
+pub(crate) mod resize;
 pub mod score;
 pub mod settings;
 pub mod survey;
 pub mod svg;
 pub mod trace;
-pub mod window;
+pub(crate) mod window;
 
 pub use error::Error;
 pub use raster::Rgb;

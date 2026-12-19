@@ -11,6 +11,7 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 ### Changed
 
 - `kento --help` lists the commands a line each, and `kento help <command>` or `kento <command> --help` gives one with its options; a mistake prints the command's usage alone. A bare `kento` now prints the usage and exits 2, where it printed the help and exited 0.
+- The library's internal modules are no longer public: `blocks`, `fit`, `key`, `loops`, `path`, `rectify`, `resize` and `window`. `trace::Work` and `trace::Times` stand in for `fit`'s, and `settings::MOST_WINDOW` for `window`'s.
 
 ## [0.4.0] - 2026-12-19
 

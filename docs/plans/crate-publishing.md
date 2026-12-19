@@ -1,6 +1,6 @@
 # Plan: kento on crates.io   (approved 2026-12-19)
 
-**Status:** in progress — Stage 2 of 4
+**Status:** in progress — Stage 3 of 4
 
 ## Goal
 
@@ -47,19 +47,19 @@ checks it.
 - Acceptance: `cargo publish --dry-run --locked` passes, and `cargo package --list` shows only what `include`
   names.
 
-## Stage 2 — The public API   [current]
+## Stage 2 — The public API   [done]
 Suggested model: Opus 5.5: deciding what stays public is a SemVer promise.
 
-- [ ] Make the internal modules `pub(crate)`: `blocks`, `fit`, `key`, `loops`, `path`, `rectify`, `resize` and
+- [x] Make the internal modules `pub(crate)`: `blocks`, `fit`, `key`, `loops`, `path`, `rectify`, `resize` and
   `window`, unless a caller outside the crate needs one — files: `src/lib.rs`
-- [ ] Keep public what the callers use or a public signature names. The callers are the command line
+- [x] Keep public what the callers use or a public signature names. The callers are the command line
   (`src/main.rs`), `web/`, `fuzz/` and `tests/`. Where a public signature names an internal type, re-export it
   from a public module; the compiler's private-in-public errors give the list.
-- [ ] `#![forbid(unsafe_code)]`: kento has no unsafe code of its own.
+- [x] `#![forbid(unsafe_code)]`: kento has no unsafe code of its own.
 - Acceptance: `cargo build`, `cargo test`, `cargo clippy` on the root, on `web/` for `wasm32-unknown-unknown` and
   on `fuzz/` all pass, with the stage hashes unchanged.
 
-## Stage 3 — The documentation   [not started]
+## Stage 3 — The documentation   [current]
 Suggested model: Opus 5.5 for the crate-level docs, which a stranger reads first; Sonnet 5.5 could write the item
 comments once the public list is settled.
 
@@ -93,6 +93,19 @@ Suggested model: Sonnet 5.5: settled text and one CI step.
   warns that each integration test in `tests/` is left out, as `include` means it to be. The unit tests that read
   `tests/fixtures/` with `include_bytes!` are compiled only under `cfg(test)`, so the package builds, but
   `cargo test` from the package alone doesn't: the repository is where the tests run.
+- 2026-12-19, Stage 2 — The eight modules are crate-private. Outside them, the command line's test named
+  `fit::Work` and `fit::Times` through `trace::Effort`, now re-exported as `trace::Work` and `trace::Times`, and
+  `tests/schema.rs` read `window::MOST_WINDOW`, now `settings::MOST_WINDOW`, the bound the settings check.
+  `-W unnameable_types` found three more of `fit`'s types reachable through `trace::traced`, `found`, `refitted`
+  and `Found`, which only the crate calls: they are `pub(crate)` now. `fit::outline`, `path::path_data` and
+  `fit::Allowance::unlimited` were left with only the unit tests calling them, so they are `cfg(test)`.
+  `#![forbid(unsafe_code)]` is in `src/main.rs` too.
+- 2026-12-19, Stage 2 — Changelog: Changed, the modules no longer public, in this stage's commit rather than
+  Stage 4's, as the changelog's rule asks.
+- **Recorded checks**, on the working tree after Stage 2 (committed as the next commit after 9be15d1):
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo clippy` on `fuzz/`, on `web/` for
+  `wasm32-unknown-unknown` and on the root for `wasm32-wasip2`: all pass. `cargo test`: 322 pass, stage hashes
+  unchanged. `-W unnameable_types -W private_interfaces -W private_bounds` on the library: no warnings.
 
 ## Decisions
 - 2026-12-19 — One crate for the library and the command line, not two — because the command line is a thin

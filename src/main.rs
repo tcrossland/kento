@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 use std::ffi::{OsStr, OsString};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -1579,11 +1581,11 @@ mod tests {
             loops: 3,
             longest: 120,
             points: 200,
-            work: kento::fit::Work {
+            work: kento::trace::Work {
                 skeleton: 400,
                 fit: 9000,
             },
-            times: kento::fit::Times {
+            times: kento::trace::Times {
                 corners: std::time::Duration::from_micros(1500),
                 fit: std::time::Duration::from_millis(25),
             },
