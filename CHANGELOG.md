@@ -4,6 +4,8 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-19
+
 ### Added
 
 - A gallery, [tcrossland.github.io/kento/docs](https://tcrossland.github.io/kento/docs/), of public-domain paintings and prints beside kento's traces of them at four levels of detail, with each trace's size and scores.
@@ -11,7 +13,7 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ### Changed
 
-- `kento --help` lists the commands a line each, and `kento help <command>` or `kento <command> --help` gives one with its options; a mistake prints the command's usage alone. A bare `kento` now prints the usage and exits 2, where it printed the help and exited 0.
+- `kento --help` lists the commands a line each, and `kento help <command>` or `kento <command> --help` gives one with its options; a mistake prints the command's usage alone. A bare `kento` now prints the usage and exits 2, where it printed the help and exited 0; under `--errors json` it is refused as JSON, of kind `usage`.
 - The library's internal modules are no longer public: `blocks`, `fit`, `key`, `loops`, `path`, `rectify`, `resize` and `window`. `trace` re-exports what callers used of `fit`: `Work`, `Times` and the work limits such as `MOST_VISITS`; `settings` re-exports `window::MOST_WINDOW`.
 
 ## [0.4.0] - 2026-12-19
@@ -75,7 +77,8 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - A `curves.focus` box with no area, its left not left of its right or its top not above its bottom, is refused.
 - Each release carries `kento.wasm`, kento built for WebAssembly (`wasm32-wasip2`), and its SHA-256 in `kento.wasm.sha256`.
 
-[Unreleased]: https://github.com/tcrossland/kento/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/tcrossland/kento/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/tcrossland/kento/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/tcrossland/kento/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/tcrossland/kento/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/tcrossland/kento/compare/v0.1.0...v0.2.0

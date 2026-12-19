@@ -731,7 +731,8 @@ which is pure Rust.
   kento's dependencies; CI checks that its `Cargo.lock` pins kento's own versions of the crates they share, and
   says how to remake it after a release or a dependency update. `.github/workflows/fuzz.yml` pins the nightly
   compiler and cargo-fuzz's version. It fuzzes each target for five minutes every Monday and Thursday, on a pull
-  request that changes the fuzzing, and on a run started by hand, seeded with `tests/fixtures/` and the
+  request that changes the fuzzing (a release's version bump in `fuzz/Cargo.lock` alone doesn't count), and on a
+  run started by hand, seeded with `tests/fixtures/` and the
   minimised corpus earlier runs grew, and uploads the input that failed. Inputs are bounded by the largest seed,
   so the file-size refusals are left to the unit tests. To fuzz one target for five minutes locally, from the
   repository's root:
