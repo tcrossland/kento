@@ -1,0 +1,80 @@
+# Plan: a bench and a gallery of public-domain artworks   (approved 2026-12-19)
+
+**Status:** Stages 1 and 2 done but for their review (2026-12-19)
+
+## Goal
+
+kento traced on real artworks, not only its test pictures: a bench that times kento and records its traces'
+sizes and scores, and a gallery that shows each scan beside its traces. The artworks are the public-domain ones
+comic-spec traces, with comic-spec's own settings for each, so every trace can be checked against the one
+comic-spec has committed. No original goes into git: each is fetched from its museum, checked against its
+SHA-256 and cached under `target/`.
+
+## Out of scope
+
+- The works comic-spec traces that are in copyright (soup-can, aneto-caldo, avecrem), the Yoshida prints whose
+  term may still run in the United States (taj-mahal-mist, hirosaki-castle, yomei-gate, toshogu-shrine), and
+  pop-mona, which has no URL.
+- Timings on the gallery: CI machines vary, so the site shows only what is the same everywhere.
+- A quality score for VTracer's output: `kento score` reads traces, not SVG.
+
+---
+
+## Stage 1 — The bench   [done]
+Suggested model: Opus 5.5. The export reads comic-spec's code, and a wrong reading shows only as a hash that
+doesn't match.
+
+- [x] `bench/export.py` writes `bench/settings/<artwork>-<level>.json` (four levels each) and
+  `bench/artworks.json` from comic-spec's `trace_art.py`, `artworks.toml` and art README at one commit, as
+  `tests/fixtures/curves/make.py` imports trace_art.py — files: `bench/export.py`, `bench/settings/`,
+  `bench/artworks.json`
+- [x] `bench/originals.py` fetches and checks each original; `bench/run.py` times `kento trace` on each, and
+  records bytes, scores and whether the trace matches comic-spec's; `--vtracer` times VTracer on the same
+  picture — files: `bench/originals.py`, `bench/run.py`
+- [x] `bench/README.md`: what is measured, how to run and re-export, each artwork's source and licence
+- Acceptance: every one of the traces has comic-spec's committed SHA-256. A full run's table is recorded under
+  Deviations.
+
+## Stage 2 — The gallery   [done]
+Suggested model: Opus 5.5 for the site's look; Sonnet 5.5 could write the generator.
+
+- [x] A Zensical site in `site/`, pinned with hashes; `bench/gallery.py` generates each artwork's page and
+  pictures into `target/site/` (the scan by `kento rectify`, each level's trace by `kento trace` and `kento svg`,
+  bytes and scores, the settings to open in the tracing page, the credits) — files: `site/`, `bench/gallery.py`
+- [x] `page.yml` builds the site into the page's artifact under `docs/`; a `gallery` job in `ci.yml` builds it on
+  every pull request, the originals cached by the manifest's hash — files: `.github/workflows/`
+- [x] The README, the tracing page's footer and CLAUDE.md link or name it; CHANGELOG gains it under Unreleased
+- Acceptance: `zensical build --strict` passes locally and in CI; the gallery looks right at desktop width and at
+  375 px; an original and a settings file opened in the tracing page give the gallery's trace.
+
+---
+
+## Deviations
+
+- **19 artworks, not 20.** The approved plan's count was wrong; its own list names 19. Four levels each give 76
+  settings files.
+- **The export reads comic-spec's commit itself.** `export.py` takes a checkout and a commit and reads every file
+  with `git show`, in place of three extracted files. trace_art.py reads `artworks.toml` beside it when loaded, so
+  both are written to `target/comic-spec/<commit>/scripts/` first. CC0 1.0 counts as public domain (the Takiyasha
+  sheets), and a section that refers to another ("as for `great-wave.jpg`") is followed.
+- **page.yml has no cache of the originals.** Its build is made from the commit and pinned inputs only, as its
+  comment says; each original is fetched and checked against its SHA-256. CI's gallery job caches them.
+- **The tracing page opens the original, not the scan.** The scan is already rectified, so the settings would
+  rectify it twice. Each artwork's page says to save the museum's original and open it with a level's settings.
+  Opening it by address fails for the Met: its GET has no CORS header (its HEAD does).
+- **No timings on the site, and no page on how the bench works:** the site links `bench/README.md`, so the bench
+  is described in one place.
+- **Recorded checks**, on the branch's working tree at cf53758 plus the uncommitted changes:
+  - `python3 -I -B bench/export.py ../comic-spec origin/main` (comic-spec f4e0f8b): 19 artworks, 76 settings files.
+  - `python3 -I -B bench/run.py --repeat 1`: 76 traces, every one comic-spec's committed trace byte for byte.
+  - `python3 -I -B bench/run.py` (`--repeat 3`) on an Apple M2: 76 of 76 the same, 83.8 s at best in all. Each
+    artwork's four levels are within 0.06 s of each other: from 0.32 s (grande-jatte-study, 2.6 megapixels) to
+    3.06 s (sailing-boats-night, 125 megapixels).
+  - `--vtracer` with a missing path is refused with exit 2; VTracer isn't installed, so its timing is untested.
+  - `cargo build --release`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`:
+    all pass (318 tests), no Rust changed.
+  - `python3 -I -B bench/gallery.py` (1 min 44 s), then `zensical build --strict`: no issues, 23 MB.
+  - In the browser pane, the page and the gallery served together as Pages serves them: the index's grid and an
+    artwork's page at desktop width and at 375 px, no overflow, no console errors from the gallery; the Great
+    Wave's original and `great-wave-low.json` opened in the tracing page gave an SVG with the gallery's SHA-256
+    (`d8ca2832…`).
