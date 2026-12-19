@@ -39,3 +39,10 @@ Stage 6 (claude/curves-hookup, b1ab971, 2026-12-16): release.yml, local `.github
   assets after publish would fail.
 - A workflow's token-in-build-job and upload-recovery points came from /code-review; tag-triggered workflows can't
   be run before the first release, so say so in the report.
+
+CI `stable` job (PR 61, 2026-12-19): RUSTUP_TOOLCHAIN=stable over rust-toolchain.toml. Verified from the run log
+(`gh run view --job <id> --log`, filter the "Downloaded" noise): the install step printed rustc 1.100.1 and the
+release tests (259 + 21 unit, 26 curves, 10 stages) ran on it. Branch protection on main requires only `test` x2 and
+`wasm`; `stable`, `web`, `gallery` are advisory (`gh api repos/<o>/<r>/branches/main/protection`). The version check
+`rustc --version` = `rustc +stable --version` is sound: if the env var were ignored the pin would differ from stable.
+Local `stable` toolchain can lag the runner's (1.100.0 here vs 1.100.1), so a local run may not test the new compiler.

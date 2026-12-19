@@ -80,6 +80,43 @@ jobs:
       - name: Test, release build
         run: cargo test --locked --release   # the binary users run, so the hashes are of its output
 
+  stable:
+    # rust-toolchain.toml pins the compiler the other jobs use, but the README promises the same bytes from any
+    # Rust from 1.100 on, and `cargo install` doesn't read the pin. This job builds with the latest stable Rust in
+    # its place and holds it to the same stages.sha256 and expected files. It runs the tests alone: a newer
+    # clippy's new lints are no change in what kento writes. If it fails where the test job passes, a newer
+    # compiler changed the output, and that is a bug in kento's arithmetic, not a reason to pin harder.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    env:
+      CARGO_INCREMENTAL: 0
+      RUSTUP_TOOLCHAIN: stable   # rustup takes this over rust-toolchain.toml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the latest stable Rust, and check it is the compiler in use, not the pinned one
+        id: rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          version=$(rustc --version)
+          echo "$version"
+          test "$version" = "$(rustc +stable --version)"
+          # for the cache key: the version and commit, without the spaces and brackets
+          echo "key=$(echo "$version" | tr -c 'A-Za-z0-9.\n' '-')" >> "$GITHUB_OUTPUT"
+      - name: Cache Cargo's downloads and the dependencies' builds
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: cargo-stable-${{ runner.os }}-${{ steps.rust.outputs.key }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-stable-${{ runner.os }}-
+      - name: Test, release build
+        run: cargo test --locked --release
+
   wasm:
     # wasm32-wasip2 fixes integer and IEEE 754 float semantics and compiles libm in, so it tests the same-bytes
     # claim on a machine unlike the others: a 32-bit usize, no SIMD in zune-jpeg, and no maths from the platform.
