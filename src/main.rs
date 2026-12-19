@@ -2073,6 +2073,8 @@ mod tests {
 
     #[test]
     fn every_line_of_help_fits_80_columns() {
+        // synopsis_lines slices each line at its seventh byte
+        assert!(SYNOPSIS.is_ascii());
         let mut texts = vec![SYNOPSIS.to_string(), overview()];
         texts.extend(COMMANDS.iter().map(help_of));
         for text in &texts {
