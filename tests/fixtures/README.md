@@ -31,6 +31,38 @@ same hashes must come out on every platform CI runs on; that is the test that ke
   - `magick great-wave.jpg -resize 201x -colorspace Gray -strip great-wave-grey.jpg`: one grey channel, 9,849
     bytes, SHA-256 `712870a37c6680310e9050abad88068d92f919ccee7ec763e00e172e0021c232`.
 
+## great-wave-422.jpg, great-wave-cmyk.jpg and great-wave-restart.jpg
+
+JPEGs that take zune-jpeg's other upsampling, colour and entropy-decoding paths.
+
+- **Work, source and licence:** as `great-wave.jpg`.
+- **Files:** made from `great-wave.jpg` with ImageMagick 7.1.2-38 and libjpeg-turbo 3.2.2's `jpegtran`, all
+  201 × 135, baseline:
+  - `magick great-wave.jpg -resize 201x -sampling-factor 2x1 -strip great-wave-422.jpg`: 4:2:2 chroma, 12,267
+    bytes, SHA-256 `862fcadae096b44029db9882bf9709b373f0464646c1568328ed2b12dec9a1d4`.
+  - `magick great-wave.jpg -resize 201x -colorspace CMYK -strip great-wave-cmyk.jpg`: four channels with an Adobe
+    marker that says YCCK, 18,019 bytes, SHA-256
+    `739b572e42b2dd8fbccdc82b8921f9695362f26de255ef106179b151132b1555`.
+  - `magick great-wave.jpg -resize 201x -sampling-factor 2x2 -strip w420.jpg`, then
+    `jpegtran -restart 3B -copy none w420.jpg > great-wave-restart.jpg`: 4:2:0 with a restart marker every three
+    MCUs, so the intervals don't line up with the rows, 11,858 bytes, SHA-256
+    `db8db96ff9b3cb46bfa1ae5b802b07bfc194f6c26a195289e97157efef49aac8`. `w420.jpg` isn't kept.
+
+## great-wave-16.png, great-wave-alpha.png and great-wave-grey.png
+
+PNGs of the kinds `image` converts to 8-bit RGB each its own way.
+
+- **Work, source and licence:** as `great-wave.jpg`.
+- **Files:** made with ImageMagick 7.1.2-38:
+  - `magick great-wave.jpg -resize 160x -depth 16 -strip great-wave-16.png`: 16-bit RGB, 160 × 107, resized at 16
+    bits so most samples aren't an 8-bit value widened. 94,560 bytes, SHA-256
+    `fcf27a69aec70a9a760054d15e5886f7619633c70e7e97f20a174a45c8e99a71`.
+  - `magick great-wave-crop.png -alpha set -channel A -fx 'i/w' +channel -strip great-wave-alpha.png`: 8-bit RGBA,
+    160 × 120, its alpha rising from transparent at the left edge. 29,677 bytes, SHA-256
+    `5ad4abe4d67f5ce4de833e95d899cf0ee6a5953f5b62403a8c6d0e3d385dad05`.
+  - `magick great-wave-crop.png -colorspace Gray -strip great-wave-grey.png`: 8-bit grey, 160 × 120, 10,782 bytes,
+    SHA-256 `f0e82a3b86f6f1019ee4b71476961d74296d8433aa2e4ac05d37db175b83b710`.
+
 ## too-wide.jpg
 
 - **Made for the tests**, not from an artwork: `magick -size 20000x10 xc:gray -strip too-wide.jpg`, a grey JPEG
