@@ -153,6 +153,8 @@ Suggested model: Sonnet 5.5: settled text and one CI step.
   option it relies on itself.
 
 ## Corrections
+- 2026-12-19 — The plan was offered to start at once, where the maintainer wanted it saved to the local notes
+  first and nothing started; saved, then started on request.
 - 2026-12-19 — The Decision on pinning said a dependent needing another version of a pinned crate gets two copies;
   Cargo refuses to resolve instead. `/code-review` caught it on PR 62; the Decision, README and crate docs were
   corrected before merge.

@@ -121,3 +121,6 @@ Suggested model: Opus 5.5 for the site's look; Sonnet 5.5 could write the genera
   - On the next commit, `originals.fetched` against a server on localhost: a short body and a reset each failed
     three times, a 404 once, and two 503s then a good body succeeded on the third try. Then `bench/gallery.py`
     (all 19) and `zensical build --strict`: no issues; both workflows parse.
+
+## Corrections
+- 2026-12-20 — retro: 0 escaped of 3 fixes since ad8b393, up to b2be467
