@@ -4,12 +4,14 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-19
+
 ### Added
 
 - `kento score` takes several traces of one original, printing a line of JSON for each and decoding and rectifying the original once.
 - `kento score --diff <picture.pgm>` writes where a trace differs from its original, as distances in CIELAB on a fixed scale.
 - `kento compare <a.json> <b.json> -o <picture.ppm>` shows where two traces differ, as comic-spec's `--diffs` pictures do, and prints the pixels that differ and their share.
-- A page in the browser, [tcrossland.github.io/kento](https://tcrossland.github.io/kento/), that traces a picture with kento's library on the visitor's machine. It shows the trace beside the picture, where they differ and the scores, and gives the SVG, the settings and the commands that make the same SVG.
+- A page in the browser, [tcrossland.github.io/kento](https://tcrossland.github.io/kento/), that traces a picture with kento's library on the visitor's machine. It shows the trace beside the picture, where they differ and the scores, and gives the SVG, the settings and the commands that make the same SVG. It also opens a settings file, so settings written elsewhere can be tuned by eye.
 
 ## [0.3.0] - 2026-12-17
 
@@ -63,7 +65,8 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - A `curves.focus` box with no area, its left not left of its right or its top not above its bottom, is refused.
 - Each release carries `kento.wasm`, kento built for WebAssembly (`wasm32-wasip2`), and its SHA-256 in `kento.wasm.sha256`.
 
-[Unreleased]: https://github.com/tcrossland/kento/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/tcrossland/kento/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/tcrossland/kento/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/tcrossland/kento/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/tcrossland/kento/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/tcrossland/kento/releases/tag/v0.1.0
