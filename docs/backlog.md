@@ -11,11 +11,11 @@ outcome to CHANGELOG.md (Unreleased), then delete the line here. Now names the
 active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
+- [Starter settings](plans/starter-settings.md)
 
 ## Next
 
 ### Unscheduled
-- A trace with no settings file: `kento init <original> -o settings.json` writes starter settings, the frame from the picture and the inks from `kento survey`, as the page already does when it opens a picture (`open()` in `web/page/main.js`); `kento trace <original> -o out.svg` runs on those settings without the file, and writes SVG when the output ends in `.svg` — feat — value: H, effort: M — why now: the settings file is the first thing that stops a newcomer, and every general tracer runs on a picture alone. The starter settings must be the same bytes everywhere, as `survey` already is, and the page's way of choosing them should move into the crate so both agree
 - A speed comparison with VTracer on the gallery's pictures, in `bench/README.md` or the gallery, with what it leaves out — chore — value: M, effort: L — why now: `bench/run.py --vtracer` already times both; one pass on an Apple M2 (recorded in the bench's archived plan) took kento 84.2 s and VTracer 157.0 s for the 76 traces, and VTracer's time leaves out the decoding and rectifying kento's includes
 - Installing without Wasmtime or Rust: native binaries for macOS, Linux and Windows on each release, a Homebrew formula, a PyPI package that runs `kento.wasm` through wasmtime as comic-spec does, and an npm package from the web crate — chore — value: H, effort: M — why now: after crates.io, these reach people with no Rust toolchain; the stage hashes already hold the native builds to the same bytes, so this is mostly release-workflow work
 - Centreline strokes: a thin line traced along its middle as one stroked path with a width, in place of two filled edges, with its curves and joins fitted — feat — value: M, effort: H — why now: when comic-spec takes up its item for centrelines, which waits on kento; it extends the trace's format (ADR 0001), so it needs a new schema version and an ADR. comic-spec's version 2 is graded layers (a `grade` where other layers have a `fill`), so a stroke needs version 3 whichever comes first; the graded layers below can follow it, or share its plan as an earlier stage
