@@ -1,9 +1,9 @@
 name: Fuzz
 
 # kento's untrusted readers, fuzzed for five minutes each, twice a week, on a pull request that changes the
-# fuzzing, and when started by hand. A crash, a timeout or memory past the limit fails the run, and the input
-# that did it is uploaded. Other pull requests only lint the targets (ci.yml), since fuzzing needs a nightly
-# compiler and minutes a target.
+# fuzzing (not a release's version bump in fuzz/Cargo.lock alone), and when started by hand. A crash, a timeout
+# or memory past the limit fails the run, and the input that did it is uploaded. Other pull requests only lint
+# the targets (ci.yml), since fuzzing needs a nightly compiler and minutes a target.
 on:
   schedule:
     # twice a week, so the corpus cache is read again before GitHub evicts it after seven days unread
@@ -11,6 +11,8 @@ on:
   pull_request:
     paths:
       - "fuzz/**"
+      # a release raises kento's version here; a dependency bump is fuzzed by the schedule, as the root lockfile's is
+      - "!fuzz/Cargo.lock"
       - ".github/workflows/fuzz.yml"
   workflow_dispatch:
 
