@@ -80,7 +80,9 @@ pub(crate) struct Layer {
 /// What `drawn` made: the trace in colour, or one layer's coverage.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Picture {
+    /// Every layer laid over the one below.
     Colour(Rgb),
+    /// One layer's coverage, from 0 to 255 a pixel.
     Mask(Grey),
 }
 

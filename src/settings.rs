@@ -28,6 +28,8 @@ pub const MOST_SETTINGS_FILE: u64 = 1 << 20;
 /// have (`decode::MOST_PIXELS`), as the pixel work holds several pictures of these sizes at once.
 pub const MOST_SIZE_PIXELS: u64 = 100_000_000;
 
+/// The settings for tracing one artwork, as `schema/settings.schema.json` defines their JSON. Read them with
+/// [`parse`], which checks them.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
@@ -92,6 +94,7 @@ impl Ink {
     }
 }
 
+/// The colour space a pixel's nearest ink is found in.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 pub enum Space {
     /// Nearest by distance in sRGB's own values.
@@ -102,6 +105,7 @@ pub enum Space {
     Oklab,
 }
 
+/// How the original becomes the flat picture: cropped, pulled square and levelled, each only if asked.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rectify {
@@ -134,6 +138,7 @@ impl Default for Rectify {
     }
 }
 
+/// A photograph taken at an angle, pulled square.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Corners {
@@ -143,11 +148,13 @@ pub struct Corners {
     pub size: [u32; 2],
 }
 
+/// How the picture is sorted into inks: the ink grid's size and its smoothing.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Blocks {
-    /// The size the inks are sorted at.
+    /// The width the inks are sorted at.
     pub width: u32,
+    /// The height the inks are sorted at.
     pub height: u32,
     /// The median window before the inks are mapped, odd; 0 is none.
     pub median: u32,
@@ -159,6 +166,7 @@ pub struct Blocks {
     pub only: Vec<Only>,
 }
 
+/// An ink kept to boxes.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Only {
@@ -168,11 +176,13 @@ pub struct Only {
     pub boxes: Vec<[f64; 4]>,
 }
 
+/// How the picture is read for the line and the spray: the key grid's size and its windows.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Key {
-    /// The size the line and the spray are found at.
+    /// The width the line and the spray are found at.
     pub width: u32,
+    /// The height the line and the spray are found at.
     pub height: u32,
     /// A median window before the line is looked for, odd; 0 is none.
     #[serde(default)]
@@ -181,6 +191,7 @@ pub struct Key {
     pub window: u32,
 }
 
+/// The line: the pixels darker than their neighbourhood.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Line {
@@ -188,6 +199,7 @@ pub struct Line {
     pub threshold: f64,
 }
 
+/// The spray: the pixels lighter than their neighbourhood, on some inks only.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Spray {
@@ -249,7 +261,9 @@ pub struct Focus {
 pub struct Over {
     /// The colour it is drawn in.
     pub fill: Ink,
+    /// How far a curve may stray from the edge of the mask, in the key's pixels.
     pub tolerance: f64,
+    /// The area under which a patch, or a hole, is left out, in the key's pixels.
     pub min_area: f64,
     /// The area a patch in the focus is kept from, `min_area` if that is smaller, whatever the coarseness.
     /// Without it or `speck`, `min_area` over the focus's `detail` squared.

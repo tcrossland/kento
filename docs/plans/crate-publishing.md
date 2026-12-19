@@ -1,6 +1,6 @@
 # Plan: kento on crates.io   (approved 2026-12-19)
 
-**Status:** in progress — Stage 3 of 4
+**Status:** in progress — Stage 4 of 4
 
 ## Goal
 
@@ -59,17 +59,17 @@ Suggested model: Opus 5.5: deciding what stays public is a SemVer promise.
 - Acceptance: `cargo build`, `cargo test`, `cargo clippy` on the root, on `web/` for `wasm32-unknown-unknown` and
   on `fuzz/` all pass, with the stage hashes unchanged.
 
-## Stage 3 — The documentation   [current]
+## Stage 3 — The documentation   [done]
 Suggested model: Opus 5.5 for the crate-level docs, which a stranger reads first; Sonnet 5.5 could write the item
 comments once the public list is settled.
 
-- [ ] `#![warn(missing_docs)]`, and a doc comment on each public item that lacks one: one or two sentences, as
+- [x] `#![warn(missing_docs)]`, and a doc comment on each public item that lacks one: one or two sentences, as
   the rest of the code is written — files: `src/`
-- [ ] The crate-level docs gain a short `no_run` example: read settings and an original, trace, and write the SVG.
+- [x] The crate-level docs gain a short `no_run` example: read settings and an original, trace, and write the SVG.
 - Acceptance: `cargo doc --no-deps` gives no warnings; the front page and its list of modules read well to
   someone who has never seen kento.
 
-## Stage 4 — README, CI and changelog   [not started]
+## Stage 4 — README, CI and changelog   [current]
 Suggested model: Sonnet 5.5: settled text and one CI step.
 
 - [ ] The README's relative links become absolute `https://github.com/tcrossland/kento/blob/main/...` links, and
@@ -106,6 +106,17 @@ Suggested model: Sonnet 5.5: settled text and one CI step.
   `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `cargo clippy` on `fuzz/`, on `web/` for
   `wasm32-unknown-unknown` and on the root for `wasm32-wasip2`: all pass. `cargo test`: 322 pass, stage hashes
   unchanged. `-W unnameable_types -W private_interfaces -W private_bounds` on the library: no warnings.
+- 2026-12-19, Stage 3 — Two more of `trace`'s types, `Tracing` and `Traced`, are crate-private: only the
+  crate's own functions take or give them. The curve stage's four limits are re-exported as `trace::MOST_VISITS`,
+  `MOST_POINTS`, `MOST_TRACE_BYTES` and `MOST_STAGE_BYTES`, since `error::Limit`'s docs name them and a caller
+  may want them; `Error::Work`'s docs pointed at the now-private `fit::Allowance::run`.
+- 2026-12-19, Stage 3 — 58 public items lacked docs once Stage 2 had narrowed the API, not 73. The crate-level
+  docs are rewritten for a reader new to kento: what it takes and gives, a `no_run` example (read the settings,
+  trace, write the SVG), the two stages, the measures, and the same-bytes promise within one release.
+- **Recorded checks**, on the working tree after Stage 3: `cargo doc --no-deps` with `-W missing_docs` gives no
+  warnings; the doctest compiles and passes; `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`
+  pass. The front page lists the modules `decode`, `draw`, `error`, `measure`, `netpbm`, `raster`, `score`,
+  `settings`, `survey`, `svg` and `trace`.
 
 ## Decisions
 - 2026-12-19 — One crate for the library and the command line, not two — because the command line is a thin

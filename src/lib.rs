@@ -1,19 +1,40 @@
-//! kento: a tracer that turns a scanned artwork into flat vector shapes, byte-identical on every machine.
+//! kento traces a scanned artwork into flat vector shapes, and gives the same bytes on every machine.
 //!
-//! The pixel stage, `pixels`, makes the ink grid, the line and the spray. Every image operation is kento's own
-//! code, so its arithmetic is the same on every platform. Decoding is the exception: it goes through zune-jpeg and
-//! `image` (`decode`), and the tests check its output on each platform CI runs on.
+//! It takes the settings, JSON that names the inks, the sizes to work at and how closely to trace, and the bytes of
+//! a JPEG or PNG original. [`trace()`] gives the trace: one line of JSON with a layer for each ink, each layer an
+//! SVG path filled even-odd. [`svg::svg`] writes a trace as an SVG document. The repository's
+//! `schema/settings.schema.json` and `schema/trace.schema.json` define both forms of JSON.
 //!
-//! The curve stage, `curves`, makes a trace from those grids: it reads and checks them, finds each layer's loops
-//! (`loops`), fits cubics to them (`fit`), writes those as SVG path data (`path`) and lays the layers out as JSON
-//! (`trace`).
+//! ```no_run
+//! let settings = kento::settings::parse(&std::fs::read_to_string("settings.json")?)?;
+//! let trace = kento::trace(std::fs::read("original.jpg")?, &settings)?;
+//! std::fs::write("trace.svg", kento::svg::svg(trace.as_bytes())?)?;
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 //!
-//! `trace` runs the two in turn on one original, the grids passed from one to the other in memory.
+//! # Two stages
 //!
-//! `picture` is the original rectified and resized to any size, without sorting it: the reference a trace is
-//! measured against.
+//! [`trace()`] runs two stages, which the `kento` command line can also run one at a time:
+//!
+//! - [`pixels`] decodes the original ([`decode`]), rectifies it, and sorts it into the ink grid, and the line and
+//!   the spray if the settings ask for them.
+//! - [`curves`] traces those grids: it finds each layer's loops, fits cubics to them, and writes the layers as
+//!   JSON.
+//!
+//! Beside them are the measures that guide a choice of settings: [`picture`], the original rectified and resized
+//! to any size, the reference a trace is measured against; [`score()`], how far a trace is from it; [`survey()`],
+//! a first palette; and [`measure()`], what kind of picture an original is.
+//!
+//! # The same bytes everywhere
+//!
+//! Every image operation after decoding is kento's own code: integer arithmetic per pixel, and floats only where
+//! IEEE 754 fixes the result, with `libm` in place of the platform's maths, in the same order on every machine.
+//! The crates that decide the decoded pixels and the floats, `image`, `zune-jpeg` and `libm`, are each pinned to
+//! one version, so a build outside kento's lockfile gives the same bytes too. The promise holds within one release
+//! of kento: a later release may trace the same original differently.
 
 #![forbid(unsafe_code)]
+#![warn(missing_docs)]
 
 pub(crate) mod blocks;
 pub mod decode;
@@ -71,7 +92,9 @@ pub struct Curved {
 /// only when a caller wants it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stages {
+    /// Keep what each step made, as `--stages` writes it.
     Kept,
+    /// Make only the stage's outputs.
     Skipped,
 }
 

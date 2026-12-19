@@ -12,12 +12,14 @@ use crate::loops::{self, HalfPixels};
 use crate::path::write_path;
 use crate::raster::Grey;
 
+/// The curve stage's work limits, for one run across all its layers.
+pub use crate::fit::{MOST_POINTS, MOST_STAGE_BYTES, MOST_TRACE_BYTES, MOST_VISITS};
 /// What fitting a layer took, as `Effort` gives it.
 pub use crate::fit::{Times, Work};
 
 /// How one grid's pixels are traced. Areas and tolerances are in the grid's pixels.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Tracing {
+pub(crate) struct Tracing {
     /// How far a curve may stray from the edge of the pixels.
     pub tolerance: f64,
     /// The area under which a patch, or a hole, is left out.
@@ -64,7 +66,7 @@ impl Tracing {
 
 /// What one grid at one level came to.
 #[derive(Debug, Clone)]
-pub struct Traced {
+pub(crate) struct Traced {
     /// The path data, to be filled even-odd.
     pub d: String,
     /// The text of each loop, of its sharp corners and of its cubics, a line a loop: every loop, whether or not it
@@ -79,12 +81,16 @@ pub struct Traced {
 /// those the trace leaves out too, and counted.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Effort {
+    /// The loops fitted.
     pub loops: u64,
+    /// The longest of them, in points.
     pub longest: usize,
     /// The points of the loops whose middles were found: what the run holds grows with them.
     pub points: u64,
-    pub work: fit::Work,
-    pub times: fit::Times,
+    /// The points visited finding the corners and fitting the runs between them.
+    pub work: Work,
+    /// The time that took, or zero if it wasn't timed.
+    pub times: Times,
 }
 
 /// The pixels of `grid` valued `level` or more, traced: a subpath per patch and per hole, those under the least

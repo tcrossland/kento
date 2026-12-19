@@ -4,16 +4,22 @@
 /// A picture of 8-bit sRGB pixels, a row at a time, three bytes a pixel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rgb {
+    /// Its width in pixels.
     pub width: u32,
+    /// Its height in pixels.
     pub height: u32,
+    /// Red, green and blue for each pixel: `width × height × 3` bytes.
     pub data: Vec<u8>,
 }
 
 /// A picture of one byte a pixel, a row at a time: grey, an ink's index, or a mask of 0 and 1.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Grey {
+    /// Its width in pixels.
     pub width: u32,
+    /// Its height in pixels.
     pub height: u32,
+    /// A byte for each pixel: `width × height` bytes.
     pub data: Vec<u8>,
 }
 
