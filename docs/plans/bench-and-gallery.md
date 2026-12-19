@@ -99,3 +99,25 @@ Suggested model: Opus 5.5 for the site's look; Sonnet 5.5 could write the genera
   x86_64 and aarch64. It lowered the deploy-timeout finding to a Suggestion: about 10–12 minutes against 20 is
   likely, but the first run should be watched. Of its Suggestions, the docstring no longer claims nothing is
   written on a failure, and `web/.gitignore` ignores `page/docs/`.
+- **Re-run of the review, 2026-12-19,** on 01e3dba..d126684 at thorough depth. `/code-review high` found no
+  important issues. `minnel:code-reviewer` (Sonnet, high effort, 1 min 14 s, 47,173 tokens) found no Critical
+  issues and confirmed the three fixes. It rated three new Warnings, fixed after it (no further re-run is due):
+  - **The workflows' comments still said each trace is held to comic-spec's.** They now say it is compared, and
+    a trace that differs is noted on its page. No workflow runs `bench/run.py`, so the check that fails on a
+    difference is a manual one, run before re-exporting or releasing.
+  - **The retry missed a connection reset or a short body, and retried a 404.** Now `read()` is inside the try,
+    `OSError` and `http.client.HTTPException` are retried, a short body counts as a failed try through its hash,
+    and a refusal below 500 other than 408 or 429 isn't retried.
+  - **The checks after the fixes weren't recorded:** they are below.
+
+  It also suggested that the page's note on a differing trace name no cause. The note now reads "This trace
+  differs from the one comic-spec has committed for these settings."
+- **Checks after the review's fixes**, on d126684's tree and then the next commit's:
+  - On d126684, `python3 -I -B bench/gallery.py` (all 19) and `zensical build --strict`: no issues. The built
+    index has `alt="Study for &quot;A Sunday on La Grande Jatte&quot;, traced"`.
+  - On d126684, with great-wave low's hash altered in the manifest: a stderr warning, exit 0 and the note on
+    the page; the manifest was then restored, and git shows it unchanged.
+  - On d126684, a cached original truncated by hand was hashed, fetched again, and then matched.
+  - On the next commit, `originals.fetched` against a server on localhost: a short body and a reset each failed
+    three times, a 404 once, and two 503s then a good body succeeded on the third try. Then `bench/gallery.py`
+    (all 19) and `zensical build --strict`: no issues; both workflows parse.

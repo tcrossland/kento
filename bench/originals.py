@@ -1,6 +1,7 @@
 """The bench's artworks and their originals: the manifest `export.py` writes, and each original fetched once from
 its museum into `target/bench/originals/`, kept under its SHA-256 and refused if it has another."""
 import hashlib
+import http.client
 import json
 import time
 import urllib.error
@@ -37,17 +38,28 @@ def sha256(path: Path) -> str:
 
 
 def fetched(art: dict) -> bytes:
-    """The original's bytes from its museum, tried up to `TRIES` times."""
+    """The original's bytes from its museum, with the SHA-256 the manifest records. A dropped connection, a short
+    body, a server error or a wrong hash is tried again, up to `TRIES` times; a refusal such as a 404 is not."""
     request = urllib.request.Request(art["url"], headers={"User-Agent": AGENT})
     for attempt in range(1, TRIES + 1):
         try:
             with urllib.request.urlopen(request, timeout=120) as response:
-                return response.read(MOST_BYTES + 1)
-        except (urllib.error.URLError, TimeoutError) as e:
-            if attempt == TRIES:
+                data = response.read(MOST_BYTES + 1)
+            if len(data) > MOST_BYTES:
+                raise SystemExit(f"{art['name']}: {art['url']} is over {MOST_BYTES} bytes")
+            digest = hashlib.sha256(data).hexdigest()
+            if digest == art["sha256"]:
+                return data
+            failed = f"it has SHA-256 {digest}, not {art['sha256']}"
+        except urllib.error.HTTPError as e:
+            if e.code < 500 and e.code not in (408, 429):
                 raise SystemExit(f"{art['name']}: {art['url']} can't be fetched: {e}")
+            failed = str(e)
+        except (OSError, http.client.HTTPException) as e:   # URLError, a timeout or reset, a short body
+            failed = f"{type(e).__name__}: {e}"
+        if attempt < TRIES:
             time.sleep(5 * attempt)
-    raise AssertionError("unreachable")
+    raise SystemExit(f"{art['name']}: {art['url']} failed {TRIES} times; the last: {failed}")
 
 
 def original(art: dict) -> Path:
@@ -57,11 +69,6 @@ def original(art: dict) -> Path:
         return path
     CACHE.mkdir(parents=True, exist_ok=True)
     data = fetched(art)
-    if len(data) > MOST_BYTES:
-        raise SystemExit(f"{art['name']}: {art['url']} is over {MOST_BYTES} bytes")
-    digest = hashlib.sha256(data).hexdigest()
-    if digest != art["sha256"]:
-        raise SystemExit(f"{art['name']}: {art['url']} has SHA-256 {digest}, not {art['sha256']}")
     part = path.with_name(path.name + ".part")   # written whole, then moved: a stopped run leaves no half file
     part.write_bytes(data)
     part.replace(path)

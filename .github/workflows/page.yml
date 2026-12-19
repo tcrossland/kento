@@ -60,8 +60,8 @@ jobs:
       - name: Build the page
         run: ./web/build.sh && cat web/page/version.txt
       # The gallery, served under the page at docs/: the artworks' originals fetched from their museums and checked
-      # against their SHA-256, each traced by native kento and held to comic-spec's committed trace, and the site
-      # built by Zensical from the hashes site/requirements.txt pins. CI's gallery job builds it the same way.
+      # against their SHA-256, each traced by native kento and compared with comic-spec's committed trace (a trace
+      # that differs is noted on its page), and the site built by Zensical from the hashes site/requirements.txt pins. CI's gallery job builds it the same way.
       - name: Build kento
         run: cargo build --locked --release
       - name: Install Zensical and its dependencies, each checked against the hashes site/requirements.txt pins

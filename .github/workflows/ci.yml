@@ -195,7 +195,8 @@ jobs:
 
   gallery:
     # The gallery (site/, bench/gallery.py): each public-domain artwork in bench/artworks.json traced at its four
-    # levels by native kento, each trace held to the one comic-spec has committed, and the site built by Zensical
+    # levels by native kento, each trace compared with the one comic-spec has committed (a trace that differs is
+    # warned of and noted on its page; `bench/run.py`, run by hand, fails on it), and the site built by Zensical
     # with warnings as errors. page.yml builds it the same way for a deploy. The originals come from their
     # museums, checked against their SHA-256; the cache keeps those fetches to the runs that change the manifest.
     runs-on: ubuntu-26.04

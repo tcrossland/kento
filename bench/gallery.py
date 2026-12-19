@@ -70,8 +70,7 @@ def page(art: dict, levels: dict[str, dict], commit: str) -> str:
                     f'    {got["bytes"]:,} bytes of trace, colour {got["colour"]:.2f}, structure '
                     f'{got["structure"]:.4f}. [The settings]({name}-{level}.json)\n'
                     + ("" if got["same"] else
-                       "\n    This trace isn't the one comic-spec has committed: kento has changed since comic-spec "
-                       "traced it.\n"))
+                       "\n    This trace differs from the one comic-spec has committed for these settings.\n"))
     return f"""# {title(art)}
 
 {artist(art['work'])}. The original, rectified as kento sees it, beside kento's trace at each of four levels of
