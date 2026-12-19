@@ -1,0 +1,48 @@
+/* The gallery: a grid of traced artworks on its index, and an original beside its trace on each artwork's page. */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 1rem;
+}
+
+.cards .card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  color: inherit;
+}
+
+.cards .card img {
+  width: 100%;
+  height: 9rem;
+  object-fit: contain;
+  background: var(--md-code-bg-color);
+  border-radius: 0.2rem;
+}
+
+.cards .card span {
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.cards .card small {
+  color: var(--md-default-fg-color--light);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+
+.pair img {
+  width: 100%;
+  height: auto;
+}
+
+@media (max-width: 40em) {
+  .pair {
+    grid-template-columns: 1fr;
+  }
+}

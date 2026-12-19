@@ -192,3 +192,47 @@ jobs:
           --skip trace_checks_the_settings_before_it_reads_the_original
           --skip trace_names_an_original_it_cant_read
           --skip work_is_reported_a_line_a_fitted_layer_and_changes_nothing
+
+  gallery:
+    # The gallery (site/, bench/gallery.py): each public-domain artwork in bench/artworks.json traced at its four
+    # levels by native kento, each trace compared with the one comic-spec has committed (a trace that differs is
+    # warned of and noted on its page; `bench/run.py`, run by hand, fails on it), and the site built by Zensical
+    # with warnings as errors. page.yml builds it the same way for a deploy. The originals come from their
+    # museums, checked against their SHA-256; the cache keeps those fetches to the runs that change the manifest.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain rust-toolchain.toml names
+        run: rustup toolchain install --no-self-update
+      - name: Cache Cargo's downloads and the dependencies' builds
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/release/
+          key: cargo-gallery-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: cargo-gallery-
+      - name: Cache the artworks' originals, each checked against its SHA-256 when it is read
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: target/bench/originals/
+          key: originals-${{ hashFiles('bench/artworks.json') }}
+          restore-keys: originals-
+      - name: Build kento
+        run: cargo build --locked --release
+      - name: Install Zensical and its dependencies, each checked against the hashes site/requirements.txt pins
+        run: |
+          python3 --version
+          python3 -m venv target/site-venv
+          target/site-venv/bin/pip install --quiet --require-hashes --only-binary :all: -r site/requirements.txt
+      - name: Write the gallery's pages, then build the site
+        run: |
+          python3 -I -B bench/gallery.py
+          target/site-venv/bin/zensical build --strict -f target/site/zensical.toml

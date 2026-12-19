@@ -4,6 +4,10 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
+### Added
+
+- A gallery, [tcrossland.github.io/kento/docs](https://tcrossland.github.io/kento/docs/), of public-domain paintings and prints beside kento's traces of them at four levels of detail, with each trace's size and scores.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added

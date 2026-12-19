@@ -1,8 +1,8 @@
 name: Page
 
-# Builds the browser page (web/page, ADR 0004) and deploys it to GitHub Pages: from the tag when a release is
-# published, and from main when started by hand. Never on a pull request. The page names the build it shows:
-# the release's version, or main's version and commit.
+# Builds the browser page (web/page, ADR 0004), with the gallery under it at docs/ (site/), and deploys it to
+# GitHub Pages: from the tag when a release is published, and from main when started by hand. Never on a pull
+# request. The page names the build it shows: the release's version, or main's version and commit.
 #
 # The build runs kento's code and its dependencies' build scripts with a read-only token; only the deploy job,
 # which runs none of it, may write to Pages, and only from a release or from main. Pages must be enabled for the
@@ -59,6 +59,20 @@ jobs:
           cargo install wasm-bindgen-cli --version "$bindgen" --locked
       - name: Build the page
         run: ./web/build.sh && cat web/page/version.txt
+      # The gallery, served under the page at docs/: the artworks' originals fetched from their museums and checked
+      # against their SHA-256, each traced by native kento and compared with comic-spec's committed trace (a trace
+      # that differs is noted on its page), and the site built by Zensical from the hashes site/requirements.txt pins. CI's gallery job builds it the same way.
+      - name: Build kento
+        run: cargo build --locked --release
+      - name: Install Zensical and its dependencies, each checked against the hashes site/requirements.txt pins
+        run: |
+          python3 -m venv target/site-venv
+          target/site-venv/bin/pip install --quiet --require-hashes --only-binary :all: -r site/requirements.txt
+      - name: Build the gallery into the page, under docs/
+        run: |
+          python3 -I -B bench/gallery.py
+          target/site-venv/bin/zensical build --strict -f target/site/zensical.toml
+          cp -R target/site/build web/page/docs
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
         with:
           path: web/page
