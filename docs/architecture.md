@@ -732,13 +732,13 @@ which is pure Rust.
   says how to remake it after a release or a dependency update. `.github/workflows/fuzz.yml` pins the nightly
   compiler and cargo-fuzz's version. It fuzzes each target for five minutes every Monday and Thursday, on a pull
   request that changes the fuzzing (a release's version bump in `fuzz/Cargo.lock` alone doesn't count), and on a
-  run started by hand, seeded with `tests/fixtures/` and the
-  minimised corpus earlier runs grew, and uploads the input that failed. Inputs are bounded by the largest seed,
-  so the file-size refusals are left to the unit tests. To fuzz one target for five minutes locally, from the
-  repository's root:
+  run started by hand, seeded with `tests/fixtures/` and the minimised corpus earlier runs grew, with a dictionary
+  for each target (`fuzz/<target>.dict`) of the tokens its reader compares against, and uploads the input that
+  failed. Inputs are bounded by the largest seed, so the file-size refusals are left to the unit tests. To fuzz one
+  target for five minutes locally, from the repository's root:
 
   ```bash
-  rustup toolchain install nightly-2026-12-17 --profile minimal && cargo install cargo-fuzz --locked --version 0.13.2 && mkdir -p fuzz/corpus/decode && cargo +nightly-2026-12-17 fuzz run decode fuzz/corpus/decode tests/fixtures -- -max_total_time=300 -rss_limit_mb=4096 -timeout=10
+  rustup toolchain install nightly-2026-12-17 --profile minimal && cargo install cargo-fuzz --locked --version 0.13.2 && mkdir -p fuzz/corpus/decode && cargo +nightly-2026-12-17 fuzz run decode fuzz/corpus/decode tests/fixtures -- -max_total_time=300 -rss_limit_mb=4096 -timeout=10 -dict=fuzz/decode.dict
   ```
 - **CI** (`.github/workflows/ci.yml`) runs format, lint (the fuzz targets' included), the release build, and the
   tests in debug and in release. It runs on Linux aarch64 and x86_64 for each pull request, and adds macOS
