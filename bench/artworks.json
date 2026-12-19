@@ -1,0 +1,594 @@
+{
+  "comic-spec": "f4e0f8b7858520ad1ccc48e851cfc27a81309aed",
+  "artworks": [
+    {
+      "name": "great-wave",
+      "kind": "print",
+      "url": "https://images.metmuseum.org/CRDImages/as/original/DP130155.jpg",
+      "sha256": "cbb9988f2f18b9180a1cc0cf5dbb0e3bbf8f2e85d17930cf6ca9ab36fac36303",
+      "work": "Katsushika Hokusai, *Under the Wave off Kanagawa (Kanagawa oki nami ura)*, also known as *The Great Wave*, from the series *Thirty-six Views of Mount Fuji*, c. 1830–32, woodblock print.",
+      "source": "The Metropolitan Museum of Art, object 45434 (JP1847), <https://www.metmuseum.org/art/collection/search/45434>.",
+      "licence": "Public Domain, as the Met's collection page and its collection API (`isPublicDomain: true`) state it, under the Met's Open Access programme.",
+      "levels": {
+        "rough": {
+          "settings": "settings/great-wave-rough.json",
+          "trace_bytes": 69876,
+          "trace_sha256": "734eb1c014d094b312af0a7a017a30980682ab0cb3d43c54f47f5d21bdd6e862"
+        },
+        "low": {
+          "settings": "settings/great-wave-low.json",
+          "trace_bytes": 127825,
+          "trace_sha256": "7f446c0d1c3e1fae4a80e57af283538c7d910e07aa2b41ecbea5a6907e1cd4f8"
+        },
+        "medium": {
+          "settings": "settings/great-wave-medium.json",
+          "trace_bytes": 199433,
+          "trace_sha256": "7c413368639e533a02b01510004058fd329060bc16df75fff94b007cf71c857e"
+        },
+        "high": {
+          "settings": "settings/great-wave-high.json",
+          "trace_bytes": 270440,
+          "trace_sha256": "d0370dc11d91b9b7d4e05a6f2c7789a1f136aae8db4d2aeeff5bfc1df479ef90"
+        }
+      }
+    },
+    {
+      "name": "mona-lisa",
+      "kind": "painting",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ec/Mona_Lisa%2C_by_Leonardo_da_Vinci%2C_from_C2RMF_retouched.jpg/1920px-Mona_Lisa%2C_by_Leonardo_da_Vinci%2C_from_C2RMF_retouched.jpg",
+      "sha256": "276868845c54914913c965b208eec75db55c1675489e563852f155c5db58b536",
+      "work": "Leonardo da Vinci, *Mona Lisa* (*La Gioconda*), c. 1503–19, oil on poplar panel, Musée du Louvre.",
+      "source": "Wikimedia Commons, *Mona Lisa, by Leonardo da Vinci, from C2RMF retouched.jpg*, <https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg>: a reproduction by the C2RMF (Centre de recherche et de restauration des musées de France), cropped and relevelled by a Commons contributor.",
+      "licence": "Public Domain. The Commons page (read 2026-12-06) calls the file \"a faithful photographic reproduction of a two-dimensional, public domain work of art\", marks it with the Public Domain Mark 1.0, and notes that the contributor who retouched it released that work into the public domain. It adds that re-use of such reproductions may be restricted in some jurisdictions.",
+      "levels": {
+        "rough": {
+          "settings": "settings/mona-lisa-rough.json",
+          "trace_bytes": 105425,
+          "trace_sha256": "3dbff0a90f44f8d553960c53cf908f08211c5a71426446dd4bf995425b3ba16f"
+        },
+        "low": {
+          "settings": "settings/mona-lisa-low.json",
+          "trace_bytes": 125837,
+          "trace_sha256": "4c6a3d78b915303415b1adbab08a4ffc94d20b8a3619826f1f95b8c92d9ae821"
+        },
+        "medium": {
+          "settings": "settings/mona-lisa-medium.json",
+          "trace_bytes": 197229,
+          "trace_sha256": "16d5982fa1f3731ba5b7dcc11c876484098613b62da60706c860fe855e30ff8c"
+        },
+        "high": {
+          "settings": "settings/mona-lisa-high.json",
+          "trace_bytes": 276820,
+          "trace_sha256": "fac2cfc15e4b340905fe11c086715b66c3dcb513ecd531fe3ead0dd43cf730a4"
+        }
+      }
+    },
+    {
+      "name": "takiyasha-left",
+      "kind": "print",
+      "url": "https://iiif.micr.io/mveAK/full/max/0/default.jpg",
+      "sha256": "87b0418e4177ffc07b0d721594da71a520bd45fb062537d35c2f06085d45e13b",
+      "work": "Utagawa Kuniyoshi, *Takiyasha the Witch and the Skeleton Spectre* (*Sōma no furudairi*), c. 1844, colour woodblock print, a triptych. Each of its three sheets is traced apart: `takiyasha-left` (Princess Takiyasha reading her scroll), `takiyasha-centre` (the skull over Mitsukuni and his retainer) and `takiyasha-right` (the spectre's ribcage).",
+      "source": "RISD Museum, Providence, object 13.2336, *Takiyasha Summons a Skeleton to confront Mitsukuni in the Sōma Castle*, bequest of Isaac C. Bates, <https://risdmuseum.org/art-design/collection/takiyasha-summons-skeleton-confront-mitsukuni-soma-castle-132336>.",
+      "licence": "CC0 1.0, as the museum's page for the object states it (read 2026-12-06): \"This object is in the Public Domain and available under a CC0 1.0 Universal (CC0 1.0) Public Domain Dedication\".",
+      "levels": {
+        "rough": {
+          "settings": "settings/takiyasha-left-rough.json",
+          "trace_bytes": 80877,
+          "trace_sha256": "12824d2b33537eb1fe1ec6f374373cd7a6eabeb2d7f91a8595deaa92c8ca9ca6"
+        },
+        "low": {
+          "settings": "settings/takiyasha-left-low.json",
+          "trace_bytes": 124862,
+          "trace_sha256": "a8cb8508f415118bba60d776875d603758ba2e7e8ec079f392589baa88f1499f"
+        },
+        "medium": {
+          "settings": "settings/takiyasha-left-medium.json",
+          "trace_bytes": 192571,
+          "trace_sha256": "eadb4543cb3716a709006bfd6111a6902d6ef77d0e2693c6734ff77e37651ed7"
+        },
+        "high": {
+          "settings": "settings/takiyasha-left-high.json",
+          "trace_bytes": 329770,
+          "trace_sha256": "4ec0e7433fb8a875e3cbc71bce753badffa70bd2734e89f04749d7e58c315f5e"
+        }
+      }
+    },
+    {
+      "name": "takiyasha-centre",
+      "kind": "print",
+      "url": "https://iiif.micr.io/mveAK/full/max/0/default.jpg",
+      "sha256": "87b0418e4177ffc07b0d721594da71a520bd45fb062537d35c2f06085d45e13b",
+      "work": "Utagawa Kuniyoshi, *Takiyasha the Witch and the Skeleton Spectre* (*Sōma no furudairi*), c. 1844, colour woodblock print, a triptych. The centre sheet of Kuniyoshi's triptych, the skull over Mitsukuni and his retainer.",
+      "source": "RISD Museum, Providence, object 13.2336, *Takiyasha Summons a Skeleton to confront Mitsukuni in the Sōma Castle*, bequest of Isaac C. Bates, <https://risdmuseum.org/art-design/collection/takiyasha-summons-skeleton-confront-mitsukuni-soma-castle-132336>.",
+      "licence": "CC0 1.0, as the museum's page for the object states it (read 2026-12-06): \"This object is in the Public Domain and available under a CC0 1.0 Universal (CC0 1.0) Public Domain Dedication\".",
+      "levels": {
+        "rough": {
+          "settings": "settings/takiyasha-centre-rough.json",
+          "trace_bytes": 88950,
+          "trace_sha256": "d7cc866cc37a9abbdc72e6b885bfb4155861f763d668a94dd387fa00b08c7df2"
+        },
+        "low": {
+          "settings": "settings/takiyasha-centre-low.json",
+          "trace_bytes": 129121,
+          "trace_sha256": "d6bea93661176d3c254e15eb704efa23c44b3c9b9d1ae304490d045146432d00"
+        },
+        "medium": {
+          "settings": "settings/takiyasha-centre-medium.json",
+          "trace_bytes": 199473,
+          "trace_sha256": "06d1e42da90d1f89ede3f23135bf6458e7919d4b86c16c551c9184b6def381ba"
+        },
+        "high": {
+          "settings": "settings/takiyasha-centre-high.json",
+          "trace_bytes": 277888,
+          "trace_sha256": "58990f58004d2e5a741c26fcc6add5e5268f07ce3c39dd9a5f38c81f9d71c045"
+        }
+      }
+    },
+    {
+      "name": "takiyasha-right",
+      "kind": "print",
+      "url": "https://iiif.micr.io/mveAK/full/max/0/default.jpg",
+      "sha256": "87b0418e4177ffc07b0d721594da71a520bd45fb062537d35c2f06085d45e13b",
+      "work": "Utagawa Kuniyoshi, *Takiyasha the Witch and the Skeleton Spectre* (*Sōma no furudairi*), c. 1844, colour woodblock print, a triptych. The right sheet of Kuniyoshi's triptych, the spectre's ribcage.",
+      "source": "RISD Museum, Providence, object 13.2336, *Takiyasha Summons a Skeleton to confront Mitsukuni in the Sōma Castle*, bequest of Isaac C. Bates, <https://risdmuseum.org/art-design/collection/takiyasha-summons-skeleton-confront-mitsukuni-soma-castle-132336>.",
+      "licence": "CC0 1.0, as the museum's page for the object states it (read 2026-12-06): \"This object is in the Public Domain and available under a CC0 1.0 Universal (CC0 1.0) Public Domain Dedication\".",
+      "levels": {
+        "rough": {
+          "settings": "settings/takiyasha-right-rough.json",
+          "trace_bytes": 74012,
+          "trace_sha256": "9b90f790166fa99a6e285a4be48e064e72a102465c8afd50d3ed49d365324174"
+        },
+        "low": {
+          "settings": "settings/takiyasha-right-low.json",
+          "trace_bytes": 125561,
+          "trace_sha256": "a0748210448057de299df3ffef028316ccb2dd1538c3ba6cdd41d5b01491b9fe"
+        },
+        "medium": {
+          "settings": "settings/takiyasha-right-medium.json",
+          "trace_bytes": 197872,
+          "trace_sha256": "d5579a12dbb8e243c68f7bfed9e0ab5af159310c772eedc3adabf46ffef74bda"
+        },
+        "high": {
+          "settings": "settings/takiyasha-right-high.json",
+          "trace_bytes": 274641,
+          "trace_sha256": "0704316c718aedbab0fbeed26fccb84f74f33f9fbe90b61abf347fef2ec72c83"
+        }
+      }
+    },
+    {
+      "name": "red-fuji",
+      "kind": "print",
+      "url": "https://images.metmuseum.org/CRDImages/as/original/DP141062.jpg",
+      "sha256": "93bfb76167159d101f3cba62c3dda63e0668faca3e91f5f62afcb74e735afbb3",
+      "work": "Katsushika Hokusai, *South Wind, Clear Sky (Gaifū kaisei)*, also known as *Red Fuji*, from the series *Thirty-six Views of Mount Fuji*, c. 1830–32, woodblock print.",
+      "source": "The Metropolitan Museum of Art, object 36490 (JP9), <https://www.metmuseum.org/art/collection/search/36490>.",
+      "licence": "Public Domain, as the Met's collection page (read 2026-12-06) and its collection API (`isPublicDomain: true`) state it, under the Met's Open Access programme.",
+      "levels": {
+        "rough": {
+          "settings": "settings/red-fuji-rough.json",
+          "trace_bytes": 60157,
+          "trace_sha256": "eea6eb0447848e268142e60f39d160af0faa5e54650e5b3ad1d81024f9087a41"
+        },
+        "low": {
+          "settings": "settings/red-fuji-low.json",
+          "trace_bytes": 103282,
+          "trace_sha256": "260fa3bab0e36b1351b46e8894f47ae4b74891ecdc1cc3b5eeb30c930ed6fb92"
+        },
+        "medium": {
+          "settings": "settings/red-fuji-medium.json",
+          "trace_bytes": 153451,
+          "trace_sha256": "1c03587de53e8ac7a23b4b3045cdad7ec61659a1f557fb5dee9c482bb85aa081"
+        },
+        "high": {
+          "settings": "settings/red-fuji-high.json",
+          "trace_bytes": 202804,
+          "trace_sha256": "416c0245fb9fd3db0c9d10464203bbbe20d7f91a543e3a2c48647a55f2b77065"
+        }
+      }
+    },
+    {
+      "name": "young-woman",
+      "kind": "painting",
+      "url": "https://images.metmuseum.org/CRDImages/ep/original/DP353256.jpg",
+      "sha256": "e36184c22ef6b2719c76185328722899c03d8fba95171962da7d6625898d2fd4",
+      "work": "Johannes Vermeer, *Study of a Young Woman*, c. 1665–67, oil on canvas.",
+      "source": "The Metropolitan Museum of Art, object 437879, <https://www.metmuseum.org/art/collection/search/437879>.",
+      "licence": "Public Domain, as the Met's collection page (read 2026-12-06) and its collection API (`isPublicDomain: true`) state it, under the Met's Open Access programme.",
+      "levels": {
+        "rough": {
+          "settings": "settings/young-woman-rough.json",
+          "trace_bytes": 36458,
+          "trace_sha256": "573d7883f68ce2eee33e653ca359433d037bf29451d6eb179ce9dc72d0ccdb0a"
+        },
+        "low": {
+          "settings": "settings/young-woman-low.json",
+          "trace_bytes": 54131,
+          "trace_sha256": "62f8f65ffd88302966e176fca9af4e5d8e37fa2bf440a036c9be711077783191"
+        },
+        "medium": {
+          "settings": "settings/young-woman-medium.json",
+          "trace_bytes": 83321,
+          "trace_sha256": "5405c2edb21be0331883f9acd45d669181db1806e967eabebf40a5da23a509ba"
+        },
+        "high": {
+          "settings": "settings/young-woman-high.json",
+          "trace_bytes": 114539,
+          "trace_sha256": "ef343ce94d909bb78e9b666bddfd138e622229e2e90b79d086c39d07b09f6932"
+        }
+      }
+    },
+    {
+      "name": "wheat-field",
+      "kind": "impasto",
+      "url": "https://images.metmuseum.org/CRDImages/ep/original/DP-42549-001.jpg",
+      "sha256": "b46d02a42fd3bb13b022cefc5beaa997b1d7a28cd7b53e4413d940aa0dc4014d",
+      "work": "Vincent van Gogh, *Wheat Field with Cypresses*, 1889, oil on canvas.",
+      "source": "The Metropolitan Museum of Art, object 436535, <https://www.metmuseum.org/art/collection/search/436535>.",
+      "licence": "Public Domain, as the Met's collection page (read 2026-12-06) and its collection API (`isPublicDomain: true`) state it, under the Met's Open Access programme.",
+      "levels": {
+        "rough": {
+          "settings": "settings/wheat-field-rough.json",
+          "trace_bytes": 103747,
+          "trace_sha256": "37b0deb06e4102f8d4600c1634f633d30e8591f651350d4aa56c508bb44d7de4"
+        },
+        "low": {
+          "settings": "settings/wheat-field-low.json",
+          "trace_bytes": 125642,
+          "trace_sha256": "4a00e4c45f0fe353a9ae76947b164a26fdb824a42d1196cb42d2211ba2ddc540"
+        },
+        "medium": {
+          "settings": "settings/wheat-field-medium.json",
+          "trace_bytes": 192034,
+          "trace_sha256": "47e98f24bfc381721a3d5d74802924c29efcc63eba064b52555a29406db7dca5"
+        },
+        "high": {
+          "settings": "settings/wheat-field-high.json",
+          "trace_bytes": 263667,
+          "trace_sha256": "1581a7dbe14db868c7a63023016fdf337a36d10be88f3485a67557d6b1e19e27"
+        }
+      }
+    },
+    {
+      "name": "grande-jatte-study",
+      "kind": "impasto",
+      "url": "https://images.metmuseum.org/CRDImages/ep/original/DP259921.jpg",
+      "sha256": "8a29dffca27e38032e364ca47542759da3e5943be9836311e07e9a5a708c55b0",
+      "work": "Georges Seurat, *Study for \"A Sunday on La Grande Jatte\"*, 1884, oil on canvas.",
+      "source": "The Metropolitan Museum of Art, object 437658, <https://www.metmuseum.org/art/collection/search/437658>.",
+      "licence": "Public Domain, as the Met's collection page (read 2026-12-06) and its collection API (`isPublicDomain: true`) state it, under the Met's Open Access programme.",
+      "levels": {
+        "rough": {
+          "settings": "settings/grande-jatte-study-rough.json",
+          "trace_bytes": 109562,
+          "trace_sha256": "6100873b37068557da3c5cc67140fa268eb9a1381b2ee613a968c4868014942a"
+        },
+        "low": {
+          "settings": "settings/grande-jatte-study-low.json",
+          "trace_bytes": 129945,
+          "trace_sha256": "44ca1dd8f093b17c7113fc3a312a586298153781292bb915a7d5a6aaf6a74c6d"
+        },
+        "medium": {
+          "settings": "settings/grande-jatte-study-medium.json",
+          "trace_bytes": 198136,
+          "trace_sha256": "34596c9efb8bf9a480505c67671d86b799c5ce97927052f8a2979c7b0a3a6445"
+        },
+        "high": {
+          "settings": "settings/grande-jatte-study-high.json",
+          "trace_bytes": 277468,
+          "trace_sha256": "30ff52e41c7056474f2aa6067cdc8321dcd44efc683adb7af426adce1db2fab6"
+        }
+      }
+    },
+    {
+      "name": "rhinoceros",
+      "kind": "woodcut",
+      "url": "https://images.metmuseum.org/CRDImages/dp/original/DT241450.jpg",
+      "sha256": "0ef189016f40f7edd267b263ca1984d1deeb5e586ff3d9d45cc91f82e7f62988",
+      "work": "Albrecht Dürer, *The Rhinoceros*, 1515, woodcut.",
+      "source": "The Metropolitan Museum of Art, object 356497, <https://www.metmuseum.org/art/collection/search/356497>.",
+      "licence": "Public Domain, as the Met's collection page (read 2026-12-06) and its collection API (`isPublicDomain: true`) state it, under the Met's Open Access programme.",
+      "levels": {
+        "rough": {
+          "settings": "settings/rhinoceros-rough.json",
+          "trace_bytes": 84015,
+          "trace_sha256": "279be176f8c4c1f258ce5adbea5f9e741b33f63ea9190ab1696cfd794665631e"
+        },
+        "low": {
+          "settings": "settings/rhinoceros-low.json",
+          "trace_bytes": 128892,
+          "trace_sha256": "27cebdeeab542dd2e8ff33b646886791bb630611c13f337bc81dec0aac2a134e"
+        },
+        "medium": {
+          "settings": "settings/rhinoceros-medium.json",
+          "trace_bytes": 199191,
+          "trace_sha256": "66bba92859567a8e61c25574d572951e8b8705cac1a8c308788514334c1b14b1"
+        },
+        "high": {
+          "settings": "settings/rhinoceros-high.json",
+          "trace_bytes": 277153,
+          "trace_sha256": "2e15814d9bba42411cde684998ed537f484d1547830dda44efa9620a9c91940b"
+        }
+      }
+    },
+    {
+      "name": "madame-x",
+      "kind": "painting",
+      "url": "https://images.metmuseum.org/CRDImages/ad/original/DP-29006-001.jpg",
+      "sha256": "ecab5a2ec286266f190149823b54cbbfb591f8fad7066c1ab86ef21f94fb9aeb",
+      "work": "John Singer Sargent, *Madame X (Virginie Amélie Avegno Gautreau)*, 1883–84, oil on canvas.",
+      "source": "The Metropolitan Museum of Art, object 12127, <https://www.metmuseum.org/art/collection/search/12127>.",
+      "licence": "Public Domain, as the Met's collection page (read 2026-12-06) and its collection API (`isPublicDomain: true`) state it, under the Met's Open Access programme.",
+      "levels": {
+        "rough": {
+          "settings": "settings/madame-x-rough.json",
+          "trace_bytes": 49460,
+          "trace_sha256": "55cf00cfcb57f4ee221a66e675a5d66da7d7a1fde664bcecb3ea42c685772dad"
+        },
+        "low": {
+          "settings": "settings/madame-x-low.json",
+          "trace_bytes": 75109,
+          "trace_sha256": "667f70ec442238e98c9882ddf02b76b21acfbdee52a4b73a3ec390f2fc49bc95"
+        },
+        "medium": {
+          "settings": "settings/madame-x-medium.json",
+          "trace_bytes": 115644,
+          "trace_sha256": "0acef0f3db5ce0a321735e4998b3e574379bdbd625702e33aae06c779cac1729"
+        },
+        "high": {
+          "settings": "settings/madame-x-high.json",
+          "trace_bytes": 149845,
+          "trace_sha256": "efe222aeee62c6a5ee059fbd551318bf549beff39d0f1988ba25aa6a45442690"
+        }
+      }
+    },
+    {
+      "name": "sudden-shower",
+      "kind": "print",
+      "url": "https://images.metmuseum.org/CRDImages/as/original/DP121525.jpg",
+      "sha256": "94f50331d96a44b6fa522fe40928c61f5a423d60a309f19dcac1c637d1065fde",
+      "work": "Utagawa Hiroshige, *Sudden Shower over Shin-Ōhashi Bridge and Atake (Ōhashi Atake no yūdachi)*, from the series *One Hundred Famous Views of Edo*, 1857, woodblock print.",
+      "source": "The Metropolitan Museum of Art, object 36461 (JP643), <https://www.metmuseum.org/art/collection/search/36461>.",
+      "licence": "Public Domain, as the Met's collection page (read 2026-12-07) and its collection API (`isPublicDomain: true`) state it, under the Met's Open Access programme.",
+      "levels": {
+        "rough": {
+          "settings": "settings/sudden-shower-rough.json",
+          "trace_bytes": 83431,
+          "trace_sha256": "bbf0e543232dcfe9991d13468edff5edddd2fac557c8efa85a4fe5bad38a95b2"
+        },
+        "low": {
+          "settings": "settings/sudden-shower-low.json",
+          "trace_bytes": 129217,
+          "trace_sha256": "0920ee742142c311d48b382ad9867e94ed801dc864d1b657839c35eb260c8ec9"
+        },
+        "medium": {
+          "settings": "settings/sudden-shower-medium.json",
+          "trace_bytes": 199046,
+          "trace_sha256": "2b15795ff7a5cb752053ea5b5e83be43a6dae700162768ac99fb1f76d4b01861"
+        },
+        "high": {
+          "settings": "settings/sudden-shower-high.json",
+          "trace_bytes": 275983,
+          "trace_sha256": "d88c8fe9ccf8d7ca1234387c47c10b7ce003b8cc31ced2636b30dad46cfc2042"
+        }
+      }
+    },
+    {
+      "name": "glittering-sea",
+      "kind": "painting",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/4/40/Hiroshi_Yoshida%2C_Hikaru_umi%2C_1926.jpg",
+      "sha256": "2ca8c067b2997d1ae5168d5916c70071f80a6dee10a4a2e93478dbbae18d4b46",
+      "work": "Yoshida Hiroshi, *Glittering Sea (Hikaru umi)*, from the series *The Inland Sea (Seto Naikai shū)*, 1926, woodblock print.",
+      "source": "Wikimedia Commons, *Hiroshi Yoshida, Hikaru umi, 1926.jpg*, <https://commons.wikimedia.org/wiki/File:Hiroshi_Yoshida,_Hikaru_umi,_1926.jpg>: the Library of Congress Prints and Photographs Division's scan of its impression (digital ID `jpd.02224`), restored by a Commons contributor.",
+      "licence": "Public Domain. Yoshida died in 1950 and the print was published in 1926: its copyright ended in Japan with 2000 (the author's life and 50 years, before the term was lengthened in 2018 for works still protected), in countries of life and 70 years with 2020, and in the United States with 2021 (95 years from publication). The Commons page (read 2026-12-09) calls the file \"a faithful photographic reproduction of a two-dimensional, public domain work of art\" and marks it as free of known restrictions under copyright law. It doesn't say on what terms the contributor's restoration was released. The Library of Congress's own record was not read.",
+      "levels": {
+        "rough": {
+          "settings": "settings/glittering-sea-rough.json",
+          "trace_bytes": 42313,
+          "trace_sha256": "411261648d23b163d48781ecc28971c9cdf7ccd25295ec59dfa68f02e0a583b2"
+        },
+        "low": {
+          "settings": "settings/glittering-sea-low.json",
+          "trace_bytes": 79581,
+          "trace_sha256": "2f2f0082d768d42ec38a732e297c7e70db505df6e0290e1ace89fea3829f6936"
+        },
+        "medium": {
+          "settings": "settings/glittering-sea-medium.json",
+          "trace_bytes": 142087,
+          "trace_sha256": "141409d8c7a78b023e76950da2d457720733f3856312d6b76427088630c8ec65"
+        },
+        "high": {
+          "settings": "settings/glittering-sea-high.json",
+          "trace_bytes": 190253,
+          "trace_sha256": "55a8e5dc4cf9dcd6e463799c0d927b84f3235f437f8e22f115a0e4ab71ab0a0d"
+        }
+      }
+    },
+    {
+      "name": "sailing-boats-evening",
+      "kind": "painting",
+      "url": "https://img.artsmia.org/web_objects_cache/117000/400/60/117464/mia_9001768_full.jpg",
+      "sha256": "04fefdcf3b7d442f727e5fff914f532d7ae11e970d91c37ee663f3a392500187",
+      "work": "Yoshida Hiroshi, *Sailing Boats: Evening (Hansen, yū)*, from *The Inland Sea Series (Seto naikai shū)*, 1926, woodblock print.",
+      "source": "Minneapolis Institute of Art, accession 2013.29.389, <https://collections.artsmia.org/art/117464>.",
+      "licence": "Public Domain, as the museum states it: its page for the print (read 2026-12-09) gives \"Rights: Public Domain\". Yoshida died in 1950: the print's copyright ended in Japan with 2000 (the author's life and 50 years, before the term was lengthened in 2018 for works still protected) and in countries of life and 70 years with 2020. It was published in 1926, so its term in the United States (95 years from publication) ended with 2021.",
+      "levels": {
+        "rough": {
+          "settings": "settings/sailing-boats-evening-rough.json",
+          "trace_bytes": 30842,
+          "trace_sha256": "972fef8f6c8d1b265fa4a733cdc4506e0158e0c4f37e05644cf354ce2aa197ff"
+        },
+        "low": {
+          "settings": "settings/sailing-boats-evening-low.json",
+          "trace_bytes": 58231,
+          "trace_sha256": "44c9d88c4f1c8438dc7a5c5d2c378698aed916be057be1c13e544a27a52126bb"
+        },
+        "medium": {
+          "settings": "settings/sailing-boats-evening-medium.json",
+          "trace_bytes": 94020,
+          "trace_sha256": "e14bf62d966c9b26ebb53d3091fbcbc1fe3e03e2c96aea18783a956c0a958b4b"
+        },
+        "high": {
+          "settings": "settings/sailing-boats-evening-high.json",
+          "trace_bytes": 119194,
+          "trace_sha256": "126293abe0e6fa2058ca7e240a2004c7fc0c8e123215104b0b02f0c384f98f81"
+        }
+      }
+    },
+    {
+      "name": "sailing-boats-night",
+      "kind": "painting",
+      "url": "https://img.artsmia.org/web_objects_cache/058000/600/60/58666/mia_9001769_full.jpg",
+      "sha256": "dbca0890eb6db9ebeb8e7d0d55b143e168db6de2e6800b538553afdca56fbdb1",
+      "work": "Yoshida Hiroshi, *Sailing Boats: Night (Hansen, yoru)*, from *The Inland Sea Series (Seto naikai shū)*, 1926, woodblock print.",
+      "source": "Minneapolis Institute of Art, accession 87.85.50, <https://collections.artsmia.org/art/58666>.",
+      "licence": "Public Domain, as the museum states it: its page for the print (read 2026-12-09) gives \"Rights: Public Domain\". Yoshida died in 1950: the print's copyright ended in Japan with 2000 (the author's life and 50 years, before the term was lengthened in 2018 for works still protected) and in countries of life and 70 years with 2020. It was published in 1926, so its term in the United States (95 years from publication) ended with 2021.",
+      "levels": {
+        "rough": {
+          "settings": "settings/sailing-boats-night-rough.json",
+          "trace_bytes": 11152,
+          "trace_sha256": "ff7c9a2a3e45feb3be087587a79ff43fe640f1ad493b2ca60a0396ec5ab58d9f"
+        },
+        "low": {
+          "settings": "settings/sailing-boats-night-low.json",
+          "trace_bytes": 21131,
+          "trace_sha256": "b003fe3525975e9901327aaf475dafb446f5abbd67300cfc8dcb5998add0ba0e"
+        },
+        "medium": {
+          "settings": "settings/sailing-boats-night-medium.json",
+          "trace_bytes": 38544,
+          "trace_sha256": "62c80338e0563d385babdd1e68b78054ec3b67022dfda1e6494c8e6a70e9787a"
+        },
+        "high": {
+          "settings": "settings/sailing-boats-night-high.json",
+          "trace_bytes": 52489,
+          "trace_sha256": "fd984b62fd4eb41b8400e51f91e6e1111c7f5e13326cfdbb1a87a74b61d1b2f3"
+        }
+      }
+    },
+    {
+      "name": "sailing-boats-mist",
+      "kind": "painting",
+      "url": "https://img.artsmia.org/web_objects_cache/058000/300/10/58315/mia_9001767_full.jpg",
+      "sha256": "f09ca413d14be4d664144ef26f64a5012a19a6f5387045998da487dffdf7ed82",
+      "work": "Yoshida Hiroshi, *Sailing Boats: Mist (Hansen, kiri)*, from *The Inland Sea Series (Seto naikai shū)*, 1926, woodblock print.",
+      "source": "Minneapolis Institute of Art, accession 87.85.49, <https://collections.artsmia.org/art/58315>.",
+      "licence": "Public Domain, as the museum states it: its page for the print (read 2026-12-09) gives \"Rights: Public Domain\". Yoshida died in 1950: the print's copyright ended in Japan with 2000 (the author's life and 50 years, before the term was lengthened in 2018 for works still protected) and in countries of life and 70 years with 2020. It was published in 1926, so its term in the United States (95 years from publication) ended with 2021.",
+      "levels": {
+        "rough": {
+          "settings": "settings/sailing-boats-mist-rough.json",
+          "trace_bytes": 22426,
+          "trace_sha256": "de1d686ccf37ff040757e364eff00d864370b7cf85dad0a500e22ea8465b5006"
+        },
+        "low": {
+          "settings": "settings/sailing-boats-mist-low.json",
+          "trace_bytes": 56426,
+          "trace_sha256": "06e48cbf6d22aeefae82227b566018794faa15335e36522670bcff86400e85d2"
+        },
+        "medium": {
+          "settings": "settings/sailing-boats-mist-medium.json",
+          "trace_bytes": 108709,
+          "trace_sha256": "f64ccb5594801c1b58433ba00f2f56bee20d18e551801cf9d332900317a1765c"
+        },
+        "high": {
+          "settings": "settings/sailing-boats-mist-high.json",
+          "trace_bytes": 140803,
+          "trace_sha256": "f201ab97b613721b5c7a808905b1dd23ccd5c0526b9a8634aa2b9cbdb30e5618"
+        }
+      }
+    },
+    {
+      "name": "harvesters",
+      "kind": "painting",
+      "url": "https://images.metmuseum.org/CRDImages/ep/original/DP119115.jpg",
+      "sha256": "3d2a611f7787bee1a38ba1e9976535ea5497c2e4a26cd52ae2142c5f74dc6a49",
+      "work": "Pieter Bruegel the Elder, *The Harvesters*, 1565, oil on oak.",
+      "source": "The Metropolitan Museum of Art, object 435809, <https://www.metmuseum.org/art/collection/search/435809>.",
+      "licence": "Public Domain, as the Met's collection page (read 2026-12-07) and its collection API (`isPublicDomain: true`) state it, under the Met's Open Access programme.",
+      "levels": {
+        "rough": {
+          "settings": "settings/harvesters-rough.json",
+          "trace_bytes": 103671,
+          "trace_sha256": "a5f8b640a3a09de6d3c5cc24a9b7b8fccce65766d6f04a0dcd6bd10233dcc9c9"
+        },
+        "low": {
+          "settings": "settings/harvesters-low.json",
+          "trace_bytes": 127434,
+          "trace_sha256": "44b2ef178374573e8da1ce8edb4855d78f26b0d91a82ee6c2626f70d7eb34e9c"
+        },
+        "medium": {
+          "settings": "settings/harvesters-medium.json",
+          "trace_bytes": 194955,
+          "trace_sha256": "afddc003beb2e42dce26d12824ad443c2695b38e2bb1939bde92180c0d07138e"
+        },
+        "high": {
+          "settings": "settings/harvesters-high.json",
+          "trace_bytes": 270703,
+          "trace_sha256": "176359f1ce060e0bf8d7a7b08cea5fc88b44aa2b009e91a6f8427b72f7bde8f9"
+        }
+      }
+    },
+    {
+      "name": "mada-primavesi",
+      "kind": "painting",
+      "url": "https://images.metmuseum.org/CRDImages/ep/original/DP243354.jpg",
+      "sha256": "708f5e75a0d13796630a208308d61dcbbefeb0222917dada970f1c3d1e28ba42",
+      "work": "Gustav Klimt, *Mäda Primavesi (1903–2000)*, 1912–13, oil on canvas.",
+      "source": "The Metropolitan Museum of Art, object 436819, <https://www.metmuseum.org/art/collection/search/436819>.",
+      "licence": "Public Domain, as the Met's collection page (read 2026-12-07) and its collection API (`isPublicDomain: true`) state it, under the Met's Open Access programme.",
+      "levels": {
+        "rough": {
+          "settings": "settings/mada-primavesi-rough.json",
+          "trace_bytes": 79494,
+          "trace_sha256": "496759e3002f2c4b4a75856a720a0ae56ecb11ae448b9eb01b998febab4781ec"
+        },
+        "low": {
+          "settings": "settings/mada-primavesi-low.json",
+          "trace_bytes": 128570,
+          "trace_sha256": "887f0230dbef55c66936930c6a242b3b4adb5f5fb7fa6a6b66f335051ce04b9f"
+        },
+        "medium": {
+          "settings": "settings/mada-primavesi-medium.json",
+          "trace_bytes": 199146,
+          "trace_sha256": "4d01d43c434a9e5aed0a46ff6c5ab02b59baf44807fe3db70e29c5df5d5bba8f"
+        },
+        "high": {
+          "settings": "settings/mada-primavesi-high.json",
+          "trace_bytes": 277979,
+          "trace_sha256": "1a95d48e72d26ca2f13959227edd56d042d29d1adfdd975aaa275dad600e0e37"
+        }
+      }
+    },
+    {
+      "name": "dance-class",
+      "kind": "painting",
+      "url": "https://images.metmuseum.org/CRDImages/ep/original/DP-20101-001.jpg",
+      "sha256": "10059dd5a1da4ea6bf30e778c0d1a334e1ea104018415a93e4c79525a73bdeaf",
+      "work": "Edgar Degas, *The Dance Class*, 1874, oil on canvas.",
+      "source": "The Metropolitan Museum of Art, object 438817, <https://www.metmuseum.org/art/collection/search/438817>.",
+      "licence": "Public Domain, as the Met's collection page (read 2026-12-07) and its collection API (`isPublicDomain: true`) state it, under the Met's Open Access programme.",
+      "levels": {
+        "rough": {
+          "settings": "settings/dance-class-rough.json",
+          "trace_bytes": 101111,
+          "trace_sha256": "3a93c8a1eda7ad81f75be3621e49c40f32b3b508d2d218f64c37c1a84513c7c0"
+        },
+        "low": {
+          "settings": "settings/dance-class-low.json",
+          "trace_bytes": 119333,
+          "trace_sha256": "c0510d29d02485a86d6023059f75836b63add2adb4aa8d4a9c485ce5f296389c"
+        },
+        "medium": {
+          "settings": "settings/dance-class-medium.json",
+          "trace_bytes": 188487,
+          "trace_sha256": "1839f06e4f9b58359ef3214ce9135433704a4d210b150e1e6cab0de730dd41cc"
+        },
+        "high": {
+          "settings": "settings/dance-class-high.json",
+          "trace_bytes": 263986,
+          "trace_sha256": "dd2990c9001db41fc13e7030f2543312161d10ca6894518dd464c0c88163a1d1"
+        }
+      }
+    }
+  ]
+}
