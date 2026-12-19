@@ -659,6 +659,12 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
             let [original] = <[PathBuf; 1]>::try_from(paths).map_err(|given| {
                 format!("init takes one path, an original; {} given", given.len())
             })?;
+            if is_settings(&original) {
+                return Err(format!(
+                    "init takes an original, and {} is named as settings",
+                    original.display()
+                ));
+            }
             let out = out.ok_or("init needs -o <settings.json>")?;
             Ok(Asked::Init {
                 original,
@@ -693,6 +699,12 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 }
                 Ok([settings, original]) => (Given::File(settings), original),
                 Err(paths) => match <[PathBuf; 1]>::try_from(paths) {
+                    Ok([settings]) if is_settings(&settings) => {
+                        return Err(format!(
+                            "trace needs an original after {}, which is named as settings",
+                            settings.display()
+                        ));
+                    }
                     Ok([original]) => (
                         Given::Starter(inks.unwrap_or(kento::starter::INKS)),
                         original,
@@ -1172,6 +1184,13 @@ fn trace(settings: &Given, original: &Path, out: &Path) -> Result<(), Failed> {
 fn is_svg(path: &Path) -> bool {
     path.extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("svg"))
+}
+
+/// Whether a path ends in `.json`, in any case: settings, or a trace, but never an original kento reads, so one
+/// given alone to `trace` or `init` is a mistake on the command line.
+fn is_settings(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("json"))
 }
 
 /// The original rectified and resized, written as a PPM.
@@ -1720,6 +1739,11 @@ mod tests {
             asked(&args("trace o.jpg -o out.svg --inks")).unwrap_err(),
             "--inks needs a number of inks"
         );
+        // a settings file alone: the original is missing
+        assert_eq!(
+            asked(&args("trace s.JSON -o trace.json")).unwrap_err(),
+            "trace needs an original after s.JSON, which is named as settings"
+        );
     }
 
     #[test]
@@ -1747,6 +1771,10 @@ mod tests {
         assert_eq!(
             asked(&args("init s.json o.jpg -o s.json")).unwrap_err(),
             "init takes one path, an original; 2 given"
+        );
+        assert_eq!(
+            asked(&args("init s.json -o t.json")).unwrap_err(),
+            "init takes an original, and s.json is named as settings"
         );
         assert_eq!(
             asked(&args("init o.jpg -o s.json --stages")),

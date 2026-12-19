@@ -118,6 +118,7 @@ const run = {
   init() {
     const { paths, options } = parsed(rest, ["-o", "--inks"], []);
     if (paths.length !== 1 || !options["-o"]) usage("init takes an original, and -o <settings.json>");
+    if (/\.json$/i.test(paths[0])) usage(`init takes an original, and ${paths[0]} is named as settings`);
     written(kento.starter(bytes(paths[0]), inks(options["--inks"])), options["-o"]);
   },
   trace() {
@@ -125,6 +126,7 @@ const run = {
     const out = options["-o"];
     if (![1, 2].includes(paths.length) || !out) usage("trace takes an original, after a settings file if there is one, and -o <out>");
     if (paths.length === 2 && options["--inks"] !== undefined) usage("--inks is for a trace without a settings file");
+    if (paths.length === 1 && /\.json$/i.test(paths[0])) usage(`trace needs an original after ${paths[0]}, which is named as settings`);
     const original = bytes(paths.at(-1));
     // without a settings file, the starter's, as the command line makes them
     let settings;
