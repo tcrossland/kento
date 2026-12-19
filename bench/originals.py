@@ -2,6 +2,8 @@
 its museum into `target/bench/originals/`, kept under its SHA-256 and refused if it has another."""
 import hashlib
 import json
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -9,6 +11,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 CACHE = ROOT / "target" / "bench" / "originals"
 MOST_BYTES = 512 << 20   # what kento reads of an original at most
+TRIES = 3
+AGENT = "kento-bench (https://github.com/tcrossland/kento)"
 
 
 def manifest() -> dict:
@@ -24,15 +28,35 @@ def chosen(names: list[str]) -> list[dict]:
     return [a for a in artworks if not names or a["name"] in names]
 
 
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        while chunk := f.read(1 << 20):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def fetched(art: dict) -> bytes:
+    """The original's bytes from its museum, tried up to `TRIES` times."""
+    request = urllib.request.Request(art["url"], headers={"User-Agent": AGENT})
+    for attempt in range(1, TRIES + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                return response.read(MOST_BYTES + 1)
+        except (urllib.error.URLError, TimeoutError) as e:
+            if attempt == TRIES:
+                raise SystemExit(f"{art['name']}: {art['url']} can't be fetched: {e}")
+            time.sleep(5 * attempt)
+    raise AssertionError("unreachable")
+
+
 def original(art: dict) -> Path:
-    """The artwork's original, fetched if the cache lacks it."""
+    """The artwork's original, fetched if the cache lacks it or holds a file with another SHA-256."""
     path = CACHE / art["sha256"]
-    if path.is_file():
+    if path.is_file() and sha256(path) == art["sha256"]:
         return path
     CACHE.mkdir(parents=True, exist_ok=True)
-    request = urllib.request.Request(art["url"], headers={"User-Agent": "kento-bench"})
-    with urllib.request.urlopen(request, timeout=120) as response:
-        data = response.read(MOST_BYTES + 1)
+    data = fetched(art)
     if len(data) > MOST_BYTES:
         raise SystemExit(f"{art['name']}: {art['url']} is over {MOST_BYTES} bytes")
     digest = hashlib.sha256(data).hexdigest()

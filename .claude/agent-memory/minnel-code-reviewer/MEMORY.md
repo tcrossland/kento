@@ -18,3 +18,4 @@
 - [kento settings-size notes](kento-settings-size-notes.md) — settings file 1 MiB bound: settings_at/within_file checks, /dev/zero probe, dated 2026-12-17
 - [kento compare notes](kento-compare-notes.md) — compare/score --diff: memory of two traces (2.35 GB Wasm), comic-spec re-run, surviving rounding mutant, dated 2026-12-17
 - [kento web notes](kento-web-notes.md) — Stage 2 web/ crate, kento.mjs stand-in, web job, lock guard mutation check, JS u32 wrap, dated 2026-12-17
+- [kento gallery notes](kento-gallery-notes.md) — bench/gallery review: pip wheel check method, unescaped titles, cache claim, timing, dated 2026-12-19

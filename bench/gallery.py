@@ -4,8 +4,10 @@ bench a page with its original, rectified as kento sees it, beside its trace at 
     python3 -I -B bench/gallery.py [--kento PATH] [artwork ...]
 
 Each artwork's original is fetched as `run.py` fetches it. Its traces are made by `kento trace` with the bench's
-settings, and each must be byte for byte comic-spec's committed trace, or nothing is written. The scan is
-`kento rectify` at the frame's size, as PNG; each trace is `kento svg`'s. Then, from the repository:
+settings; one that isn't byte for byte comic-spec's committed trace is reported, and its page says so, but the
+gallery is still written (`run.py` is the check that fails). The scan is `kento rectify` at the frame's size, as
+PNG; each trace is `kento svg`'s. A run that stops part way leaves `target/site/` part written. Then, from the
+repository:
 
     target/site-venv/bin/zensical build --strict -f target/site/zensical.toml
 
@@ -13,6 +15,7 @@ writes the site to `target/site/build/`.
 """
 import argparse
 import hashlib
+import html
 import json
 import re
 import shutil
@@ -65,7 +68,10 @@ def page(art: dict, levels: dict[str, dict], commit: str) -> str:
                     f'    ![The {level} trace]({level}.svg){{ width="{frame[0]}" }}\n'
                     f'    </div>\n\n'
                     f'    {got["bytes"]:,} bytes of trace, colour {got["colour"]:.2f}, structure '
-                    f'{got["structure"]:.4f}. [The settings]({name}-{level}.json)\n')
+                    f'{got["structure"]:.4f}. [The settings]({name}-{level}.json)\n'
+                    + ("" if got["same"] else
+                       "\n    This trace isn't the one comic-spec has committed: kento has changed since comic-spec "
+                       "traced it.\n"))
     return f"""# {title(art)}
 
 {artist(art['work'])}. The original, rectified as kento sees it, beside kento's trace at each of four levels of
@@ -93,8 +99,9 @@ open a level's settings there with **Open settings**. The page traces it as on t
 
 def index(arts: list[dict]) -> str:
     cards = "\n".join(f'<a class="card" href="{a["name"]}/">'
-                      f'<img src="{a["name"]}/rough.svg" alt="{title(a)}, traced" loading="lazy">'
-                      f'<span>{title(a)}</span><small>{artist(a["work"])}</small></a>' for a in arts)
+                      f'<img src="{a["name"]}/rough.svg" alt="{html.escape(title(a))}, traced" loading="lazy">'
+                      f'<span>{html.escape(title(a))}</span><small>{html.escape(artist(a["work"]))}</small></a>'
+                      for a in arts)
     return f"""# Gallery
 
 {len(arts)} paintings and prints in the public domain, each traced by kento at four levels of detail with the
@@ -129,11 +136,13 @@ def main() -> int:
             settings = HERE / given["settings"]
             trace = folder / f"{level}.json"
             kento(args, "trace", settings, source, "-o", trace)
-            if hashlib.sha256(trace.read_bytes()).hexdigest() != given["trace_sha256"]:
-                raise SystemExit(f"{name} {level}: the trace isn't comic-spec's")
+            same = hashlib.sha256(trace.read_bytes()).hexdigest() == given["trace_sha256"]
+            if not same:
+                print(f"warning: {name} {level}: the trace isn't comic-spec's", file=sys.stderr, flush=True)
             kento(args, "svg", trace, "-o", folder / f"{level}.svg")
             shutil.copy(settings, folder / f"{name}-{level}.json")
-            levels[level] = {"bytes": trace.stat().st_size, "frame": json.loads(settings.read_text())["frame"]}
+            levels[level] = {"bytes": trace.stat().st_size, "same": same,
+                             "frame": json.loads(settings.read_text())["frame"]}
             traces.append(trace)
         first = HERE / art["levels"]["rough"]["settings"]
         for (level, got), line in zip(levels.items(), kento(args, "score", first, source, *traces).splitlines()):

@@ -70,7 +70,13 @@ Suggested model: Opus 5.5 for the site's look; Sonnet 5.5 could write the genera
   - `python3 -I -B bench/run.py` (`--repeat 3`) on an Apple M2: 76 of 76 the same, 83.8 s at best in all. Each
     artwork's four levels are within 0.06 s of each other: from 0.32 s (grande-jatte-study, 2.6 megapixels) to
     3.06 s (sailing-boats-night, 125 megapixels).
-  - `--vtracer` with a missing path is refused with exit 2; VTracer isn't installed, so its timing is untested.
+  - `--vtracer` with a missing path is refused with exit 2.
+  - `bench/run.py --repeat 1 --vtracer` with VTracer 1.0.0 (`cargo install vtracer-cli`, MIT OR Apache-2.0, its
+    default settings and the level's inks as `--palette`) on an Apple M2: kento 84.2 s and 10.7 MB of trace for
+    all 76; VTracer 157.0 s and 254 MB of SVG. At rough and low VTracer took 9.9 s a level for all 19 and was
+    faster on 12 and 13 artworks. At medium and high it took 68 s a level and was faster on 6. Its slowest was
+    wheat-field at medium, 11.5 s against kento's 0.56 s. kento's time includes decoding the full original and
+    rectifying it, and VTracer's covers only its trace of kento's rectified picture, so this favours VTracer.
   - `cargo build --release`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`:
     all pass (318 tests), no Rust changed.
   - `python3 -I -B bench/gallery.py` (1 min 44 s), then `zensical build --strict`: no issues, 23 MB.
@@ -78,3 +84,18 @@ Suggested model: Opus 5.5 for the site's look; Sonnet 5.5 could write the genera
     artwork's page at desktop width and at 375 px, no overflow, no console errors from the gallery; the Great
     Wave's original and `great-wave-low.json` opened in the tracing page gave an SVG with the gallery's SHA-256
     (`d8ca2832…`).
+- **Pre-merge review, 2026-12-19,** on cf53758..01e3dba at thorough depth: the branch changes two workflows and
+  adds scripts. `/code-review high` found four important issues. `minnel:code-reviewer` (Sonnet, high effort,
+  3 min 29 s, 84,299 tokens) found no Critical issues and rated three Warnings:
+  - **gallery.py refused a trace that isn't comic-spec's.** A deliberate change to kento's output would have
+    blocked CI and the page's deploy until comic-spec traced with an unreleased kento. The gallery now reports
+    the mismatch and says so on the artwork's page; `bench/run.py` stays the check that fails.
+  - **The index's titles weren't escaped in HTML,** so the Seurat card's alt text broke on its quotes. They are
+    escaped now.
+  - **A cached original was used without its SHA-256 being checked,** and a fetch had one try. Now a cached file
+    is hashed and fetched again if it differs, a fetch has three tries, and the user agent names the repository.
+
+  It rejected `/code-review`'s `--only-binary` finding: every pinned wheel resolves for Python 3.13 and 3.14 on
+  x86_64 and aarch64. It lowered the deploy-timeout finding to a Suggestion: about 10–12 minutes against 20 is
+  likely, but the first run should be watched. Of its Suggestions, the docstring no longer claims nothing is
+  written on a failure, and `web/.gitignore` ignores `page/docs/`.
