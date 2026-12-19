@@ -25,7 +25,9 @@ What stands in the way today (surveyed 2026-12-19 on main at e78294e):
 
 ## Out of scope
 
-- The first `cargo publish`: run by hand after this merges.
+- The first `cargo publish`: run by hand after this merges, and after the 0.5.0 release is cut (version and
+  changelog). The `v0.4.0` tag holds the earlier tree, every module public, so publishing straight after the merge
+  would put a different tree on crates.io as 0.4.0, and a published version can't be replaced.
 - Publishing later releases from CI with crates.io's trusted publishing, which needs the crate to exist first:
   a pull request of its own after the first publish.
 - kento's image operations as a library of their own (the backlog's Later item): this plan only narrows what is
@@ -123,6 +125,11 @@ Suggested model: Sonnet 5.5: settled text and one CI step.
   from the backlog, its three items done.
 - 2026-12-19, Stage 4 — The dry run is a step of CI's `test` job, after the build, on every platform it runs on;
   it took 3.1 s locally, reusing the build's dependencies.
+- 2026-12-19, review — Pre-merge review: `minnel:code-reviewer`, thorough (Sonnet, high effort), range
+  e78294e..f97f9c9, 150 s, 78,820 tokens, after `/code-review` high. No Critical; two Warnings: the `=` pins
+  against library users with the Decision wrong about two copies, and the first publish needing a 0.5.0 cut. Both
+  fixed in docs: the Decision corrected, the cost named in the README and the crate docs, and the cut added to Out
+  of scope.
 - **Recorded checks**, on the working tree after Stage 4 (committed as the next commit after 282600b), macOS
   aarch64: `cargo build --release --locked`, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D
   warnings`, `cargo clippy` on `fuzz/`, on `web/` for `wasm32-unknown-unknown` and on the root for `wasm32-wasip2`,
@@ -134,9 +141,11 @@ Suggested model: Sonnet 5.5: settled text and one CI step.
 - 2026-12-19 — One crate for the library and the command line, not two — because the command line is a thin
   layer over the library, and one crate keeps one version and one changelog.
 - 2026-12-19 — Pin the decoders and `libm` with `=` — because the same-bytes promise depends on their exact
-  versions, and a library user's build doesn't read kento's lockfile. A dependent that needs another version of
-  one of them gets two copies, which is the cheaper failure.
-
+  versions, and a library user's build doesn't read kento's lockfile. The cost: Cargo keeps one version of a crate
+  per semver-compatible range, so a project whose other dependencies need a newer `image` 0.25, `zune-jpeg` 0.5 or
+  `libm` 0.2 can't add kento until a kento release moves its pin (checked with a scratch crate, a resolution error
+  rather than two copies). Each release moves the pins forward, with the stage hashes re-checked. zune-jpeg 0.5.17
+  is already out against the pinned 0.5.15.
 - 2026-12-19 — `zune-core`, which zune-jpeg depends on, is not pinned — because it holds the decoder's options,
   byte reader and colour-space names but none of its arithmetic (read in its 0.5.4 source), and kento sets every
   option it relies on itself.

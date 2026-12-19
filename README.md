@@ -77,7 +77,7 @@ cargo install kento --locked
 
 `--locked` builds it with the versions of its dependencies that kento is tested with, which the same bytes are promised for. In a clone of this repository, `cargo build --release` builds `target/release/kento` the same way.
 
-**As a library.** `cargo add kento` adds it to a Rust project; [docs.rs/kento](https://docs.rs/kento) documents it.
+**As a library.** `cargo add kento` adds it to a Rust project; [docs.rs/kento](https://docs.rs/kento) documents it. kento pins the exact versions of `image`, `zune-jpeg` and `libm`, the crates that decide its pixels and floats, so a project that needs a newer version of one of them can't add it until a kento release moves the pin.
 
 **A first trace.** In a clone of this repository, with `kento.wasm` downloaded or copied to its root, trace *The Great Wave* with one of the test settings:
 
