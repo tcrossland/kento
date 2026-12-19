@@ -21,3 +21,4 @@
 - [kento gallery notes](kento-gallery-notes.md) — bench/gallery review: pip wheel check method, unescaped titles, cache claim, timing, dated 2026-12-19
 - [kento crate notes](kento-crate-notes.md) — crates.io prep: `=` pins vs library users, unpinned transitive crates, 0.4.0 vs 0.5.0 publish gap, dated 2026-12-19
 - [kento publish notes](kento-publish-notes.md) — release.yml publish job: action source checked, release environment/crates.io settings carry the security, dated 2026-12-20
+- [kento starter notes](kento-starter-notes.md) — kento init/settings-free trace review: memory 150 MP, edge shapes, one-path trace ambiguity, dated 2026-12-20

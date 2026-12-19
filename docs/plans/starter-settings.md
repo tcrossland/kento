@@ -123,6 +123,13 @@ working agreement.
   - The page, built with `web/build.sh` and served locally: opening the wheat field gave the inks
     `kento init --inks 3` writes, the ink count control at 5 gave `kento init --inks 5`'s, a 20,000 × 10 JPEG was
     refused under the open controls with the wheat field left open, and the console logged no error.
+- 2026-12-20, Stage 4 — pre-merge review of `a361669..2eb657b`, thorough (`high`, `model: sonnet`), after a
+  `/code-review high` bug hunt over the same range. The reviewer took 4 min 43 s and 93,203 tokens; the bug hunt's
+  were not reported. Outcome: no Critical; two Warnings (`kento trace` or `init` given a lone settings file
+  decodes it as an original, exit 1, where it was a usage mistake; the CHANGELOG should list `-o x.svg` now writing SVG under Changed) and three Suggestions
+  (`CLAUDE.md` names neither `init` nor `starter`; `starter_inks` should check a hand-built frame's size before
+  scaling it; `if` in place of `match` on a bool in `trace`, and the README status names `kento trace` twice).
+  The new stage hashes were blessed on macOS only; CI shows Linux.
 
 ## Decisions
 - 2026-12-20 — `--inks N` (default 4, 2 to 256) on `init` and settings-free `trace` — because the page keeps the
