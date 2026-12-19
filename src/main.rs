@@ -1173,9 +1173,10 @@ fn trace(settings: &Given, original: &Path, out: &Path) -> Result<(), Failed> {
         }
     };
     let made = kento::trace(original, &settings)?;
-    let bytes = match is_svg(out) {
-        true => kento::svg::svg(made.as_bytes())?,
-        false => made,
+    let bytes = if is_svg(out) {
+        kento::svg::svg(made.as_bytes())?
+    } else {
+        made
     };
     std::fs::write(out, bytes).map_err(|e| Failed::file(out, e))
 }

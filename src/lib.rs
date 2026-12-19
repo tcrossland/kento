@@ -962,6 +962,9 @@ pub fn starter_inks(
     inks: u32,
 ) -> Result<starter::Inks, Error> {
     starter::counted(inks)?;
+    // settings built by hand, not parsed, may hold a frame `survey_size` can't shape
+    settings::within_size("the frame", settings.frame[0], settings.frame[1])
+        .map_err(Error::Settings)?;
     let size = starter::survey_size(settings.frame);
     let found = survey(original, settings, Some(size), inks, Choice::All, false)?;
     starter::chosen(&found)
@@ -1238,6 +1241,21 @@ mod tests {
         assert_eq!(hex, inks.inks);
         assert_eq!(settings.names.as_deref(), Some(&inks.names[..]));
         assert_eq!(inks.inks.len(), 5);
+    }
+
+    #[test]
+    fn a_starters_inks_are_refused_for_a_frame_without_area() {
+        // settings built by hand skip `settings::parse`, which would refuse this frame
+        let original = std::fs::read("tests/fixtures/great-wave-crop.png").unwrap();
+        let mut settings = settings::parse(
+            r##"{"version": 1, "frame": [160, 120], "inks": ["#FFFFFF", "#000000"]}"##,
+        )
+        .unwrap();
+        settings.frame = [0, 120];
+        assert!(matches!(
+            starter_inks(original, &settings, 4),
+            Err(Error::Settings(_))
+        ));
     }
 
     #[test]
