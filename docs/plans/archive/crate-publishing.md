@@ -1,6 +1,6 @@
 # Plan: kento on crates.io   (approved 2026-12-19)
 
-**Status:** in progress — Stage 4 of 4
+**Status:** done (2026-12-19)
 
 ## Goal
 
@@ -71,7 +71,7 @@ comments once the public list is settled.
 - Acceptance: `cargo doc --no-deps` gives no warnings; the front page and its list of modules read well to
   someone who has never seen kento.
 
-## Stage 4 — README, CI and changelog   [current]
+## Stage 4 — README, CI and changelog   [done]
 Suggested model: Sonnet 5.5: settled text and one CI step.
 
 - [x] The README's relative links become absolute `https://github.com/tcrossland/kento/blob/main/...` links, and
@@ -130,6 +130,8 @@ Suggested model: Sonnet 5.5: settled text and one CI step.
   against library users with the Decision wrong about two copies, and the first publish needing a 0.5.0 cut. Both
   fixed in docs: the Decision corrected, the cost named in the README and the crate docs, and the cut added to Out
   of scope.
+- 2026-12-19, review — Re-run of `minnel:code-reviewer`, light (Sonnet, low effort), range 92829fc..92805f7,
+  12 s, 23,870 tokens: no Critical or Warning; both Warnings fixed.
 - **Recorded checks**, on the working tree after Stage 4 (committed as the next commit after 282600b), macOS
   aarch64: `cargo build --release --locked`, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D
   warnings`, `cargo clippy` on `fuzz/`, on `web/` for `wasm32-unknown-unknown` and on the root for `wasm32-wasip2`,
