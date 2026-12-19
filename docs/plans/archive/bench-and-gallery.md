@@ -1,6 +1,6 @@
 # Plan: a bench and a gallery of public-domain artworks   (approved 2026-12-19)
 
-**Status:** Stages 1 and 2 done but for their review (2026-12-19)
+**Status:** done (2026-12-19)
 
 ## Goal
 
