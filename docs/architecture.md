@@ -744,6 +744,10 @@ which is pure Rust.
   aarch64 on each push to `main` and on a run started by hand. Every job compares against the same hash file,
   so the platforms that ran made the same bytes. The hashes are recorded on macOS, so a pull request's run
   doesn't check macOS itself; the run on `main` does.
+- **The stable job** runs the tests in release on Linux x86_64 with the latest stable Rust in place of the version
+  `rust-toolchain.toml` pins, since the README promises the same bytes from any Rust from 1.100 on and
+  `cargo install` doesn't read the pin. It skips lint and format, whose new rules in a newer release don't change
+  what kento writes.
 - **The Wasm job** builds kento for `wasm32-wasip2`, a machine unlike the others: a 32-bit `usize`, no vector code
   in zune-jpeg, and no maths from a platform. `.cargo/config.toml` builds it with Wasm's fixed-width SIMD
   (`simd128`), whose results are as exact as scalar code's: the compiler's vectorised loops, `memchr` and
