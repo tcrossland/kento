@@ -129,6 +129,20 @@ Suggested model: Sonnet 5.5 — each step follows `--more`'s pattern.
   dedupe; two doc wordings; the web `survey`'s new positional parameter). Its Python port matched `--hues` byte
   for byte on 60 random pictures and four fixtures, and a uniform-noise PNG at 64 MP raised no least memory in
   Wasm. Its notes committed on the branch.
+- 2026-12-20, after the review — its Suggestions 1 to 3 fixed. (1) The JPEG of noise isn't the worst case for
+  `hues`: it holds few colours. A 100-megapixel PNG of uniform noise, nearly every colour, takes 5.2 s and 1.88 GB
+  natively without `--hues`, 12.0 s and 1.91 GB with `--hues 256` and no inks (the 256 colours found as the
+  palette, the most time), and 6.5 s and 2.30 GB with black and white inks (nearly every colour off in hue, the
+  most memory); in `kento.wasm` 13.8 s, 27.5 s and 16.4 s, each needing 2,048 MiB, as without `--hues` (1,984 MiB
+  fails while decoding the PNG). The JSON is the same natively and in Wasm. Three rows on the survey table.
+  (2) Tests that the final pick leaves out a median that is a colour of the palette and a colour given already,
+  and that a colour whose run ends at the middle of its group is in the darker half; each fails without the code
+  it covers (checked by removing it). The float cut-offs stay untested, as the reviewer advised. (3) `survey`'s
+  doc comment names what `Choice::Hues` writes, and `kento help survey` says the colours `--more` and `--hues`
+  add come in the order chosen. Suggestion 4 (the web `survey`'s new parameter) needs nothing: the web crate
+  isn't published, and the page doesn't call it with `hues`. Checks on the working tree of these fixes (2917b3a
+  plus them): `cargo build --release` ok; `cargo test` ok, 350 tests in 3 min 14 s; `cargo clippy --all-targets
+  -- -D warnings` and `cargo fmt --check` clean. `web/` is unchanged.
 - 2026-12-20, after the review — a "which to ask for" lead-in to the architecture page's "Surveying a palette":
   docs only, checked against the options' help and code.
 - 2026-12-20, Stage 3 — the page never calls `survey` (its inks come from `starter_inks`), so `web/page/worker.js`
