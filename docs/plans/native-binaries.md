@@ -62,6 +62,16 @@ Model: the reviewer's own (Sonnet, as the working agreement says).
 - 2026-12-20, Definition of Done at 64da605: `cargo build --release` passed; `cargo test` passed (283 unit, 26
   curve, 12 stage, 24 schema and the rest, none failed); `cargo clippy --all-targets -- -D warnings` clean;
   `cargo fmt --check` clean. Not yet: the workflow's run on GitHub, musl's timing, the review.
+- 2026-12-20, Stage 2 — the first PR run's aarch64 musl job failed at the static-link check: `file` says
+  "statically linked" there and "static-pie linked" for x86_64, and the check accepted only the second. Fixed in
+  dad497f; the run on dad497f passed on all three targets.
+- 2026-12-20, review of 3268d83..dad497f, thorough: `/code-review high` (two important findings), then
+  `minnel:code-reviewer` on Sonnet at high effort (2 min 37 s, 57,030 tokens). No Critical. Warnings: `cargo test`
+  rebuilds the binary in place with the dev-dependencies' features, so the static and version checks run on a file
+  the tests replace and the archive holds the test build; `attach` needs `binaries`, so a native build failing at
+  release time keeps kento.wasm off the release, and no re-run can fix it; the plan's record is behind (Stage 2's
+  hand run, Stage 3's musl timing open); the docs' "held to the same bytes" holds only once the first is fixed.
+  Suggestions: a shorter changelog line; an exact list of names in `attach`.
 
 ## Decisions
 - 2026-12-20 — static musl for Linux — because one file then runs on any distribution; kento's maths is pure Rust,
