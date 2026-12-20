@@ -1,6 +1,6 @@
 # Plan: native binaries   (approved 2026-12-20)
 
-**Status:** in progress — Stage 5 of 5
+**Status:** done (2026-12-20)
 
 ## Goal
 Attach native kento binaries to each release beside `kento.wasm`, for Linux x86_64 and aarch64 (static, musl) and
@@ -46,9 +46,9 @@ Model: Sonnet 5.5 (follows the existing pages).
   item in Later
 - Acceptance: the commands in the README run as written against the hand-run workflow's archives.
 
-## Stage 5 — Definition of Done and review   [current]
+## Stage 5 — Definition of Done and review   [done]
 Model: the reviewer's own (Sonnet, as the working agreement says).
-- [ ] Build, test, clippy, fmt recorded below; pre-merge review, thorough (it changes the release workflow)
+- [x] Build, test, clippy, fmt recorded below; pre-merge review, thorough (it changes the release workflow)
 
 ---
 
