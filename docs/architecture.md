@@ -274,9 +274,9 @@ measured as the scores are below:
 
 | Run | Native | `kento.wasm` |
 |---|---|---|
-| A 100-megapixel JPEG of noise at 10,000 × 10,000 | 4.5 s, 1.97 GB | 5.7 s, 1,920 MiB |
-| The same at 16,384 × 6,103, the widest size allowed | 4.0 s, 1.50 GB | 5.1 s, 1,472 MiB |
-| A flat 16-bit RGBA PNG of 150 megapixels at 10,000 × 10,000 | 3.2 s, 2.53 GB | 4.2 s, 3,008 MiB |
+| A 100-megapixel JPEG of noise at 10,000 × 10,000 | 4.5 s, 1.97 GB | 5.7 s, 2.01 GB |
+| The same at 16,384 × 6,103, the widest size allowed | 4.0 s, 1.50 GB | 5.1 s, 1.54 GB |
+| A flat 16-bit RGBA PNG of 150 megapixels at 10,000 × 10,000 | 3.2 s, 2.53 GB | 4.2 s, 3.15 GB |
 
 ## Drawing a trace
 
@@ -344,12 +344,12 @@ Both files and both parsed traces are held before either is drawn, so the most a
 7,283,351 empty layers each: 37 bytes a layer, as many as `MOST_TRACE_FILE` holds. The first drawing is refused
 after its 21st layer at 100 megapixels, before the second is begun. Measured on macOS
 aarch64 with the release binary and `kento.wasm` under Wasmtime, the Wasm memory being the least
-`max-memory-size` the run needs, to 64 MiB:
+`max-memory-size` the run needs, to 64 MiB (67 MB):
 
 | Run | Native | `kento.wasm` |
 |---|---|---|
-| `draw`, one such file at 10,000 × 10,000 | 1.45 GB | 1,536 MiB |
-| `compare`, two such files at 10,000 × 10,000 | 2.50 GB | 2,304 MiB |
+| `draw`, one such file at 10,000 × 10,000 | 1.45 GB | 1.61 GB |
+| `compare`, two such files at 10,000 × 10,000 | 2.50 GB | 2.42 GB |
 
 On the largest inputs the limits allow, that is the most memory any command that draws holds, some 56% of
 `kento.wasm`'s 4 GiB.
@@ -491,13 +491,13 @@ as the scores are:
 
 | Run | Native | `kento.wasm` |
 |---|---|---|
-| 256 colours from a 100-megapixel frame of a JPEG of noise | 7.6 s, 2.05 GB | 16.3 s, 1,920 MiB |
-| The same with `--focus` and four boxes over all of it | 7.3 s, 2.05 GB | 16.3 s, 1,920 MiB |
-| The same with `--hues 256`, without `--focus` | 13.9 s, 2.12 GB | 30.3 s, 1,920 MiB |
-| 256 colours from a 100-megapixel PNG of uniform noise, which holds nearly every colour | 5.2 s, 1.88 GB | 13.8 s, 2,048 MiB |
-| The same with `--hues 256` | 12.0 s, 1.91 GB | 27.5 s, 2,048 MiB |
-| The same with `--hues 256` and black and white inks, so nearly every colour is off in hue | 6.5 s, 2.30 GB | 16.4 s, 2,048 MiB |
-| 256 colours from a flat 16-bit RGBA PNG of 150 megapixels | 5.4 s, 3.39 GB | 12.8 s, 3,008 MiB |
+| 256 colours from a 100-megapixel frame of a JPEG of noise | 7.6 s, 2.05 GB | 16.3 s, 2.01 GB |
+| The same with `--focus` and four boxes over all of it | 7.3 s, 2.05 GB | 16.3 s, 2.01 GB |
+| The same with `--hues 256`, without `--focus` | 13.9 s, 2.12 GB | 30.3 s, 2.01 GB |
+| 256 colours from a 100-megapixel PNG of uniform noise, which holds nearly every colour | 5.2 s, 1.88 GB | 13.8 s, 2.15 GB |
+| The same with `--hues 256` | 12.0 s, 1.91 GB | 27.5 s, 2.15 GB |
+| The same with `--hues 256` and black and white inks, so nearly every colour is off in hue | 6.5 s, 2.30 GB | 16.4 s, 2.15 GB |
+| 256 colours from a flat 16-bit RGBA PNG of 150 megapixels | 5.4 s, 3.39 GB | 12.8 s, 3.15 GB |
 
 ## Measuring a picture
 
@@ -524,8 +524,8 @@ are:
 
 | Run | Native | `kento.wasm` |
 |---|---|---|
-| A 100-megapixel frame of a JPEG of noise | 8.8 s, 2.27 GB | 17.7 s, 1,920 MiB |
-| A flat 16-bit RGBA PNG of 150 megapixels | 8.9 s, 3.80 GB | 16.6 s, 3,008 MiB |
+| A 100-megapixel frame of a JPEG of noise | 8.8 s, 2.27 GB | 17.7 s, 2.01 GB |
+| A flat 16-bit RGBA PNG of 150 megapixels | 8.9 s, 3.80 GB | 16.6 s, 3.15 GB |
 
 ## The browser page
 
