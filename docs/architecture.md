@@ -113,12 +113,13 @@ at a time and writes nothing unless every trace is scored, and a refusal about o
 grid `pixels` sorts, painted in its inks, against the picture it was sorted from: what the inks and the smoothing
 cost before anything is traced. See [Scoring a trace](#scoring-a-trace).
 
-`kento survey <settings.json> <original> --colours N [--size WxH] [--focus] [--accents N | --more N]` suggests a
-first palette, as a line of JSON on standard output: the reference at the size asked for, the frame's if none is,
-smoothed by a 3 × 3 median and reduced to at most N colours, each with the count of pixels nearest it, lightest
-first. With `--focus` only the pixels in the settings' focus boxes are counted. `--accents` writes some of those
-colours, chosen to keep the picture's accents, and `--more` some to add to the settings' inks. Its settings need
-no inks or blocks, but for `--more`. See [Surveying a palette](#surveying-a-palette).
+`kento survey <settings.json> <original> --colours N [--size WxH] [--focus] [--accents N | --more N | --hues N]`
+suggests a first palette, as a line of JSON on standard output: the reference at the size asked for, the frame's if
+none is, smoothed by a 3 × 3 median and reduced to at most N colours, each with the count of pixels nearest it,
+lightest first. With `--focus` only the pixels in the settings' focus boxes are counted. `--accents` writes some of
+those colours, chosen to keep the picture's accents, `--more` some to add to the settings' inks, and `--hues`
+colours to add to the inks for the pixels they get wrong in hue. Its settings need no inks or blocks, but for
+`--more`. See [Surveying a palette](#surveying-a-palette).
 
 `kento measure <settings.json> <original> [--size WxH]` measures what kind of picture an original is, as a line of
 JSON on standard output: five numbers of the reference at the size asked for, the frame's if none is, its levels
@@ -448,6 +449,23 @@ them with ImageMagick's `-colors`, for a person to choose inks from.
   Oklab is the nearest ink's, with `libm`'s `pow` and `cbrt`, a share is one integer divided by another, and its
   weight that share's `sqrt`; each score is only compared. On the curve fixtures, at 1 to 20 accents and 1 to 4
   more inks, every choice is the one comic-spec's Python makes from the same colours.
+- **The hues**, with `--hues N`, are at most N colours to add to a palette, the settings' inks or, if they have
+  none, the colours found, for the pixels it gets wrong in hue. The quantiser is ruled by area, so a small
+  saturated subject on a large ground can get no colour of its own, and in Oklab a grey of another lightness can
+  be further from it than its own hue is. Each colour present goes to its nearest ink in Oklab, the first among
+  equals, and is off in hue when its chroma is at least 0.03 and its distance from that ink in the a–b plane at
+  least 0.04. Those colours are counted in 72 bins of hue, `libm`'s `atan2` floored to a bin, smoothed round the
+  circle by 1-2-1 in integers. Each bin climbs to its higher neighbour, the earlier of equals, and across a run of
+  equal bins to the earliest: the bins that reach one peak are a group. A group's colours of chroma more than
+  twice its median are a group of their own, so a small vivid detail isn't lost in a duller area of its hue. A
+  group under 0.05% of the pixels counted is dropped, a vivid one under 0.01%. A group's colour is the median by
+  count of each channel; where the quartiles of its lightness are more than 0.12 apart it gives two, the medians
+  of its lighter and darker halves. The colours come in the order `--accents` weighs them, the square root of
+  their share times their squared distance in the a–b plane from the nearest ink, greatest first, the groups'
+  order (largest first, the earlier peak) keeping ties; a colour already an ink is left out. Each float is
+  `libm`'s, IEEE 754's basic arithmetic or `sqrt`, and is only compared or floored to a bin. In trials on
+  public-domain photographs it found the colours of small subjects the quantiser missed, such as a gold foil, a
+  flag's red and a robe's embroidery, and none in greyscale pictures.
 
 On the curve fixtures at 400 pixels wide and 8 colours, each of kento's colours is on average 1.8 to 5.2 ΔE from
 the nearest of ImageMagick's on the same picture. ImageMagick's quantiser is its own, and the shares differ more
@@ -461,6 +479,7 @@ as the scores are:
 |---|---|---|
 | 256 colours from a 100-megapixel frame of a JPEG of noise | 7.6 s, 2.05 GB | 16.3 s, 1,920 MiB |
 | The same with `--focus` and four boxes over all of it | 7.3 s, 2.05 GB | 16.3 s, 1,920 MiB |
+| The same with `--hues 256`, without `--focus` | 13.9 s, 2.12 GB | 30.3 s, 1,920 MiB |
 | 256 colours from a flat 16-bit RGBA PNG of 150 megapixels | 5.4 s, 3.39 GB | 12.8 s, 3,008 MiB |
 
 ## Measuring a picture

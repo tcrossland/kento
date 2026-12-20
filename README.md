@@ -145,13 +145,13 @@ Each prints a line of JSON, every score 0 for the same picture but `kept`, which
 wasmtime run --dir . kento.wasm score tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg great-wave.json --diff great-wave-diff.pgm
 ```
 
-**A palette survey.** The original's colours at 400 pixels wide, smoothed by a 3 × 3 median and reduced to at most 8, as a first palette to choose inks from; then 8 of 64 colours chosen for being far apart as well as common, so that a small shape in a colour of its own keeps an ink; then 2 colours to add to the settings' inks, chosen the same way from 64 over its focus boxes alone:
+**A palette survey.** The original's colours at 400 pixels wide, smoothed by a 3 × 3 median and reduced to at most 8, as a first palette to choose inks from; then 8 of 64 colours chosen for being far apart as well as common, so that a small shape in a colour of its own keeps an ink; then 2 colours to add to the settings' inks, chosen the same way from 64 over its focus boxes alone; then up to 4 colours to add to the settings' inks for the pixels they get wrong in hue, so a small subject in a colour of its own gets one:
 
 ```bash
-wasmtime run --dir . kento.wasm survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 8 --size 400x267 && wasmtime run --dir . kento.wasm survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 64 --size 400x267 --accents 8 && wasmtime run --dir . kento.wasm survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 64 --size 400x267 --focus --more 2
+wasmtime run --dir . kento.wasm survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 8 --size 400x267 && wasmtime run --dir . kento.wasm survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 64 --size 400x267 --accents 8 && wasmtime run --dir . kento.wasm survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 64 --size 400x267 --focus --more 2 && wasmtime run --dir . kento.wasm survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 64 --size 400x267 --hues 4
 ```
 
-Each prints a line of JSON: `pixels`, how many were counted, and `colours`, lightest first, each `#RRGGBB` with its count of the pixels nearest it. The colours come from Wu's quantiser, which cuts the colour cube where the variance left is least, worked here in integers; colours alike in the top six bits of every channel share a box of the quantiser, though each pixel is counted under the colour nearest it.
+Each prints a line of JSON: `pixels`, how many were counted, and `colours`, each `#RRGGBB` with its count of the pixels nearest it, lightest first (those `--more` and `--hues` add in the order chosen). The colours come from Wu's quantiser, which cuts the colour cube where the variance left is least, worked here in integers; colours alike in the top six bits of every channel share a box of the quantiser, though each pixel is counted under the colour nearest it.
 
 **The kind.** The original measured at 600 pixels wide, as comic-spec measures it to suggest which kind of picture it is:
 

@@ -1,6 +1,6 @@
 # Plan: a hue survey, `kento survey --hues N`   (approved 2026-12-20)
 
-**Status:** in progress — Stage 3 of 3
+**Status:** in progress — all three stages done; the pre-merge review is next
 
 ## Context
 
@@ -103,13 +103,14 @@ Suggested model: Opus 5.5 — judgement on pictures; moves down only if the prot
 - Acceptance: the table of found against measured colours, and each trial's colour score with and without the
   hue colours, recorded under Decisions.
 
-## Stage 3 — the rest of the surface   [current]
+## Stage 3 — the rest of the surface   [done]
 Suggested model: Sonnet 5.5 — each step follows `--more`'s pattern.
-- [ ] The web crate's `survey` takes `hues`, and `web/page/worker.js` passes it — files: `web/src/lib.rs`,
-      `web/page/worker.js`
-- [ ] An integration refusal test (`--hues 0`, and `--hues` with `--more`)
-- [ ] A `survey --hues` case in `tests/stages.rs`, its new hashes blessed, no existing hash moved
-- [ ] `docs/architecture.md`'s "Surveying a palette", the README's survey example, and a CHANGELOG Unreleased line
+- [x] The web crate's `survey` takes `hues`, and `web/test/kento.mjs` passes it — files: `web/src/lib.rs`,
+      `web/test/kento.mjs`
+- [x] An integration refusal test (`--hues 0` and `--hues 257`; `--hues` with `--more` in the command line's
+      unit tests)
+- [x] A `survey --hues` case in `tests/stages.rs`, its new hashes blessed, no existing hash moved
+- [x] `docs/architecture.md`'s "Surveying a palette", the README's survey example, and a CHANGELOG Unreleased line
 - Acceptance: the Definition of Done; `cargo clippy` on `web/` for `wasm32-unknown-unknown` as CI runs it.
 
 **Pre-merge:** `/minnel:premerge` at thorough depth: a new survey output under the same-bytes invariant.
@@ -122,6 +123,20 @@ Suggested model: Sonnet 5.5 — each step follows `--more`'s pattern.
   `a_flat_top_is_one_group`, which fails without the rule.
 - 2026-12-20, Stage 1 — with an empty palette every colour of chroma counts as off in hue. Only reachable from the
   library: the command line's palette is the settings' inks or the survey's colours, never empty.
+- 2026-12-20, Stage 3 — the page never calls `survey` (its inks come from `starter_inks`), so `web/page/worker.js`
+  is unchanged; `web/test/kento.mjs`, which stands in for the command line when CI runs the stage and curve tests
+  on the web crate, passes `--hues` instead. The refusal of `--hues` with `--more` is a parsing error each front
+  end words its own way, so it is tested in `src/main.rs`'s unit tests, not the shared refusal test.
+- 2026-12-20, Stage 3 — the worst case, 256 colours and `--hues 256` from a 100-megapixel JPEG of noise at
+  10,000 × 10,000, takes 13.9 s and 2.12 GB natively (7.2 s and 2.08 GB without `--hues`) and 30.3 s in
+  `kento.wasm`, whose least memory that runs is still 1,920 MiB (1,856 MiB fails while decoding, as without it);
+  the JSON is the same natively and in Wasm. On the architecture page's survey table.
+- 2026-12-20, Stage 3 — 8 `survey-<case>/hues-4.json` hashes added, none moved; the three grey cases share one
+  hash, giving no colours.
+- 2026-12-20, Stage 3 — checks on the working tree of the Stage 3 commits (c9dec94 plus them): `cargo build
+  --release` ok; `cargo test` ok, 347 tests in 3 min 14 s; `cargo clippy --all-targets -- -D warnings` and
+  `cargo fmt --check` clean, in the crate and in `web/` (clippy for `wasm32-unknown-unknown`); the stage and curve
+  tests on `kento.wasm` (`KENTO_WASM`) and on the web crate under Node (`KENTO_WEB`, CI's skips) passed.
 - 2026-12-20, Stage 2 — two changes to the method, chosen in review of the trials (see Decisions): vivid colours
   as groups of their own, and the colours ordered as `--accents` weighs them in place of largest group first.
 - 2026-12-20, Stage 2 — the acceptance's "within 0.05 Oklab" is not met for Aldrin's gold (0.093: it comes as
