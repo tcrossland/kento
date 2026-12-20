@@ -31,13 +31,16 @@
 
 <main class="band work">
   <section class="view" aria-label="The picture and its trace">
-    <div class="wipe" id="wipe">
-      <canvas id="before" aria-label="Before: the picture, rectified"></canvas>
-      <canvas id="after" aria-label="After: the trace, drawn"></canvas>
-      <span class="tag left">Before</span><span class="tag right">After</span>
+    <!-- on a narrow screen the picture and its wiper stay at the top while the settings under them scroll -->
+    <div class="picture">
+      <div class="wipe" id="wipe">
+        <canvas id="before" aria-label="Before: the picture, rectified"></canvas>
+        <canvas id="after" aria-label="After: the trace, drawn"></canvas>
+        <span class="tag left">Before</span><span class="tag right">After</span>
+      </div>
+      <label class="wiper"><span>Wipe between before and after</span>
+        <input id="wiper" type="range" min="0" max="100" value="50"></label>
     </div>
-    <label class="wiper"><span>Wipe between before and after</span>
-      <input id="wiper" type="range" min="0" max="100" value="50"></label>
     <details id="layers" class="layers" open>
       <summary>Layers in the after pane</summary>
       <div id="layer-list" class="layer-list"></div>

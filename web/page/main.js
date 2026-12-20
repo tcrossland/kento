@@ -119,6 +119,7 @@ function received(message) {
     case "before":
       paint($("before"), message.picture);
       $("wipe").style.aspectRatio = `${message.picture.width} / ${message.picture.height}`;
+      $("wipe").style.setProperty("--ratio", message.picture.width / message.picture.height);
       break;
     case "after": {
       if (message.picture) paint($("after"), message.picture);

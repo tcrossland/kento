@@ -15,6 +15,7 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - The library's `Choice` has a new variant, `Hues`, so a `match` on it needs an arm for it.
 - `kento trace` writes SVG when `-o` ends in `.svg`, in any case, where it wrote a JSON trace under that name.
 - The browser page takes its starter settings and suggested inks from kento's library, so they match `kento init`. It lays the inks lightest first, not commonest first, so edges where two light inks meet no longer darken, and the frame of an EXIF-rotated JPEG now has the shape kento traces.
+- On a phone, the browser page keeps the picture and its trace at the top of the screen while you scroll through the settings.
 
 ## [0.5.0] - 2026-12-19
 
