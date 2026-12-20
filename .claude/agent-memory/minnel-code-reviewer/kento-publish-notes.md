@@ -30,7 +30,5 @@ Re-run 2026-12-20, thorough, 61d2b05..69ea016 (PR 65, header paragraph + `github
 - Read back with gh api: environment `release` (reviewer tcrossland, prevent_self_review false, `can_admins_bypass`
   true, one tag policy `v*`), ruleset "Release tags" 30010855 (tag, active, refs/tags/v*, creation/update/deletion,
   admin bypass always). All match the header. v0.5.0 Release run 50549612162 had head_sha = tagged commit.
-- Left over: the build job (and the attach job's TAG) still check out `tag_name`, so only publish is pinned to the
-  event's commit; moot while only an admin can move a v* tag. `can_admins_bypass` is not in the header.
 - rust-toolchain.toml sets profile minimal, so dropping `--profile minimal` from rustup is a no-op.
 - Pre-existing >120-col line in release.yml (Wasmtime step name) is not from this PR.
