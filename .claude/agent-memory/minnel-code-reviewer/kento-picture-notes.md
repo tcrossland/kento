@@ -1,6 +1,6 @@
 ---
 name: kento-picture-notes
-description: kento score --picture (traced_picture in lib.rs, picture arm of score in main.rs), reviewed 2026-12-20 on b5a3ed3; alpha drop, check order, doc claims verified
+description: kento score --picture (traced_picture, decode_opaque, picture arm of score), reviewed 2026-12-20 on b5a3ed3 and re-run on 365541a; alpha refusal and check order fixed and verified
 metadata:
   type: project
 ---
@@ -21,3 +21,12 @@ Reviewed 2026-12-20 on b5a3ed3 (branch claude/score-picture); recheck `traced_pi
 - web/test/kento.mjs stand-in has no `--picture`, so the two new tests are rightly in the `--skip` list of ci.yml's
   web job; the Wasm (wasmtime) job runs them. Docs that still list refusal kinds without `picture`: the exit-code
   table and the `error.rs` row in docs/architecture.md.
+
+Re-run 2026-12-20 on 365541a (fixes of the two Warnings above; both now fixed, the bullets above are history):
+- `decode_opaque` (decode.rs `is_opaque`) probed with hand-built PNGs (python zlib writer): RGBA16 and LA16 with one
+  pixel off by 1, palette tRNS used/unused/short, gray8, gray1 and rgb16 colour keys used/unused: all refused or read
+  as they should; unused keys read fine. Memory unchanged (same DynamicImage then into_rgb8 as before).
+- The picture arm now calls `picture_size` and `focus_checked` before `read_at_most`; `traced_picture` repeats them
+  (cheap, intentional). Test uses a missing picture file, so a reordering would fail it.
+- CLAUDE.md's Untrusted-input bullet still says the picture is "refused unless it is the frame's size" with no
+  mention of opaque (a doc-staleness spot, raised as a Suggestion).
