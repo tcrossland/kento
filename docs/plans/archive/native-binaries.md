@@ -112,3 +112,9 @@ Model: the reviewer's own (Sonnet, as the working agreement says).
   release's page give the version.
 
 ## Corrections
+- 2026-12-20 — CI failed on PR 73: the static-link check matched only `file`'s "static-pie linked", and the aarch64
+  musl build is described as "statically linked". Fixed in dad497f. The by-hand run covered only macOS, so the
+  Linux check first ran in CI.
+- 2026-12-20 — asked whether the docs were current, I named five items and missed that six of the architecture
+  page's tables set native memory in MB or GB beside `kento.wasm`'s in MiB or GiB; the user found them.
+- 2026-12-20 — retro: 0 escaped of 3 fixes since ca8183d
