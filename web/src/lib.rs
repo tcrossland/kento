@@ -346,7 +346,7 @@ pub fn score(
     run().map_err(refused)
 }
 
-/// `kento survey`: a first palette, at most `colours` of the original's, or `accents` or `more` of them.
+/// `kento survey`: a first palette, at most `colours` of the original's, or `accents`, `more` or `hues` of them.
 #[wasm_bindgen]
 #[allow(clippy::too_many_arguments)]
 pub fn survey(
@@ -357,16 +357,18 @@ pub fn survey(
     colours: u32,
     accents: Option<u32>,
     more: Option<u32>,
+    hues: Option<u32>,
     focus: bool,
 ) -> Result<Made, JsValue> {
     let run = || {
         let settings = settings(settings_text)?;
         let size = size(width, height)?;
-        let choice = match (accents, more) {
-            (None, None) => Choice::All,
-            (Some(n), None) => Choice::Accents(n),
-            (None, Some(n)) => Choice::More(n),
-            (Some(_), Some(_)) => return Err(Error::Asked("accents or more, not both".into())),
+        let choice = match (accents, more, hues) {
+            (None, None, None) => Choice::All,
+            (Some(n), None, None) => Choice::Accents(n),
+            (None, Some(n), None) => Choice::More(n),
+            (None, None, Some(n)) => Choice::Hues(n),
+            _ => return Err(Error::Asked("one of accents, more or hues".into())),
         };
         kento::survey_checked(&settings, size, colours, choice, focus)?;
         let found = kento::survey(original, &settings, size, colours, choice, focus)?;
