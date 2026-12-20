@@ -1,6 +1,6 @@
 # Plan: kento as a reusable tracing engine   (approved 2026-12-20)
 
-**Status:** in progress — Stage 1 of 4
+**Status:** in progress — Stage 2 of 4
 <!-- The backlog's "Now (this plan)" item names this file. -->
 
 ## Context
@@ -51,27 +51,27 @@ is unchanged. The web crate builds and its tests pass (`web/`), and the fuzz tar
 
 ---
 
-## Stage 1 — settings checked at every entry   [current]
+## Stage 1 — settings checked at every entry   [done]
 
 Model: **Sonnet 5.5**. The design is settled and the work is easy to check, but it touches many entry points.
 Move up to Opus 5.5 if the check turns out to need state that `parse` has and `&Settings` doesn't.
 
-- [ ] Split `settings::checked(Settings)` (`src/settings.rs:302`) into `pub fn check(&Settings) -> Result<(), Error>`,
+- [x] Split `settings::checked(Settings)` (`src/settings.rs:302`) into `pub fn check(&Settings) -> Result<(), Error>`,
       and have `parse` call it — files: `src/settings.rs`
-- [ ] Call `settings::check` first in every public entry point in `src/lib.rs`: `pixels`, `curves`, `search`,
+- [x] Call `settings::check` first in every public entry point in `src/lib.rs`: `pixels`, `curves`, `search`,
       `picture`, `picture_size`, `traced`, `traced_picture`, `score`, `score_and_difference`, `scored_against`,
       `mapped`, `survey_checked`, `survey`, `measure_checked`, `measure`, `starter_inks`, `trace`. Drop the frame
       re-check `starter_inks` does today, which `check` covers.
-- [ ] `#[non_exhaustive]` on `Settings`, `Rectify`, `Corners`, `Blocks`, `Only`, `Key`, `Line`, `Spray`, `Curves`,
+- [x] `#[non_exhaustive]` on `Settings`, `Rectify`, `Corners`, `Blocks`, `Only`, `Key`, `Line`, `Spray`, `Curves`,
       `Focus` and `Over`. Add `Default` where the JSON has one, so a caller can still build settings by mutation.
-- [ ] Tests: one table-driven test that changes each bound after `parse` (frame, ink count, tolerance, decimals,
+- [x] Tests: one table-driven test that changes each bound after `parse` (frame, ink count, tolerance, decimals,
       a focus box, an ink index in `only`) and expects `Error::Settings` from each entry point. The existing
       `a_starters_inks_are_refused_for_a_frame_without_area` (`src/lib.rs:1285`) becomes one of its rows.
-- [ ] CHANGELOG `Unreleased`: settings changed after `parse` are refused; the settings structs are non-exhaustive.
+- [x] CHANGELOG `Unreleased`: settings changed after `parse` are refused; the settings structs are non-exhaustive.
 - Acceptance: the table test passes, and so do `cargo test`, `cargo clippy --all-targets -- -D warnings` and
   `cargo fmt --check`; stage hashes unchanged.
 
-## Stage 2 — no panic on caller input, and a narrow surface   [not started]
+## Stage 2 — no panic on caller input, and a narrow surface   [current]
 
 Model: **Opus 5.5**. Which items stay public is a design choice, and so is how each assert becomes an `Error`.
 
@@ -128,6 +128,32 @@ show.
 ---
 
 ## Deviations
+- 2026-12-20, Stage 1 — `Default` is on more than "where the JSON has one": every struct made `#[non_exhaustive]` has
+  one (and `Ink`), because a caller outside the crate can no longer write a struct literal, and the parts with
+  required keys (`Blocks`, `Key`, `Curves` and the rest) have no other way to be built by assignment. A key with a
+  JSON default has it (`Settings.version`, `Rectify.saturation`, `Curves.coarseness`); the others are zero, and
+  `settings::check` refuses `Settings::default()` (frame of no area) and a default `Curves` (grid 0) until they are given.
+- 2026-12-20, Stage 1 — the entry-point list matches `grep '^pub fn' src/lib.rs`: the 17 named, and five helpers
+  that need no check (`coarsened`, `traceable`, `sortable`, `focus_boxes`, `starter`, which takes no settings).
+  The table test reads `lib.rs` and fails if a new `pub fn` is in neither list.
+- 2026-12-20, Stage 1 — `starter_inks` dropped its `within_size` frame check, as asked. `settings::check` refuses a
+  frame without area only, as `checked` did, so a frame over `decode::MOST_SIDE` or `MOST_SIZE_PIXELS` is now refused
+  by the survey's `picture_size` as `Error::Asked`, not by `starter_inks` as `Error::Settings`. It is still refused,
+  and `starter::scaled` cannot overflow or panic for any frame with area (its `side` is at most `u32::MAX`; its
+  doc comment now says so).
+- 2026-12-20, Stage 1 — the wasm32-wasip2 stage-hash run (`KENTO_WASM=… cargo test --test stages --test curves`) was
+  not made locally; CI runs it. `web/` has no tests of its own beyond its build.
+- 2026-12-20, Stage 1 — verification, each on `f6f568b` (the feature commit; the later commits change only `docs/`
+  and the reviewer's notes). All made in the worktree, exit 0:
+  - `cargo build --release`
+  - `cargo test`: 286 lib tests, 28, 24, 12 (the `stages` run, 175 s), 6 and 1 in the others; no failures
+  - `cargo clippy --all-targets -- -D warnings`
+  - `cargo fmt --check`
+  - `cargo clippy --locked --manifest-path fuzz/Cargo.toml --target-dir target -- -D warnings`
+  - `git diff --exit-code tests/fixtures/stages.sha256`: unchanged; `KENTO_BLESS` not used
+  - `./web/build.sh`
+  The table test was checked to bite: with the check removed from `mapped`, it failed ("mapped is not refused for
+  version").
 
 ## Decisions
 - 2026-12-20 — settings are re-checked at every public entry point, not held in a validated newtype — so a caller who mutates a `Settings` after `parse` is still refused.
