@@ -667,14 +667,14 @@ comic-spec's does, though it may name another limit first. What the kept loops c
 
 | Search, nine tries unless said | Native | `kento.wasm`, linear memory needed |
 |---|---|---|
-| 4,194,172 single pixels, 16,776,688 points (the most loops, so the most kept per point) | 2.3 s, 726 MB (a lone run 289 MB) | 512–576 MiB (a lone run 384–448 MiB) |
+| 4,194,172 single pixels, 16,776,688 points (the most loops, so the most kept per point) | 2.3 s, 726 MB (a lone run 289 MB) | 537–604 MB (a lone run 403–470 MB) |
 | 2,042,041 squares of 2 × 2 pixels, 16,336,328 points | 4.7 s, 681 MB (a lone run 304 MB) | 482 MB resident |
-| One Hilbert curve of exactly 2^24 corners, tolerance 0, two tries | 6.8 s, 2,660 MB (a lone run 1,527 MB) | 2.0–2.25 GiB (a lone run 2.25–2.375 GiB) |
-| The same at tolerance 0.3 | 17.1 s, 3,582 MB (a lone run 887 MB) | 1.18 GB resident, under 1.25 GiB (a lone run over 1.25 GiB) |
+| One Hilbert curve of exactly 2^24 corners, tolerance 0, two tries | 6.8 s, 2,660 MB (a lone run 1,527 MB) | 2,147–2,416 MB (a lone run 2,416–2,550 MB) |
+| The same at tolerance 0.3 | 17.1 s, 3,582 MB (a lone run 887 MB) | 1,180 MB resident, under 1,342 MB (a lone run over 1,342 MB) |
 
 Many small loops cost a search more than a lone run, which fits each loop and drops it: the kept loops hold
 about 100 bytes a loop beyond their points, some 400 MB in the first row. A search frees the grid and its edges
-before its first try, where a lone run holds them while it fits, so in Wasm the first row needs only 64–192 MiB
+before its first try, where a lone run holds them while it fits, so in Wasm the first row needs only 67–201 MB
 more. One long loop costs a search nothing more. Natively the resident size grows with the tries on a loop this
 long, though the heap a try holds is a lone run's: counted by a wrapping allocator, the last row's search holds
 at most 1,013 MB live, against 1,006 MB for a lone run. macOS's allocator doesn't reuse the gigabyte of cubics
