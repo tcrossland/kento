@@ -1,6 +1,6 @@
 ---
 name: kento-starter-notes
-description: kento init / settings-free trace / starter.rs review (2026-12-20): what was checked, memory at 150 MP, edge shapes, the one-path trace ambiguity, zero-frame panic in starter_inks
+description: kento init / settings-free trace / starter.rs review and re-run (2026-12-20): what was checked, memory at 150 MP, edge shapes, the lone .json path, the zero-frame check, lightest-first inks re-measured
 metadata:
   type: project
 ---
@@ -24,3 +24,14 @@ Reviewed 2026-12-20 on 2eb657b (branch worktree-starter-settings, thorough). Re-
 - Docs lag spots: CLAUDE.md's opening paragraph and Layout list do not name `init` or `starter`; CHANGELOG does not
   list `trace -o x.svg` now writing SVG (it wrote JSON before) under Changed.
 - The stage hashes were blessed on macOS only; Linux x86_64/aarch64 agreement is proved by CI, not by the review.
+
+Re-run 2026-12-20 on 2eb657b..011b659 (thorough): the three earlier findings are fixed and hold. `is_settings`
+(`.json` in any case, in src/main.rs) makes a lone `trace s.json` / `init s.json` exit 2; the binary confirmed it, and
+`.json` alone (no extension to Rust) and `x.json y.png` still fall through to exit 1 (fine). `starter_inks` now calls
+`settings::within_size` first (also bounds the frame at MOST_SIDE, same as parse). Inks are the survey's order
+(`survey.rs` sorts lightest first by luma, then bytes). Re-ran the old-vs-new order on the crop PNG and the wheat
+field at 4 and 8 inks (`kento init`, reorder by pixel count, `kento score`): colour and structure lower (better) in all
+four; accents worse by under 0.005 in three. `cargo test --locked` 268/24/26/6/12/1, fmt, clippy clean. No existing
+hash line removed against main (only the init-* lines added). Open nit: plan Decisions sentence on accents is garbled;
+CLAUDE.md Layout line now runs past the 120-column wrap; the Node stand-in's regex `/\.json$/i` differs from Rust's
+`extension()` only for `.json` alone and a trailing slash.

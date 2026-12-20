@@ -1,6 +1,6 @@
 # Plan: starter settings   (approved 2026-12-20)
 
-**Status:** in progress — Stage 4 of 4
+**Status:** done — all four stages, reviewed; awaiting merge
 
 ## Context
 
@@ -86,13 +86,13 @@ browser pane. Move up to Opus 5.5 if `open()` needs restructuring beyond swappin
 - Acceptance: the stage test through `KENTO_WEB` passes; the page opens the bundled examples and a dropped
   picture, and the settings it saves equal `kento init`'s for the same picture and ink count.
 
-## Stage 4 — docs and review   [current]
+## Stage 4 — docs and review   [done]
 Suggested model: Sonnet 5.5 for the docs (house voice applies); the reviewer keeps `model: sonnet`, per the
 working agreement.
 - [x] README: a first trace with no settings file; `docs/architecture.md`: "Starter settings"; CHANGELOG
       Unreleased (Added: `init`, settings-free `trace`, SVG by extension; Changed: the page's starter settings
       come from the crate, with the EXIF frame fix); the backlog item, moved to Now when the plan began
-- [ ] `/minnel:premerge` at thorough depth (`high`, `model: sonnet`): it touches the CLI surface, untrusted
+- [x] `/minnel:premerge` at thorough depth (`high`, `model: sonnet`): it touches the CLI surface, untrusted
       input and the same-bytes invariant
 - Acceptance: the Definition of Done, each command's result recorded below with its commit.
 
@@ -144,6 +144,13 @@ working agreement.
     14 and 8 passed.
   The page's code is unchanged since the browser check; its inks come from the crate, whose order the
   `KENTO_WEB` run holds to the same hashes.
+- 2026-12-20, Stage 4 — pre-merge re-run over `2eb657b..011b659`, thorough (`high`, `model: sonnet`), after a
+  `/code-review high` bug hunt over the same range, which found nothing important. The reviewer took 4 min 44 s
+  and 62,518 tokens. Outcome: no Critical, no Warning; three Suggestions, two taken (the accents wording in
+  Decisions, and `CLAUDE.md`'s layout line re-wrapped) and one left (the Node stand-in's `.json` test is a regex
+  where the command line reads the path's extension; they differ only for a bare `.json` or a trailing slash). It
+  re-measured the ink order on two fixtures at 4 and 8 inks and found lightest first better on colour and
+  structure in all four. This is the branch's one re-run; later changes are checked against the Definition of Done.
 
 ## Decisions
 - 2026-12-20 — `--inks N` (default 4, 2 to 256) on `init` and settings-free `trace` — because the page keeps the
@@ -156,6 +163,6 @@ working agreement.
   and anti-aliasing blends them in; commonest first can put a dark ink between two light ones and darken their
   edge. On the Great Wave, the wheat field and the PNG crop at 4 and 8 inks, lightest first scored better on
   colour and structure in all six (the Great Wave at 8 inks, colour 7.60 to 6.87); accents moved by under 0.01
-  but on the Great Wave, where they improved. The ten `init` hashes moved with it, and no other.
+  either way: better on the Great Wave, slightly worse on most others. The ten `init` hashes moved with it, and no other.
 
 ## Corrections

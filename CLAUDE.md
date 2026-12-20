@@ -66,10 +66,10 @@ the whole document into every turn).
 - Layout: `src/lib.rs` runs the two stages, a module a step: `decode`, `rectify`, `resize`, `blocks` and `key`
   for the pixels, `loops`, `fit`, `path` and `trace` for the curves. `draw` reads and draws a trace and compares
   two, `svg` writes one as SVG, `score` scores it, `survey` surveys a palette, `starter` chooses starter settings,
-  and `measure` measures a picture's kind. Integration tests are in `tests/`, their pictures and expected output in `tests/fixtures/`. `web/` is the
-  browser page's crate (ADR 0004), a workspace of its own as `fuzz/` is, and `web/page/` the page. `bench/`
-  traces public-domain artworks with comic-spec's settings, to time kento and for the gallery, whose site is in
-  `site/`.
+  and `measure` measures a picture's kind. Integration tests are in `tests/`, their pictures and expected output
+  in `tests/fixtures/`. `web/` is the browser page's crate (ADR 0004), a workspace of its own as `fuzz/` is, and
+  `web/page/` the page. `bench/` traces public-domain artworks with comic-spec's settings, to time kento and for
+  the gallery, whose site is in `site/`.
 
 ## Active plan
 
