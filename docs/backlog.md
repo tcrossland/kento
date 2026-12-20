@@ -17,7 +17,7 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ### Unscheduled
 - A speed comparison with VTracer on the gallery's pictures, in `bench/README.md` or the gallery, with what it leaves out — chore — value: M, effort: L — why now: `bench/run.py --vtracer` already times both; one pass on an Apple M2 (recorded in the bench's archived plan) took kento 84.2 s and VTracer 157.0 s for the 76 traces, and VTracer's time leaves out the decoding and rectifying kento's includes
-- Packages for people with no Rust toolchain: a Homebrew formula, a PyPI package that runs `kento.wasm` through wasmtime as comic-spec does, and an npm package from the web crate — chore — value: M, effort: M — why now: once each release carries native binaries, the formula can install them; the rest is release-workflow work
+- Packages for people with no Rust toolchain: a Homebrew formula, a PyPI package that runs `kento.wasm` through wasmtime as comic-spec does, and an npm package from the web crate — chore — value: M, effort: M — why now: from the next release each one carries native binaries for Linux and Apple-silicon macOS, which the formula can install; the rest is release-workflow work
 
 ## Later / maybe
 - The platforms the README's opening "every machine" names but CI doesn't run: Windows and Intel macOS beside the pushes to main, with a release binary for each once CI passes there, or that claim narrowed to the platforms tested (the README's list of what CI compares already names them, wasm included); and the invariant in `CLAUDE.md` made to name the wasm targets, which comic-spec runs — chore — value: L, effort: L — why now: the claim is wider than the evidence
