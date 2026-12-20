@@ -1,6 +1,6 @@
 # Plan: kento as a reusable tracing engine   (approved 2026-12-20)
 
-**Status:** in progress — Stage 3 of 4
+**Status:** in progress — Stage 4 of 4
 <!-- The backlog's "Now (this plan)" item names this file. -->
 
 ## Context
@@ -95,25 +95,25 @@ Model: **Opus 5.5**. Which items stay public is a design choice, and so is how e
 - Acceptance: the `-D warnings` clippy run passes with the two lints on; the fuzz run finds no panic; stage hashes
   unchanged; web crate tests pass.
 
-## Stage 3 — typed grids and a typed trace   [current]
+## Stage 3 — typed grids and a typed trace   [done]
 
 Model: **Opus 5.5**. The types are a design choice, and the JSON a typed trace writes must match today's to the
 byte.
 
-- [ ] `Grids { blocks: Grey, line: Option<Grey>, spray: Option<Grey> }`. `pixels` gives it beside `stages`, and
+- [x] `Grids { blocks: Grey, line: Option<Grey>, spray: Option<Grey> }`. `pixels` gives it beside `stages`, and
       `Pixels::files()` gives today's PGM outputs — files: `src/lib.rs`, `src/netpbm.rs`
-- [ ] `curves_from(&Settings, Grids, Stages, timed)` traces typed grids. The callback form stays for `main.rs`,
+- [x] `curves_from(&Settings, Grids, Stages, timed)` traces typed grids. The callback form stays for `main.rs`,
       which reads one grid at a time from a folder; both share the checks `layered` does today.
-- [ ] A typed `Trace { width, height, layers: Vec<trace::Layer> }`, with `to_json()` giving exactly what
+- [x] A typed `Trace { width, height, layers: Vec<trace::Layer> }`, with `to_json()` giving exactly what
       `trace::document` writes, and `Trace::from_json` built on `draw`'s reader (its size limit and schema checks).
       `trace()`, `Curved` and `Searched` give a `Trace`; `svg::svg` and `draw::drawn` take one, with their byte forms
       as wrappers.
-- [ ] Tests: `to_json` equals the stage-hashed trace for every curve fixture; `from_json(to_json(t)) == t`;
+- [x] Tests: `to_json` equals the stage-hashed trace for every curve fixture; `from_json(to_json(t)) == t`;
       `curves_from` and the callback form give the same trace.
-- [ ] CHANGELOG `Unreleased`, marked breaking where a return type changes.
+- [x] CHANGELOG `Unreleased`, marked breaking where a return type changes.
 - Acceptance: stage hashes unchanged with `main.rs` and `web/` on the wrappers; the round-trip tests pass.
 
-## Stage 4 — contract docs and examples   [not started]
+## Stage 4 — contract docs and examples   [current]
 
 Model: **Sonnet 5.5**. Prose and examples against a settled API. Move up if the review finds the API awkward to
 show.
@@ -227,6 +227,36 @@ show.
 - 2026-12-20, Stage 2 — verification again on `bce5ff2` (`f466dfd` adds only the reviewer's notes), the same
   commands as on `8f942e9`, all exit 0: 291 lib tests natively and under Wasmtime, the rest as before, stage hashes
   unchanged against `cb535b7`, and the wasm32-wasip2 stage-hash run passing.
+- 2026-12-20, Stage 3 — on the same branch and PR as Stages 1 and 2 (#81), as asked, not a branch of its own.
+- 2026-12-20, Stage 3 — a `Trace`'s fields are private, read through `width()`, `height()` and `layers()`, and only
+  the curve stage or `Trace::from_json` makes one, so a `Trace` is always in the schema's form. `svg::svg(&Trace)`
+  is infallible for that reason, and `draw::drawn(&Trace)` checks only what depends on the size it is drawn at. The
+  byte forms are named `svg::svg_json` and `draw::drawn_json`; `main.rs`, `web/` and the `draw` fuzz target use
+  them, so each reads its untrusted trace exactly as before. `trace::Layer` is `#[non_exhaustive]`, and `Grey` and
+  `Trace` are re-exported at the crate root beside `Rgb`.
+- 2026-12-20, Stage 3 — `Pixels::outputs` is gone rather than kept beside `grids`, so the grids aren't held twice;
+  `Pixels::files()` writes them, with the largest value of `blocks.pgm` from a private field. `Grids` is
+  `#[non_exhaustive]` with `Grids::new(blocks)`, and a caller sets `line` and `spray`. `src/netpbm.rs` needed no
+  change.
+- 2026-12-20, Stage 3 — both curve forms go through one `each_layer`, handed each grid by its file's name with the
+  name a refusal uses: the file form keeps `blocks.pgm` in its messages, and `curves_from` says `grids.blocks`, or
+  "none was given" for a grid the settings trace but the caller left out. `trace()` now hands the grids to
+  `curves_from`, with no PGM written and read between the stages; its output is unchanged (the stage test's
+  `kento trace` check).
+- 2026-12-20, Stage 3 — not in the plan, left for later: `draw::compare`, `draw::checked`, `traced` and
+  `traced_picture` still take a trace's JSON, and `search` has no typed-grid form. The `entry` fuzz target now
+  traces through `curves_from`, and checks that `curves_from` refuses settings `check` refuses.
+- 2026-12-20, Stage 3 — verification on the tree committed as `9a505ec` and `b1eb098`, all exit 0. Before the last
+  two edits (`web/` reformatted, and `drawn` checked against `drawn_json` in `tests/library.rs`), the full list:
+  `cargo build --release`; `cargo test` (292 lib tests; 24, 28, 2, 6, 12 and 1 in the other binaries, the new
+  `library` binary 2.2 s); `cargo clippy --all-targets -- -D warnings`; `cargo fmt --check`; the fuzz crate's fmt and
+  clippy; the web crate's clippy for wasm32-unknown-unknown and `./web/build.sh`; stage hashes unchanged against
+  `cb535b7`, `KENTO_BLESS` not used; for wasm32-wasip2, clippy, `cargo test --lib --bins` under Wasmtime (292 and
+  22), the release build and the `KENTO_WASM` stage-hash run (28 and 12); and `cargo doc --no-deps` with no warning.
+  The web crate's `cargo fmt --check` failed and was fixed. After both edits, again: the release build,
+  `cargo test --test library`, clippy and fmt for the crate, the fuzz crate and the web crate, `./web/build.sh` and
+  the stage hashes. Five minutes each of the `entry` and `draw` fuzz targets, as `fuzz.yml` runs them: 796,359 and
+  3,341,687 runs, peak memory 633 and 569 MB, no crash.
 
 ## Decisions
 - 2026-12-20 — settings are re-checked at every public entry point, not held in a validated newtype — so a caller who mutates a `Settings` after `parse` is still refused.
