@@ -1,0 +1,60 @@
+# Plan: native binaries   (approved 2026-12-20)
+
+**Status:** in progress — Stage 1 of 5
+
+## Goal
+Attach native kento binaries to each release beside `kento.wasm`, for Linux x86_64 and aarch64 (static, musl) and
+macOS on Apple silicon, each with its SHA-256 and held to the stage hashes on its own platform before it is
+attached.
+
+## Out of scope
+- Windows and Intel macOS: CI doesn't run kento there yet (the platforms item in Later).
+- Signing or notarising the macOS binary.
+- Packages (Homebrew, PyPI, npm): their own backlog item.
+
+---
+
+## Stage 1 — tests run a given binary   [current]
+Model: Sonnet 5.5 (one small, well-specified change).
+- [ ] `KENTO_BIN` in `tests/common/mod.rs`: the tests run that file — files: `tests/common/mod.rs`
+- Acceptance: `KENTO_BIN=target/release/kento cargo test --release --test stages --test curves` passes.
+
+## Stage 2 — the binaries workflow   [not started]
+Model: Opus 5.5 (release security and matrix details).
+- [ ] `.github/workflows/binaries.yml`: `workflow_call` with the tag and `workflow_dispatch`; one job a target on
+  its own runner; build with `--locked`, no cache; on Linux check the file is static; check `--version` against
+  the tag; stage and curve tests on the built binary; pack `kento-<version>-<target>.tar.gz` with `LICENSE` and
+  `README.md`, and its `.sha256`; upload as an artifact kept 14 days
+- [ ] `.github/workflows/release.yml`: a `binaries` job calling it; `attach` needs it, checks every hash and
+  uploads every archive; the header's recovery note covers the extra files
+- [ ] Run `binaries.yml` by hand on the branch; unpack the macOS archive here and trace a bench picture with it
+- Acceptance: all three jobs pass on the branch, and their logs show the tests ran the built binary.
+
+## Stage 3 — musl's speed   [not started]
+Model: Sonnet 5.5 (running and reading timings).
+- [ ] Time the bench's medium traces with the musl and glibc builds in a Linux container on one machine
+- Acceptance: musl within about 20% of glibc, or the figures brought back before going on.
+
+## Stage 4 — docs   [not started]
+Model: Sonnet 5.5 (follows the existing pages).
+- [ ] README "Try it": download, check, unpack, run; the macOS quarantine note
+- [ ] `docs/architecture.md` Tests and CI: the release's binaries and their checks
+- [ ] CHANGELOG Unreleased, Added; backlog: the item removed, Windows and Intel macOS binaries on the platforms
+  item in Later
+- Acceptance: the commands in the README run as written against the hand-run workflow's archives.
+
+## Stage 5 — Definition of Done and review   [not started]
+Model: the reviewer's own (Sonnet, as the working agreement says).
+- [ ] Build, test, clippy, fmt recorded below; pre-merge review, thorough (it changes the release workflow)
+
+---
+
+## Deviations
+
+## Decisions
+- 2026-12-20 — static musl for Linux — because one file then runs on any distribution; kento's maths is pure Rust,
+  so the C library shouldn't change its bytes, and the stage tests check that on each built binary.
+- 2026-12-20 — macOS Apple silicon only, beside Linux — because it is the platform the stage hashes are recorded
+  on; Windows and Intel macOS wait for CI there.
+
+## Corrections

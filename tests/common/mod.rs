@@ -1,8 +1,9 @@
-//! How the integration tests start `kento`: the binary Cargo built for this machine, or, with `KENTO_WASM` set to
-//! the path of a `kento.wasm` built for `wasm32-wasip2`, that module under `wasmtime`, granted the crate's
+//! How the integration tests start `kento`: the binary Cargo built for this machine, or, with `KENTO_BIN` set to the
+//! path of another native build (a release's binary, built for a target of its own), that file; or, with `KENTO_WASM`
+//! set to the path of a `kento.wasm` built for `wasm32-wasip2`, that module under `wasmtime`, granted the crate's
 //! directory and the tests' scratch space at the same paths; or, with `KENTO_WEB` set to the path of
 //! `web/test/kento.mjs`, the browser page's build under Node, through that stand-in for the command line. The tests
-//! then hold each Wasm build to the same hashes and expected files as the native one.
+//! then hold each of these builds to the same hashes and expected files as the native one Cargo built.
 
 use std::process::{Command, Output};
 
@@ -12,6 +13,10 @@ pub fn kento<A: AsRef<std::ffi::OsStr>>(args: &[A]) -> Output {
         std::env::var_os("KENTO_WASM"),
         std::env::var_os("KENTO_WEB"),
     ) {
+        (None, None) => match std::env::var_os("KENTO_BIN") {
+            Some(bin) => Command::new(bin),
+            None => Command::new(env!("CARGO_BIN_EXE_kento")),
+        },
         (_, Some(web)) => {
             let mut command = Command::new("node");
             command.arg(web);
@@ -26,7 +31,6 @@ pub fn kento<A: AsRef<std::ffi::OsStr>>(args: &[A]) -> Output {
             command.arg(wasm);
             command
         }
-        (None, None) => Command::new(env!("CARGO_BIN_EXE_kento")),
     };
     command.args(args).output().unwrap()
 }
