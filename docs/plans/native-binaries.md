@@ -23,7 +23,7 @@ Model: Sonnet 5.5 (one small, well-specified change).
 Model: Opus 5.5 (release security and matrix details).
 - [x] `.github/workflows/binaries.yml`: `workflow_call` with the tag and `workflow_dispatch`; one job a target on
   its own runner; build with `--locked`, no cache; on Linux check the file is static; check `--version` against
-  the tag; stage and curve tests on the built binary; pack `kento-<version>-<target>.tar.gz` with `LICENSE` and
+  the tag; stage and curve tests on the built binary; pack `kento-<target>.tar.gz` with `LICENSE` and
   `README.md`, and its `.sha256`; upload as an artifact kept 14 days
 - [x] `.github/workflows/release.yml`: a `binaries` job calling it; `attach` needs it, checks every hash and
   uploads every archive; the header's recovery note covers the extra files
@@ -37,9 +37,9 @@ Model: Sonnet 5.5 (running and reading timings).
 
 ## Stage 4 — docs   [not started]
 Model: Sonnet 5.5 (follows the existing pages).
-- [ ] README "Try it": download, check, unpack, run; the macOS quarantine note
-- [ ] `docs/architecture.md` Tests and CI: the release's binaries and their checks
-- [ ] CHANGELOG Unreleased, Added; backlog: the item removed, Windows and Intel macOS binaries on the platforms
+- [x] README "Try it": download, check, unpack, run; the macOS quarantine note
+- [x] `docs/architecture.md` Tests and CI: the release's binaries and their checks
+- [x] CHANGELOG Unreleased, Added; backlog: the item removed, Windows and Intel macOS binaries on the platforms
   item in Later
 - Acceptance: the commands in the README run as written against the hand-run workflow's archives.
 
@@ -56,11 +56,17 @@ Model: the reviewer's own (Sonnet, as the working agreement says).
 - 2026-12-20, Stage 2 — the macOS job's steps run here on ca8183d's code, by hand (`--target aarch64-apple-darwin`,
   tag v0.5.0): version check passed, stage and curve tests on the built binary passed (26 and 12), archive packed and
   its SHA-256 checked.
+- 2026-12-20, Stage 4 — written before the workflow's first run on GitHub, since it doesn't depend on its result.
+  The README's commands run here on a local archive packed as the workflow packs it, fetched with `curl` from a
+  `file://` URL: the check, unpacking and `--help` passed, and the unpacked binary traced the Great Wave.
 
 ## Decisions
 - 2026-12-20 — static musl for Linux — because one file then runs on any distribution; kento's maths is pure Rust,
   so the C library shouldn't change its bytes, and the stage tests check that on each built binary.
 - 2026-12-20 — macOS Apple silicon only, beside Linux — because it is the platform the stage hashes are recorded
   on; Windows and Intel macOS wait for CI there.
+- 2026-12-20 — archives named `kento-<target>.tar.gz`, without the version — so
+  `releases/latest/download/kento-<target>.tar.gz` stays a stable link, as `kento.wasm`'s is; `--version` and the
+  release's page give the version.
 
 ## Corrections

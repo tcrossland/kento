@@ -66,21 +66,21 @@ jobs:
           echo "$described"
           echo "$described" | grep -Eq 'static(-pie)? linked'
       - name: Check the binary reports the release's version
-        id: version
         run: |
           reported="$("target/$TARGET/release/kento" --version)"
+          echo "$reported"
           if [ -n "$TAG" ] && [ "$reported" != "kento ${TAG#v}" ]; then
             echo "the release is $TAG, and the binary says it is $reported" >&2
             exit 1
           fi
-          echo "version=${reported#kento }" >> "$GITHUB_OUTPUT"
       - name: Stage and curve tests, running the binary to be attached
         run: |
           KENTO_BIN="$PWD/target/$TARGET/release/kento" \
             cargo test --locked --release --target "$TARGET" --test stages --test curves
+      # Named without the version, so the README's link to the latest release's archive keeps working.
       - name: Pack the binary with the licence and README, and hash the archive
         env:
-          NAME: kento-${{ steps.version.outputs.version }}-${{ matrix.target }}
+          NAME: kento-${{ matrix.target }}
           COPYFILE_DISABLE: 1   # macOS's tar would add ._ files for extended attributes
         run: |
           mkdir -p "dist/$NAME"

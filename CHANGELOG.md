@@ -8,6 +8,7 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 - `kento init <original> -o <settings.json> [--inks N]` writes starter settings: the frame from the picture and the inks from a survey of it, the same bytes on every machine.
 - `kento trace <original> -o <out>` traces with those starter settings when it is given no settings file.
+- Native binaries on each release for Linux (x86_64 and aarch64, static) and macOS on Apple silicon, as `kento-<target>.tar.gz` beside its SHA-256; see the README's "A native binary".
 - `kento survey --hues N` suggests at most N colours to add to the settings' inks for the pixels they get wrong in hue, so a small saturated subject on a large ground gets an ink of its own.
 
 ### Changed
