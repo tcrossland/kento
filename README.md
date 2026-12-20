@@ -87,7 +87,7 @@ cargo install kento --locked
 
 **As a library.** `cargo add kento` adds it to a Rust project; [docs.rs/kento](https://docs.rs/kento) documents it. kento pins the exact versions of `image`, `zune-jpeg` and `libm`, the crates that decide its pixels and floats, so a project that needs a newer version of one of them can't add it until a kento release moves the pin.
 
-**A first trace.** In a clone of this repository, with `kento.wasm` downloaded or copied to its root, trace *The Great Wave* as an SVG, with no settings file:
+**A first trace.** In a clone of this repository, with `kento.wasm` or an unpacked `kento-<target>` folder in its root, trace *The Great Wave* as an SVG, with no settings file:
 
 ```bash
 wasmtime run --dir . kento.wasm trace tests/fixtures/great-wave.jpg -o great-wave.svg
