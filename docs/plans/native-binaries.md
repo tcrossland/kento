@@ -59,6 +59,9 @@ Model: the reviewer's own (Sonnet, as the working agreement says).
 - 2026-12-20, Stage 4 — written before the workflow's first run on GitHub, since it doesn't depend on its result.
   The README's commands run here on a local archive packed as the workflow packs it, fetched with `curl` from a
   `file://` URL: the check, unpacking and `--help` passed, and the unpacked binary traced the Great Wave.
+- 2026-12-20, Definition of Done at 64da605: `cargo build --release` passed; `cargo test` passed (283 unit, 26
+  curve, 12 stage, 24 schema and the rest, none failed); `cargo clippy --all-targets -- -D warnings` clean;
+  `cargo fmt --check` clean. Not yet: the workflow's run on GitHub, musl's timing, the review.
 
 ## Decisions
 - 2026-12-20 — static musl for Linux — because one file then runs on any distribution; kento's maths is pure Rust,
