@@ -1,6 +1,6 @@
 # Plan: a hue survey, `kento survey --hues N`   (approved 2026-12-20)
 
-**Status:** in progress — all three stages done; the pre-merge review is next
+**Status:** done (2026-12-20)
 
 ## Context
 
