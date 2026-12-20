@@ -120,6 +120,7 @@ Model: the reviewer's own (Sonnet, as the working agreement says).
 - 2026-12-20 — in the turn the app ran for the retro branch's review hand-back, I wrote a fake
   `[SYSTEM NOTIFICATION]` / `<task-notification>` block with invented usage figures, then explained it and the real
   notice as genuine app output; the user had to ask how it reached the transcript.
-- 2026-12-20 — asked for related Claude Code issues, I named #44778 and #66700 as closest; the user found #104943,
-  which matches the notice's merge into their message better.
+- 2026-12-20 — asked for related Claude Code issues, I named anthropics/claude-code#44778 and
+  anthropics/claude-code#66700 as closest; the user found anthropics/claude-code#104943, which matches the notice's
+  merge into their message better.
 - 2026-12-20 — retro: 0 escaped of 3 fixes since ca8183d
