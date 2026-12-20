@@ -898,8 +898,8 @@ pub fn survey_checked(
 /// A first palette for the original (`survey::Survey`): the picture `picture` makes at `size`, smoothed by a
 /// 3 × 3 median, its colours reduced to at most `colours` by Wu's quantiser and each counted pixel given to the
 /// nearest. With `focus`, only the pixels in the focus boxes are counted, each once. `choice` says which of the
-/// colours found are written. The settings need no inks or blocks, but for `Choice::More`. The bytes of the
-/// original are taken.
+/// colours found are written or, for `Choice::Hues`, which colours to add to the palette for the pixels it gets
+/// wrong in hue. The settings need no inks or blocks, but for `Choice::More`. The bytes of the original are taken.
 pub fn survey(
     original: Vec<u8>,
     settings: &Settings,

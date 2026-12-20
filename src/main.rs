@@ -177,8 +177,9 @@ made under \"Scoring a trace\" in docs/architecture.md.",
         line: "a first palette for an original, as JSON",
         help: "\
 Suggests a first palette: the original as rectify makes it, smoothed, and its
-colours reduced to at most N, printed as a line of JSON, lightest first, each
-with its count of pixels. Its settings need no inks or blocks, but for --more.
+colours reduced to at most N, printed as a line of JSON, each with its count of
+pixels, lightest first (those --more and --hues add in the order chosen). Its
+settings need no inks or blocks, but for --more.
 
   --colours N  how many colours at most, 1 to 256
   --size WxH   the size it is surveyed at; the frame's if not given
