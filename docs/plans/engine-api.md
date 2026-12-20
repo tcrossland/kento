@@ -146,7 +146,8 @@ show.
 - 2026-12-20, Stage 1 — verification, each on `f6f568b` (the feature commit; the later commits change only `docs/`
   and the reviewer's notes). All made in the worktree, exit 0:
   - `cargo build --release`
-  - `cargo test`: 286 lib tests, 28, 24, 12 (the `stages` run, 175 s), 6 and 1 in the others; no failures
+  - `cargo test`: every binary passes (286 lib tests; 28, 24, 12, 6 and 1 in the others); about 3.5 minutes, 175 s of it
+    in one integration binary
   - `cargo clippy --all-targets -- -D warnings`
   - `cargo fmt --check`
   - `cargo clippy --locked --manifest-path fuzz/Cargo.toml --target-dir target -- -D warnings`
