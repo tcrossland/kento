@@ -1,6 +1,6 @@
 //! Settings a library caller parsed and then changed, which the engine's entry points check again: any settings
 //! must be traced or refused with an `Error`, never panic, and settings `settings::check` refuses must be refused by
-//! `pixels` and `curves` with `Error::Settings` before they read anything.
+//! `pixels`, `curves` and `curves_from` with `Error::Settings` before they read anything.
 //!
 //! The input is settings JSON, then optionally a 0 byte and changes to make once it is parsed: each change a byte
 //! naming the field and eight bytes of its value, little-endian, as an integer or a float's bits. Settings that pass
@@ -8,7 +8,7 @@
 #![no_main]
 
 use kento::settings::{self, Blocks, Corners, Curves, Focus, Key, Line, Only, Over, Spray};
-use kento::{Error, Settings, Stages};
+use kento::{Error, Grey, Grids, Settings, Stages};
 use libfuzzer_sys::fuzz_target;
 
 /// The original every input is traced from: 200 × 150, a few hundred bytes.
@@ -48,15 +48,15 @@ fuzz_target!(|data: &[u8]| {
                 kento::curves(&s, none, Stages::Skipped, false).map(drop),
                 "curves",
             );
+            let grids = Grids::new(Grey::new(1, 1, vec![0]).unwrap());
+            refused(
+                kento::curves_from(&s, grids, Stages::Skipped, false).map(drop),
+                "curves_from",
+            );
         }
         Ok(()) if small(&s) => {
             if let Ok(made) = kento::pixels(ORIGINAL.to_vec(), &s, Stages::Skipped) {
-                let mut grids = made.outputs;
-                let file = |name: &str| match grids.iter().position(|(n, _)| n == name) {
-                    Some(at) => Ok(grids.swap_remove(at).1),
-                    None => Err(Error::Grid(format!("{name}: none"))),
-                };
-                let _ = kento::curves(&s, file, Stages::Skipped, false);
+                let _ = kento::curves_from(&s, made.grids, Stages::Skipped, false);
             }
         }
         Ok(()) => {}
