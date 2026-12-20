@@ -1,6 +1,6 @@
 # Plan: native binaries   (approved 2026-12-20)
 
-**Status:** in progress — Stage 2 of 5
+**Status:** in progress — Stage 4 of 5
 
 ## Goal
 Attach native kento binaries to each release beside `kento.wasm`, for Linux x86_64 and aarch64 (static, musl) and
@@ -19,7 +19,7 @@ Model: Sonnet 5.5 (one small, well-specified change).
 - [x] `KENTO_BIN` in `tests/common/mod.rs`: the tests run that file — files: `tests/common/mod.rs`
 - Acceptance: `KENTO_BIN=target/release/kento cargo test --release --test stages --test curves` passes.
 
-## Stage 2 — the binaries workflow   [current]
+## Stage 2 — the binaries workflow   [done]
 Model: Opus 5.5 (release security and matrix details).
 - [x] `.github/workflows/binaries.yml`: `workflow_call` with the tag and `workflow_dispatch`; one job a target on
   its own runner; build with `--locked`, no cache; on Linux check the file is static; check `--version` against
@@ -30,7 +30,7 @@ Model: Opus 5.5 (release security and matrix details).
 - [x] From the review: check, test and pack a copy of the binary taken from `target/` before `cargo test` builds it
   again; split `attach` into `attach-wasm` and `attach-binaries`, so a failing native build doesn't hold back
   `kento.wasm`
-- [ ] Run `binaries.yml` by hand on the branch; unpack the macOS archive here and trace a bench picture with it
+- [x] Run `binaries.yml` by hand on the branch; unpack the macOS archive here and trace a bench picture with it
 - Acceptance: all three jobs pass on the branch, and their logs show the tests ran the built binary.
 
 ## Stage 3 — musl's speed   [done]
@@ -38,7 +38,7 @@ Model: Sonnet 5.5 (running and reading timings).
 - [x] Time the bench's medium traces with the musl and glibc builds in a Linux container on one machine
 - Acceptance: musl within about 20% of glibc, or the figures brought back before going on.
 
-## Stage 4 — docs   [not started]
+## Stage 4 — docs   [current]
 Model: Sonnet 5.5 (follows the existing pages).
 - [x] README "Try it": download, check, unpack, run; the macOS quarantine note
 - [x] `docs/architecture.md` Tests and CI: the release's binaries and their checks
@@ -89,6 +89,12 @@ Model: the reviewer's own (Sonnet, as the working agreement says).
   kept. musl took 22.25 s in all against glibc's 21.94 s, 1.4% slower; per trace +2.0% at the median, from 0.0% to
   +4.6%. All 114 traces matched the hashes `bench/artworks.json` records, so both Linux builds make the same bytes.
   A shell loop in place of `bench/run.py`, since the image has no Python; it times the same `kento trace` call.
+- 2026-12-20, Stage 2 — the hand run is the PR's run of `binaries.yml` on 486dfd1 (run 50628802669): all three
+  jobs passed, each checking `built/kento` and running the stage and curve tests with `KENTO_BIN` naming it. Its
+  macOS archive, downloaded here: the SHA-256 checked, it unpacked to `kento`, `LICENSE` and `README.md`, reported
+  `kento 0.5.0`, and traced all 19 of the bench's medium settings to the hashes `bench/artworks.json` records.
+  The same steps cover Stage 4's acceptance for the README's commands, all but the download from a release, which
+  waits for the first release that carries the archives.
 
 ## Decisions
 - 2026-12-20 — static musl for Linux — because one file then runs on any distribution; kento's maths is pure Rust,
