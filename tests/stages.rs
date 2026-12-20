@@ -491,9 +491,18 @@ fn score_hashed(case: &str, original: &str) -> Vec<(String, String)> {
 }
 
 /// Runs `kento survey` on a curve case's original as comic-spec surveys it, 400 pixels wide: with 8 colours, with
-/// 64, and 8 accents of 64; and where its settings have focus boxes, with 64 over them and 2 more inks of those 64.
-/// Gives each line of JSON with its hash.
+/// 64, 8 accents of 64, and 4 hues to add to the settings' inks (or to the 64, where there are none); and where its
+/// settings have focus boxes, with 64 over them and 2 more inks of those 64. Gives each line of JSON with its hash.
 fn survey_hashed(case: &str, original: &str) -> Vec<(String, String)> {
+    /// What a survey's colours are.
+    enum Kind {
+        /// Colours whose counts add up to the pixels counted.
+        Counted,
+        /// Some of another run's colours, with their counts.
+        Among(&'static str),
+        /// Colours to add to the palette, of another run's pixels.
+        Added(&'static str),
+    }
     let fixture = Path::new(FIXTURES).join("curves").join(case);
     let (settings, original) = (
         fixture.join("settings.json"),
@@ -504,25 +513,34 @@ fn survey_hashed(case: &str, original: &str) -> Vec<(String, String)> {
     let [width, height] = [0, 1].map(|i| read["frame"][i].as_u64().unwrap());
     // comic-spec's round(400·h/w), its halves to even; no fixture's frame gives a half
     let size = format!("400x{}", (800 * height + width) / (2 * width));
-    // each run's file, its flags, and the run whose colours it chooses among, if any
+    // each run's file, its flags, and what its colours are
     let mut runs = vec![
-        ("8.json", vec!["--colours", "8"], None),
-        ("64.json", vec!["--colours", "64"], None),
+        ("8.json", vec!["--colours", "8"], Kind::Counted),
+        ("64.json", vec!["--colours", "64"], Kind::Counted),
         (
             "accents-8.json",
             vec!["--colours", "64", "--accents", "8"],
-            Some("64.json"),
+            Kind::Among("64.json"),
+        ),
+        (
+            "hues-4.json",
+            vec!["--colours", "64", "--hues", "4"],
+            Kind::Added("64.json"),
         ),
     ];
     if read["curves"]["focus"]["boxes"]
         .as_array()
         .is_some_and(|b| !b.is_empty())
     {
-        runs.push(("focus-64.json", vec!["--colours", "64", "--focus"], None));
+        runs.push((
+            "focus-64.json",
+            vec!["--colours", "64", "--focus"],
+            Kind::Counted,
+        ));
         runs.push((
             "focus-more-2.json",
             vec!["--colours", "64", "--focus", "--more", "2"],
-            Some("focus-64.json"),
+            Kind::Among("focus-64.json"),
         ));
     }
     let mut written = std::collections::BTreeMap::new();
@@ -548,12 +566,22 @@ fn survey_hashed(case: &str, original: &str) -> Vec<(String, String)> {
             (file.to_string(), sha256(&ran.stdout))
         })
         .collect();
-    for (file, _, among) in &runs {
+    // the palette `--hues` adds to: the settings' inks, or the colours found where there are none
+    let inks: Vec<serde_json::Value> = match read["inks"].as_array() {
+        Some(inks) if !inks.is_empty() => inks.clone(),
+        _ => written["64.json"]["colours"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["colour"].clone())
+            .collect(),
+    };
+    for (file, _, kind) in &runs {
         let read = &written[file];
         let colours = read["colours"].as_array().unwrap();
-        match among {
+        match kind {
             // some of the colours chosen among, with their counts, of the same pixels
-            Some(pool) => {
+            Kind::Among(pool) => {
                 let pool = &written[pool];
                 assert_eq!(read["pixels"], pool["pixels"], "survey-{case} {file}");
                 let pool = pool["colours"].as_array().unwrap();
@@ -562,8 +590,22 @@ fn survey_hashed(case: &str, original: &str) -> Vec<(String, String)> {
                     "survey-{case} {file}"
                 );
             }
+            // at most 4 colours that are no ink, of the same pixels, their counts some of them
+            Kind::Added(pool) => {
+                assert_eq!(
+                    read["pixels"], written[pool]["pixels"],
+                    "survey-{case} {file}"
+                );
+                let counts: u64 = colours.iter().map(|c| c["pixels"].as_u64().unwrap()).sum();
+                assert!(
+                    colours.len() <= 4
+                        && colours.iter().all(|c| !inks.contains(&c["colour"]))
+                        && counts <= read["pixels"].as_u64().unwrap(),
+                    "survey-{case} {file}"
+                );
+            }
             // counts that add up to the pixels counted
-            None => {
+            Kind::Counted => {
                 let counts: u64 = colours.iter().map(|c| c["pixels"].as_u64().unwrap()).sum();
                 assert_eq!(
                     Some(counts),

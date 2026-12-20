@@ -29,7 +29,7 @@ usage: kento init <original> -o <settings.json> [--inks N]
        kento score <settings.json> <original> [<trace.json>...]
                    [--line <line.pgm>] [--diff <picture.pgm>]
        kento survey <settings.json> <original> --colours N [--size WxH]
-                    [--focus] [--accents N | --more N]
+                    [--focus] [--accents N | --more N | --hues N]
        kento measure <settings.json> <original> [--size WxH]
        kento help [<command>] | --help | --version";
 
@@ -177,8 +177,9 @@ made under \"Scoring a trace\" in docs/architecture.md.",
         line: "a first palette for an original, as JSON",
         help: "\
 Suggests a first palette: the original as rectify makes it, smoothed, and its
-colours reduced to at most N, printed as a line of JSON, lightest first, each
-with its count of pixels. Its settings need no inks or blocks, but for --more.
+colours reduced to at most N, printed as a line of JSON, each with its count of
+pixels, lightest first (those --more and --hues add in the order chosen). Its
+settings need no inks or blocks, but for --more.
 
   --colours N  how many colours at most, 1 to 256
   --size WxH   the size it is surveyed at; the frame's if not given
@@ -187,6 +188,9 @@ with its count of pixels. Its settings need no inks or blocks, but for --more.
                in colour from the rest, 1 to 256
   --more N     write at most N colours to add to the settings' inks, chosen as
                --accents chooses, 1 to 256
+  --hues N     write at most N colours to add to the settings' inks (or to the
+               colours found, if there are none), for the pixels they get
+               wrong in hue, 1 to 256
 
 See \"Surveying a palette\" in docs/architecture.md.",
     },
@@ -384,6 +388,8 @@ struct Parsed {
     accents: Option<u32>,
     /// The number that followed `--more`.
     more: Option<u32>,
+    /// The number that followed `--hues`.
+    hues: Option<u32>,
     /// Whether `--focus` was given.
     focus: bool,
     /// The number that followed `--inks`.
@@ -427,6 +433,7 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
     let (mut budget, mut finest, mut mask, mut line) = (None, None, None, None);
     let mut diff = None;
     let (mut colours, mut accents, mut more, mut focus) = (None, None, None, false);
+    let mut hues = None;
     let mut inks = None;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
@@ -482,12 +489,13 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
             }
             Some("--line") if takes.line => line = Some(value("--line", "mask")?),
             Some("--diff") if takes.line => diff = Some(value("--diff", "file")?),
-            Some(option @ ("--colours" | "--accents" | "--more")) if takes.survey => {
+            Some(option @ ("--colours" | "--accents" | "--more" | "--hues")) if takes.survey => {
                 let read = count_of(option, "colours", rest.next())?;
                 *match option {
                     "--colours" => &mut colours,
                     "--accents" => &mut accents,
-                    _ => &mut more,
+                    "--more" => &mut more,
+                    _ => &mut hues,
                 } = Some(read);
             }
             Some("--focus") if takes.survey => focus = true,
@@ -512,6 +520,7 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
         colours,
         accents,
         more,
+        hues,
         focus,
         inks,
     })
@@ -878,6 +887,7 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 colours,
                 accents,
                 more,
+                hues,
                 focus,
                 ..
             } = parsed(
@@ -902,12 +912,13 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 )
             })?;
             let colours = colours.ok_or("survey needs --colours N")?;
-            let choice = match (accents, more) {
-                (None, None) => kento::Choice::All,
-                (Some(n), None) => kento::Choice::Accents(n),
-                (None, Some(n)) => kento::Choice::More(n),
-                (Some(_), Some(_)) => {
-                    return Err("survey takes --accents or --more, not both".into());
+            let choice = match (accents, more, hues) {
+                (None, None, None) => kento::Choice::All,
+                (Some(n), None, None) => kento::Choice::Accents(n),
+                (None, Some(n), None) => kento::Choice::More(n),
+                (None, None, Some(n)) => kento::Choice::Hues(n),
+                _ => {
+                    return Err("survey takes one of --accents, --more or --hues".into());
                 }
             };
             Ok(Asked::Survey {
@@ -2073,6 +2084,17 @@ mod tests {
             })
         );
         assert_eq!(
+            asked(&args("survey s.json o.jpg --hues 6 --colours 12")),
+            Ok(Asked::Survey {
+                settings: "s.json".into(),
+                original: "o.jpg".into(),
+                size: None,
+                colours: 12,
+                choice: kento::Choice::Hues(6),
+                focus: false,
+            })
+        );
+        assert_eq!(
             asked(&args("survey --colours 0 s.json o.jpg")),
             Ok(Asked::Survey {
                 settings: "s.json".into(),
@@ -2111,7 +2133,15 @@ mod tests {
             ),
             (
                 "survey s.json o.jpg --colours 64 --accents 8 --more 2",
-                "survey takes --accents or --more, not both",
+                "survey takes one of --accents, --more or --hues",
+            ),
+            (
+                "survey s.json o.jpg --colours 64 --more 2 --hues 2",
+                "survey takes one of --accents, --more or --hues",
+            ),
+            (
+                "survey s.json o.jpg --colours 64 --hues 2 --accents 8",
+                "survey takes one of --accents, --more or --hues",
             ),
             (
                 "survey s.json o.jpg --colours 64 --accents",

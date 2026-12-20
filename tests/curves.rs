@@ -1053,6 +1053,16 @@ fn survey_refuses_what_it_can_before_it_reads_the_original() {
             "kento: --more adds to the settings' inks, and the settings have none\n",
         ),
         (
+            &bare,
+            vec!["--colours", "64", "--hues", "0"],
+            "kento: --hues asks for 0 colours: it must be 1 to 256\n",
+        ),
+        (
+            &bare,
+            vec!["--colours", "64", "--hues", "257"],
+            "kento: --hues asks for 257 colours: it must be 1 to 256\n",
+        ),
+        (
             &off,
             vec!["--colours", "8", "--focus"],
             "kento: --focus surveys curves.focus.boxes, and none has a pixel in the picture\n",

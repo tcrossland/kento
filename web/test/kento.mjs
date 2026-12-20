@@ -191,7 +191,7 @@ const run = {
     process.stdout.write(lines.map((said) => `${said}\n`).join(""));
   },
   survey() {
-    const { paths, options } = parsed(rest, ["--colours", "--size", "--accents", "--more"], ["--focus"]);
+    const { paths, options } = parsed(rest, ["--colours", "--size", "--accents", "--more", "--hues"], ["--focus"]);
     if (paths.length !== 2 || options["--colours"] === undefined) usage("survey takes a settings file and an original, and --colours N");
     const count = (n) => (n === undefined ? undefined : Number(n));
     written(
@@ -202,6 +202,7 @@ const run = {
         Number(options["--colours"]),
         count(options["--accents"]),
         count(options["--more"]),
+        count(options["--hues"]),
         options["--focus"] === true,
       ),
     );

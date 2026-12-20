@@ -808,6 +808,9 @@ pub enum Choice {
     Accents(u32),
     /// At most this many more of them, to add to the settings' inks (`survey::more`).
     More(u32),
+    /// At most this many colours to add to the settings' inks, or to the colours found if the settings have none,
+    /// for the pixels they get wrong in hue (`survey::hues`).
+    Hues(u32),
 }
 
 /// The pixels a survey counts. Refused before the original is read if the size, `colours` or the count `choice`
@@ -832,11 +835,13 @@ pub fn survey_checked(
     }
     match choice {
         Choice::All => {}
-        Choice::Accents(n) | Choice::More(n) if !(1..=survey::MOST_COLOURS).contains(&n) => {
-            let flag = if matches!(choice, Choice::Accents(_)) {
-                "--accents"
-            } else {
-                "--more"
+        Choice::Accents(n) | Choice::More(n) | Choice::Hues(n)
+            if !(1..=survey::MOST_COLOURS).contains(&n) =>
+        {
+            let flag = match choice {
+                Choice::Accents(_) => "--accents",
+                Choice::More(_) => "--more",
+                _ => "--hues",
             };
             return Err(Error::Asked(format!(
                 "{flag} asks for {n} colours: it must be 1 to {}",
@@ -848,7 +853,7 @@ pub fn survey_checked(
                 "--more adds to the settings' inks, and the settings have none".into(),
             ));
         }
-        Choice::Accents(_) | Choice::More(_) => {}
+        Choice::Accents(_) | Choice::More(_) | Choice::Hues(_) => {}
     }
     if !focus {
         return Ok(None);
@@ -893,8 +898,8 @@ pub fn survey_checked(
 /// A first palette for the original (`survey::Survey`): the picture `picture` makes at `size`, smoothed by a
 /// 3 × 3 median, its colours reduced to at most `colours` by Wu's quantiser and each counted pixel given to the
 /// nearest. With `focus`, only the pixels in the focus boxes are counted, each once. `choice` says which of the
-/// colours found are written. The settings need no inks or blocks, but for `Choice::More`. The bytes of the
-/// original are taken.
+/// colours found are written or, for `Choice::Hues`, which colours to add to the palette for the pixels it gets
+/// wrong in hue. The settings need no inks or blocks, but for `Choice::More`. The bytes of the original are taken.
 pub fn survey(
     original: Vec<u8>,
     settings: &Settings,
@@ -906,13 +911,26 @@ pub fn survey(
     let regions = survey_checked(settings, size, colours, choice, focus)?;
     let smoothed = window::median3(&picture(original, settings, size)?);
     let counted = regions.map(|regions| survey::within(&regions, smoothed.width, smoothed.height));
-    let found = survey::surveyed(&smoothed, counted.as_deref(), colours);
+    let tally = survey::tallied(&smoothed, counted.as_deref());
+    let found = survey::reduced(&tally, colours);
     Ok(match choice {
         Choice::All => found,
         Choice::Accents(n) => survey::accents(&found, n as usize),
         Choice::More(n) => {
             let inks: Vec<[u8; 3]> = settings.inks.iter().map(|ink| ink.0).collect();
             survey::more(&found, &inks, n as usize)
+        }
+        Choice::Hues(n) => {
+            let palette: Vec<[u8; 3]> = if settings.inks.is_empty() {
+                found
+                    .colours
+                    .iter()
+                    .map(|c| survey::bytes_of(&c.colour))
+                    .collect()
+            } else {
+                settings.inks.iter().map(|ink| ink.0).collect()
+            };
+            survey::hues(&tally, &palette, n as usize)
         }
     })
 }
