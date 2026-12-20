@@ -60,8 +60,8 @@ the whole document into every turn).
 ## Conventions
 
 - British English, direct and terse, in comments, docs and CLI messages. Dates as ISO `YYYY-MM-DD`.
-- Tracked files name no other tracer and don't allude to one; a picture made elsewhere is "a tracer's rendered
-  output".
+- Tracked files name no other tracer and don't allude to one, archived plans excepted; a picture made elsewhere is
+  "a tracer's rendered output".
 - Code style: `cargo fmt` and clippy decide it; `clippy.toml` lists the float methods allowed.
 - Commit style: Conventional Commits, imperative mood, one concern per commit.
 - Changelog: Keep a Changelog with SemVer and ISO dates, `CHANGELOG.md` at the root.
