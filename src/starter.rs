@@ -17,8 +17,8 @@ const SURVEY_WIDTH: u32 = 400;
 /// The widest the ink grid is.
 const BLOCKS_WIDTH: u32 = 300;
 
-/// `side` × `to` / `from`, rounded half up, and at least 1. Every value is at most `decode::MOST_SIDE`, so the
-/// product fits a `u64` many times over.
+/// `side` × `to` / `from`, rounded half up, and at least 1. `side` is at most `u32::MAX` and `to` at most `LONGEST`, so
+/// the product fits a `u64` many times over.
 fn scaled(side: u32, to: u32, from: u32) -> u32 {
     let (side, to, from) = (u64::from(side), u64::from(to), u64::from(from));
     let rounded = (2 * side * to + from) / (2 * from);

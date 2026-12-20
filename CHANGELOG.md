@@ -12,6 +12,8 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 - Starter settings (`kento init`, and `kento trace` without a settings file) find each pixel's nearest ink in Oklab: they write `"space": "Oklab"`.
 - The library's `Error` has a new variant, `Picture`, for a picture `--picture` can't score, so a `match` on it needs an arm. With `--errors json` its kind is `picture`.
+- The library checks settings again at every entry point (`pixels`, `curves`, `search`, `trace`, `picture`, `score`, `survey`, `measure`, `starter_inks` and the rest), so settings changed after `settings::parse` are refused with `Error::Settings` and not used. `settings::check` makes the checks `parse` makes, for settings a caller built or changed.
+- The library's `Settings` and the structs inside it (`Rectify`, `Corners`, `Blocks`, `Only`, `Key`, `Line`, `Spray`, `Curves`, `Focus` and `Over`) are `#[non_exhaustive]`, so a caller outside the crate builds one by parsing, or by `Default` and assignment, and not by listing every field. `Settings` and each of these but `Rectify` (which had one) now have a `Default`: the keys that have a default in the JSON have it, and `settings::check` refuses the rest until they are given.
 
 ## [0.6.0] - 2026-12-20
 

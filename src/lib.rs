@@ -112,6 +112,7 @@ impl Stages {
 /// The pixel stage on one original, from the bytes of its file and its settings. The bytes are taken, so they are
 /// freed once decoded.
 pub fn pixels(original: Vec<u8>, settings: &Settings, keep: Stages) -> Result<Pixels, Error> {
+    settings::check(settings)?;
     let b = sortable(settings)?;
     // Each picture is written out as a stage once made, if stages are kept, and dropped once the next is made from
     // it, so the large ones aren't all held at once.
@@ -195,6 +196,7 @@ pub fn curves(
     keep: Stages,
     timed: bool,
 ) -> Result<Curved, Error> {
+    settings::check(settings)?;
     curves_within(settings, file, keep, timed, fit::Allowance::run())
 }
 
@@ -276,6 +278,7 @@ pub fn search(
     budget: u64,
     finest: f64,
 ) -> Result<Searched, Error> {
+    settings::check(settings)?;
     search_within(settings, file, budget, finest, fit::Allowance::run())
 }
 
@@ -642,6 +645,7 @@ pub fn sortable(settings: &Settings) -> Result<&settings::Blocks, Error> {
 /// The size `picture` makes: `size` if given, or the frame's, refused unless it has area and is at most
 /// `decode::MOST_SIDE` a side and `settings::MOST_SIZE_PIXELS` in all.
 pub fn picture_size(settings: &Settings, size: Option<[u32; 2]>) -> Result<[u32; 2], Error> {
+    settings::check(settings)?;
     let [width, height] = size.unwrap_or(settings.frame);
     let what = if size.is_some() {
         "the size"
@@ -661,6 +665,7 @@ pub fn picture(
     settings: &Settings,
     size: Option<[u32; 2]>,
 ) -> Result<Rgb, Error> {
+    settings::check(settings)?;
     let [width, height] = picture_size(settings, size)?;
     let decoded = decode::decode(&original)?;
     drop(original);
@@ -692,6 +697,7 @@ pub fn traced(
     trace: &[u8],
     line: Option<&raster::Grey>,
 ) -> Result<Traced, Error> {
+    settings::check(settings)?;
     let frame = picture_size(settings, None)?;
     score::focus_checked(focus_boxes(settings), frame)?;
     if let Some(there) = line {
@@ -724,6 +730,7 @@ pub fn traced(
 /// (`decode::decode_opaque`) or unless it is the frame's size. It has no line layer, so it has no line score. It
 /// needs no original, so a picture that can't be scored is refused before one is read.
 pub fn traced_picture(settings: &Settings, picture: &[u8]) -> Result<Traced, Error> {
+    settings::check(settings)?;
     let frame = picture_size(settings, None)?;
     score::focus_checked(focus_boxes(settings), frame)?;
     let drawn = decode::decode_opaque(picture).map_err(|e| match e {
@@ -746,6 +753,7 @@ pub fn score(
     settings: &Settings,
     traced: Traced,
 ) -> Result<score::Scores, Error> {
+    settings::check(settings)?;
     Ok(scored(original, settings, traced, false)?.0)
 }
 
@@ -756,6 +764,7 @@ pub fn score_and_difference(
     settings: &Settings,
     traced: Traced,
 ) -> Result<(score::Scores, raster::Grey), Error> {
+    settings::check(settings)?;
     let (scores, difference) = scored(original, settings, traced, true)?;
     Ok((scores, difference.expect("a difference asked for is made")))
 }
@@ -768,6 +777,7 @@ pub fn scored_against(
     settings: &Settings,
     traced: Traced,
 ) -> Result<score::Scores, Error> {
+    settings::check(settings)?;
     let frame = picture_size(settings, None)?;
     if [reference.width, reference.height] != frame {
         return Err(Error::Asked(format!(
@@ -797,6 +807,7 @@ fn scored(
 /// blocks' size: what the inks and the smoothing cost before anything is traced. The settings need inks and
 /// blocks, and are looked at before the original is decoded.
 pub fn mapped(original: Vec<u8>, settings: &Settings) -> Result<score::Mapped, Error> {
+    settings::check(settings)?;
     let b = sortable(settings)?;
     score::focus_checked(focus_boxes(settings), settings.frame)?;
     let decoded = decode::decode(&original)?;
@@ -846,6 +857,7 @@ pub fn survey_checked(
     choice: Choice,
     focus: bool,
 ) -> Result<Option<Vec<score::Region>>, Error> {
+    settings::check(settings)?;
     let [width, height] = picture_size(settings, size)?;
     if !(1..=survey::MOST_COLOURS).contains(&colours) {
         return Err(Error::Asked(format!(
@@ -928,6 +940,7 @@ pub fn survey(
     choice: Choice,
     focus: bool,
 ) -> Result<survey::Survey, Error> {
+    settings::check(settings)?;
     let regions = survey_checked(settings, size, colours, choice, focus)?;
     let smoothed = window::median3(&picture(original, settings, size)?);
     let counted = regions.map(|regions| survey::within(&regions, smoothed.width, smoothed.height));
@@ -957,6 +970,7 @@ pub fn survey(
 
 /// Refused before the original is read if the size is out of bounds.
 pub fn measure_checked(settings: &Settings, size: Option<[u32; 2]>) -> Result<(), Error> {
+    settings::check(settings)?;
     picture_size(settings, size).map(|_| ())
 }
 
@@ -967,6 +981,7 @@ pub fn measure(
     settings: &Settings,
     size: Option<[u32; 2]>,
 ) -> Result<measure::Measures, Error> {
+    settings::check(settings)?;
     measure_checked(settings, size)?;
     Ok(measure::measured(&picture(original, settings, size)?))
 }
@@ -999,10 +1014,8 @@ pub fn starter_inks(
     settings: &Settings,
     inks: u32,
 ) -> Result<starter::Inks, Error> {
+    settings::check(settings)?;
     starter::counted(inks)?;
-    // settings built by hand, not parsed, may hold a frame `survey_size` can't shape
-    settings::within_size("the frame", settings.frame[0], settings.frame[1])
-        .map_err(Error::Settings)?;
     let size = starter::survey_size(settings.frame);
     let found = survey(original, settings, Some(size), inks, Choice::All, false)?;
     starter::chosen(&found)
@@ -1013,6 +1026,7 @@ pub fn starter_inks(
 /// The bytes of the original are taken, as `pixels` takes them. The pixel stage makes every grid before the first is
 /// traced, so the masks are held while the ink grid is, which `curves` from a folder avoids.
 pub fn trace(original: Vec<u8>, settings: &Settings) -> Result<String, Error> {
+    settings::check(settings)?;
     traceable(settings)?;
     let mut grids = pixels(original, settings, Stages::Skipped)?.outputs;
     // each grid is moved out when it is asked for, so it is freed once read
@@ -1281,19 +1295,210 @@ mod tests {
         assert_eq!(inks.inks.len(), 5);
     }
 
+    /// Settings that pass `settings::check` and reach every key a row of `settings_changed_after_parse_are_refused`
+    /// changes.
+    const CHECKED: &str = r##"{"version": 1, "frame": [160, 120],
+        "inks": ["#FFFFFF", "#000000", "#B03030"], "names": ["paper", "black", "red"],
+        "blocks": {"width": 16, "height": 12, "median": 0, "mode": 0,
+                   "only": [{"ink": 2, "boxes": [[0, 0, 80, 60]]}]},
+        "curves": {"grid": 2, "tolerance": 1, "min_area": 1,
+                   "focus": {"boxes": [[0, 0, 80, 60]], "detail": 2}}}"##;
+
+    /// A way to break one bound of settings that `parse` had passed.
+    type Break = fn(&mut Settings);
+
+    /// Each bound a caller can break by changing settings after `parse`.
+    const BREAKS: &[(&str, Break)] = &[
+        ("version", |s| s.version = 2),
+        ("frame without area", |s| s.frame = [0, 120]),
+        ("one ink", |s| s.inks.truncate(1)),
+        ("257 inks", |s| s.inks = vec![settings::Ink([0; 3]); 257]),
+        ("a region without area", |s| {
+            s.rectify.region = Some([5, 5, 5, 9]);
+        }),
+        ("saturation", |s| s.rectify.saturation = 1e9),
+        ("a blocks size without area", |s| {
+            s.blocks.as_mut().unwrap().width = 0;
+        }),
+        ("an even median window", |s| {
+            s.blocks.as_mut().unwrap().median = 2;
+        }),
+        ("an ink index in only", |s| {
+            s.blocks.as_mut().unwrap().only[0].ink = 9;
+        }),
+        ("the paper in only", |s| {
+            s.blocks.as_mut().unwrap().only[0].ink = 0;
+        }),
+        ("a line without a key", |s| {
+            s.line = Some(settings::Line { threshold: 5.0 });
+        }),
+        ("a name too few", |s| {
+            s.names.as_mut().unwrap().pop();
+        }),
+        ("a grid of none", |s| s.curves.as_mut().unwrap().grid = 0),
+        ("decimals", |s| {
+            s.curves.as_mut().unwrap().decimals = settings::MOST_DECIMALS + 1;
+        }),
+        ("a negative tolerance", |s| {
+            s.curves.as_mut().unwrap().tolerance = -1.0;
+        }),
+        ("a tolerance that is not a number", |s| {
+            s.curves.as_mut().unwrap().tolerance = f64::NAN;
+        }),
+        ("an area past the most", |s| {
+            s.curves.as_mut().unwrap().min_area = settings::MOST_AREA * 2.0;
+        }),
+        ("a coarseness past the most", |s| {
+            s.curves.as_mut().unwrap().coarseness = settings::MOST_COARSENESS * 2.0;
+        }),
+        ("a focus box without area", |s| {
+            s.curves.as_mut().unwrap().focus.as_mut().unwrap().boxes[0] = [5.0, 5.0, 1.0, 1.0];
+        }),
+        ("a focus box out of reach", |s| {
+            s.curves.as_mut().unwrap().focus.as_mut().unwrap().boxes[0] =
+                [0.0, 0.0, settings::MOST_REACH * 2.0, 1.0];
+        }),
+        ("a detail below one", |s| {
+            s.curves.as_mut().unwrap().focus.as_mut().unwrap().detail = 0.5;
+        }),
+    ];
+
+    /// `settings::check` ahead of everything else in an entry point, with no original read first.
+    type Entry = (&'static str, Box<dyn Fn(&Settings) -> Result<(), Error>>);
+
+    /// Every public function of this module that takes settings and works on an original, a trace or a grid, by
+    /// its name. The inputs are ones that fail otherwise, so only a check made first gives `Error::Settings`.
+    fn entry_points() -> Vec<Entry> {
+        let original = || include_bytes!("../tests/fixtures/great-wave-crop.png").to_vec();
+        let drawn = || Traced {
+            drawn: Rgb::new(1, 1, vec![0; 3]),
+            line: None,
+        };
+        let no_grid = |name: &str| Err(Error::Grid(format!("{name}: not asked for")));
+        vec![
+            (
+                "pixels",
+                Box::new(move |s| pixels(original(), s, Stages::Skipped).map(drop)),
+            ),
+            (
+                "curves",
+                Box::new(move |s| curves(s, no_grid, Stages::Skipped, false).map(drop)),
+            ),
+            (
+                "search",
+                Box::new(move |s| search(s, no_grid, 1000, FINEST).map(drop)),
+            ),
+            (
+                "picture",
+                Box::new(move |s| picture(original(), s, None).map(drop)),
+            ),
+            (
+                "picture_size",
+                Box::new(|s| picture_size(s, None).map(drop)),
+            ),
+            (
+                "traced",
+                Box::new(|s| traced(s, b"not a trace", None).map(drop)),
+            ),
+            (
+                "traced_picture",
+                Box::new(|s| traced_picture(s, b"not a picture").map(drop)),
+            ),
+            (
+                "score",
+                Box::new(move |s| score(original(), s, drawn()).map(drop)),
+            ),
+            (
+                "score_and_difference",
+                Box::new(move |s| score_and_difference(original(), s, drawn()).map(drop)),
+            ),
+            (
+                "scored_against",
+                Box::new(move |s| {
+                    scored_against(&Rgb::new(1, 1, vec![0; 3]), s, drawn()).map(drop)
+                }),
+            ),
+            ("mapped", Box::new(move |s| mapped(original(), s).map(drop))),
+            (
+                "survey_checked",
+                Box::new(|s| survey_checked(s, None, 8, Choice::All, false).map(drop)),
+            ),
+            (
+                "survey",
+                Box::new(move |s| survey(original(), s, None, 8, Choice::All, false).map(drop)),
+            ),
+            ("measure_checked", Box::new(|s| measure_checked(s, None))),
+            (
+                "measure",
+                Box::new(move |s| measure(original(), s, None).map(drop)),
+            ),
+            (
+                "starter_inks",
+                Box::new(move |s| starter_inks(original(), s, 4).map(drop)),
+            ),
+            ("trace", Box::new(move |s| trace(original(), s).map(drop))),
+        ]
+    }
+
     #[test]
-    fn a_starters_inks_are_refused_for_a_frame_without_area() {
-        // settings built by hand skip `settings::parse`, which would refuse this frame
-        let original = include_bytes!("../tests/fixtures/great-wave-crop.png").to_vec();
-        let mut settings = settings::parse(
-            r##"{"version": 1, "frame": [160, 120], "inks": ["#FFFFFF", "#000000"]}"##,
-        )
-        .unwrap();
-        settings.frame = [0, 120];
-        assert!(matches!(
-            starter_inks(original, &settings, 4),
-            Err(Error::Settings(_))
-        ));
+    fn settings_changed_after_parse_are_refused_by_every_entry_point() {
+        let base = settings::parse(CHECKED).unwrap();
+        assert_eq!(settings::check(&base), Ok(()));
+        let entries = entry_points();
+        for (name, change) in BREAKS {
+            let mut broken = base.clone();
+            change(&mut broken);
+            // a row that breaks nothing would pass every entry point without testing any
+            assert!(
+                matches!(settings::check(&broken), Err(Error::Settings(_))),
+                "{name}: settings::check lets it pass"
+            );
+            for (entry, call) in &entries {
+                assert!(
+                    matches!(call(&broken), Err(Error::Settings(_))),
+                    "{entry} is not refused for {name}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_table_holds_every_entry_point_of_the_library() {
+        // a public function of `lib.rs` that takes settings and isn't a helper to read them is an entry point, and
+        // belongs in `entry_points`: this reads the source, so a new one fails here until it is added
+        let source = include_str!("lib.rs");
+        let public: Vec<&str> = source
+            .lines()
+            .filter_map(|line| line.strip_prefix("pub fn "))
+            .filter_map(|rest| rest.split(['(', '<']).next())
+            .collect();
+        // `starter` takes no settings; the rest read, or pick from, settings already checked
+        let helpers = [
+            "coarsened",
+            "traceable",
+            "sortable",
+            "focus_boxes",
+            "starter",
+        ];
+        let listed: Vec<&str> = entry_points().iter().map(|(name, _)| *name).collect();
+        for name in &public {
+            assert!(
+                listed.contains(name) || helpers.contains(name),
+                "pub fn {name} is in neither the table nor the helpers"
+            );
+        }
+        for name in &listed {
+            assert!(public.contains(name), "{name} is not a pub fn of lib.rs");
+        }
+    }
+
+    #[test]
+    fn settings_that_pass_check_are_not_refused_by_the_cheap_entry_points() {
+        // the table's control: the unbroken settings get past the check in the entry points that only check
+        let base = settings::parse(CHECKED).unwrap();
+        assert!(picture_size(&base, None).is_ok());
+        assert!(measure_checked(&base, None).is_ok());
+        assert!(survey_checked(&base, None, 8, Choice::All, true).is_ok());
     }
 
     #[test]
