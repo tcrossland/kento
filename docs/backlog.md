@@ -11,7 +11,7 @@ outcome to CHANGELOG.md (Unreleased), then delete the line here. Now names the
 active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- (none — no active plan)
+- [kento as a reusable tracing engine](plans/engine-api.md): settings checked at every entry point, no panic on caller input, a narrow typed API, contract docs.
 
 ## Next
 
