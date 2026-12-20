@@ -867,7 +867,7 @@ which is pure Rust.
   `README.md` as `kento-<target>.tar.gz`, beside its SHA-256. A release job of their own checks each hash and
   attaches them, apart from `kento.wasm`'s, so a native build that fails leaves `kento.wasm` attached. The workflow
   also runs on a pull request that changes it or `release.yml`, so the release's path is tried before it merges.
-- **The crate** is published to crates.io by the release's third job, once the build has passed and the `release`
+- **The crate** is published to crates.io by the release's publish job, once the build has passed and the `release`
   environment's reviewer has approved it. It uses crates.io's trusted publishing: the job's GitHub OIDC token is
   swapped for a crates.io token that lasts 30 minutes, so no token is stored in the repository. The job builds
   nothing, since any step of it could mint a token; CI's `cargo publish --dry-run` builds the same package from
