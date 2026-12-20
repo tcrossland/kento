@@ -1,6 +1,6 @@
 ---
 name: kento-engine-notes
-description: engine-api plan Stage 1 review: settings::check at every lib.rs entry point, what check lets through, doc-staleness spots; dated 2026-12-20
+description: engine-api plan Stages 1 and 2 reviews: settings::check at every lib.rs entry point, focus_checked frame guard regression, doc-staleness spots; dated 2026-12-20
 metadata:
   type: project
 ---
@@ -28,3 +28,15 @@ the `entry_points` table in `src/lib.rs` tests has moved.
   defers architecture to Stage 4.
 - CHANGELOG entries for this plan run long and list every struct; the user's public-docs rule asks for one short line
   each, with no exhaustive lists.
+
+Stage 2 review 2026-12-20 (80481b9..d706d06; Rgb/Grey accessors, `pub(crate)` narrowing, `focus_checked` bound):
+
+- A guard added to a shared public helper changes what every caller accepts. `score::focus_checked` gained
+  `within_size` on the frame, and `lib::mapped` (and `kento score` with no trace) passes the unbounded
+  `settings.frame`, which only scales boxes there. Reproduced: frame [20000, 15000] scored on 80481b9, refused on
+  HEAD. Method: `git archive <old> | tar -x` into the scratchpad, build with `CARGO_TARGET_DIR` set, run both.
+  Fix is u128 counts in `focus_checked` (widths up to 2^32 make `margined` pass u64), not a frame bound; keep a
+  no-area refusal if wanted. Frame has no bound in `settings::check` except `MOST_UNITS` when curves exist.
+- The `entry` fuzz target and the `entry_points` table only reach `check`, `pixels` and `curves`; neither runs
+  `mapped`, `traced*` or `score*`, so guards there are covered by unit tests alone.
+- CHANGELOG bullets for this plan still list every struct and helper (see the one-short-line rule).
