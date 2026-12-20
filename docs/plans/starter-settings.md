@@ -111,8 +111,7 @@ working agreement.
   message under the open controls. The bindings are named `starter` and `starter_inks`; `init` might clash with
   wasm-bindgen's own `init`. `web/test/kento.mjs` makes a settings-free `trace` from `starter` then `trace`.
 
-- 2026-12-20, Stage 4 — checks run on the uncommitted tree over `a361669` (the commit that holds the branch's
-  base), after the last code change:
+- 2026-12-20, Stage 4 — checks run on the tree committed as `2eb657b`, before it was committed:
   - `cargo build --locked --release`: built.
   - `cargo test --locked`: 267 unit, 24 binary, 26 curve, 6 schema and 12 stage tests passed.
   - `cargo clippy --locked --all-targets -- -D warnings`, and with `--target wasm32-wasip2`: clean.
@@ -131,6 +130,20 @@ working agreement.
   (`CLAUDE.md` names neither `init` nor `starter`; `starter_inks` should check a hand-built frame's size before
   scaling it; `if` in place of `match` on a bool in `trace`, and the README status names `kento trace` twice).
   The new stage hashes were blessed on macOS only; CI shows Linux.
+- 2026-12-20, Stage 4 — after the review: the inks laid lightest first (`4dcf661`, see Decisions; the ten
+  `init-*` hash lines moved, no other); a lone `.json` path given to `trace` or `init` refused as a usage mistake,
+  exit 2 (`a98d007`); `starter_inks` refuses a frame without area with a settings error (`9363991`); the
+  CHANGELOG lists SVG by ending under Changed, and `CLAUDE.md` and the README name `init` and the starter
+  (`3180470`). Checks run on `3180470`:
+  - `cargo build --locked --release`: built.
+  - `cargo test --locked`: 268 unit, 24 binary, 26 curve, 6 schema, 12 stage and 1 doc test passed.
+  - `cargo clippy --locked --all-targets -- -D warnings`, and with `--target wasm32-wasip2`: clean.
+  - `cargo fmt --check`, and for `web/`: clean; `cargo clippy` for `web/` on `wasm32-unknown-unknown`: clean.
+  - `KENTO_WASM=… cargo test --locked --release --test stages --test curves`: 26 and 12 passed.
+  - `KENTO_WEB=web/test/kento.mjs cargo test --locked --release --test stages --test curves` with CI's skips:
+    14 and 8 passed.
+  The page's code is unchanged since the browser check; its inks come from the crate, whose order the
+  `KENTO_WEB` run holds to the same hashes.
 
 ## Decisions
 - 2026-12-20 — `--inks N` (default 4, 2 to 256) on `init` and settings-free `trace` — because the page keeps the
