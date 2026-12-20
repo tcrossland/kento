@@ -857,8 +857,9 @@ which is pure Rust.
   its hash check guards only the handover between the jobs. comic-spec pins the file by that hash, and the pin is
   what rejects a bad module ([ADR 0002](design/0002-comic-spec-runs-kento-wasm.md)).
   CI and the release install Wasmtime through one local action, checked against its SHA-256.
-- **The native binaries** are built by `.github/workflows/binaries.yml`, which the release calls with its tag: for
-  `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl`, linked statically, and `aarch64-apple-darwin`, each
+- **The native binaries** ([ADR 0005](design/0005-releases-carry-static-native-binaries.md)) are built by
+  `.github/workflows/binaries.yml`, which the release calls with its tag: for `x86_64-unknown-linux-musl` and
+  `aarch64-unknown-linux-musl`, linked statically, and `aarch64-apple-darwin`, each
   on a runner of that platform, with no cache and a read-only token. Each job copies the binary out of `target/` as
   soon as it is built, since `cargo test` builds it again there with the dev-dependencies' features added, and every
   later step uses the copy. It checks a Linux file is static and the binary reports the tag's version, then runs the
