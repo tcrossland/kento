@@ -42,3 +42,10 @@ version 1, a frame and layers of filled paths.
   every format change.
 - No schema, the code as the definition — rejected because the writer and the reader are now different programs
   in different languages, and nothing would catch them drifting apart.
+- SVG as the format, a strict profile of it (added 2026-12-20): one `<path>` per layer, its `id` the ink's name and
+  its `fill` an attribute, no groups, transforms or styles, the version and frame on the root element. Every viewer
+  would open it, where a trace needs kento or a converter first. Rejected because every reader, kento's `draw`,
+  `compare` and `score` included, would need an XML parser that refuses all SVG outside the profile: a larger
+  surface for untrusted input than a small JSON shape, for little gain while `kento svg` already gives people an
+  SVG. The trace stays the form for tools, with named layers in a fixed order that a reader can compose, reorder or
+  recolour, and a schema to test a reader in another language against; SVG is the form for people.
