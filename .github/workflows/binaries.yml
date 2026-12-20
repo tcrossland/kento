@@ -64,7 +64,7 @@ jobs:
         run: |
           described="$(file "target/$TARGET/release/kento")"
           echo "$described"
-          echo "$described" | grep -Eq 'static(-pie)? linked'
+          echo "$described" | grep -Eq '(statically|static-pie) linked'
       - name: Check the binary reports the release's version
         run: |
           reported="$("target/$TARGET/release/kento" --version)"
