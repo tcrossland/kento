@@ -9,6 +9,10 @@ run-name: Native binaries ${{ inputs.tag || github.ref_name }}
 # Linux builds are static (musl), so one file runs on any distribution. kento's arithmetic is its own and pure
 # Rust, so the C library doesn't touch its bytes, and the tests below check that on the file to be attached.
 #
+# The binary is copied out of target/ as soon as it is built, and every later step uses the copy: `cargo test`
+# builds kento again in place with the dev-dependencies' features added, so the file it leaves in target/ is not
+# what `cargo build` or `cargo install` gives.
+#
 # Like release.yml's build, this runs kento's code and its dependencies' build scripts with a read-only token, and
 # no cache: a release is built from nothing but its commit and the locked dependencies.
 on:
@@ -48,6 +52,7 @@ jobs:
       CARGO_INCREMENTAL: 0
       TAG: ${{ inputs.tag }}
       TARGET: ${{ matrix.target }}
+      BUILT: built/kento   # the copy that is checked, tested and packed
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -58,16 +63,19 @@ jobs:
       - name: Install the toolchain rust-toolchain.toml names, with the target
         run: rustup toolchain install --no-self-update && rustup target add "$TARGET"
       - name: Build kento
-        run: cargo build --locked --release --target "$TARGET"
+        run: |
+          cargo build --locked --release --target "$TARGET"
+          mkdir built
+          cp "target/$TARGET/release/kento" "$BUILT"
       - name: Check a Linux build is statically linked
         if: runner.os == 'Linux'
         run: |
-          described="$(file "target/$TARGET/release/kento")"
+          described="$(file "$BUILT")"
           echo "$described"
           echo "$described" | grep -Eq '(statically|static-pie) linked'
       - name: Check the binary reports the release's version
         run: |
-          reported="$("target/$TARGET/release/kento" --version)"
+          reported="$("./$BUILT" --version)"
           echo "$reported"
           if [ -n "$TAG" ] && [ "$reported" != "kento ${TAG#v}" ]; then
             echo "the release is $TAG, and the binary says it is $reported" >&2
@@ -75,7 +83,7 @@ jobs:
           fi
       - name: Stage and curve tests, running the binary to be attached
         run: |
-          KENTO_BIN="$PWD/target/$TARGET/release/kento" \
+          KENTO_BIN="$PWD/$BUILT" \
             cargo test --locked --release --target "$TARGET" --test stages --test curves
       # Named without the version, so the README's link to the latest release's archive keeps working.
       - name: Pack the binary with the licence and README, and hash the archive
@@ -84,7 +92,7 @@ jobs:
           COPYFILE_DISABLE: 1   # macOS's tar would add ._ files for extended attributes
         run: |
           mkdir -p "dist/$NAME"
-          cp "target/$TARGET/release/kento" LICENSE README.md "dist/$NAME/"
+          cp "$BUILT" LICENSE README.md "dist/$NAME/"
           cd dist
           tar -czf "$NAME.tar.gz" "$NAME"
           shasum -a 256 "$NAME.tar.gz" > "$NAME.tar.gz.sha256"
