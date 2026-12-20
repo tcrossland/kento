@@ -859,12 +859,14 @@ which is pure Rust.
   CI and the release install Wasmtime through one local action, checked against its SHA-256.
 - **The native binaries** are built by `.github/workflows/binaries.yml`, which the release calls with its tag: for
   `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl`, linked statically, and `aarch64-apple-darwin`, each
-  on a runner of that platform, with no cache and a read-only token. Each job checks a Linux file is static and the
-  binary reports the tag's version, then runs the stage and curve tests with `KENTO_BIN` naming it, so they start it
-  in place of the binary Cargo built for the tests and hold the file to be attached to the same hashes and expected
-  files. It packs the binary with `LICENSE` and `README.md` as `kento-<target>.tar.gz`, beside its SHA-256, and the
-  release's attach job checks each hash and attaches them with `kento.wasm`. The workflow also runs on a pull
-  request that changes it or `release.yml`, so the release's path is tried before it merges.
+  on a runner of that platform, with no cache and a read-only token. Each job copies the binary out of `target/` as
+  soon as it is built, since `cargo test` builds it again there with the dev-dependencies' features added, and every
+  later step uses the copy. It checks a Linux file is static and the binary reports the tag's version, then runs the
+  stage and curve tests with `KENTO_BIN` naming the copy, so they start it in place of the binary Cargo built for the
+  tests and hold the file to be attached to the same hashes and expected files. It packs the copy with `LICENSE` and
+  `README.md` as `kento-<target>.tar.gz`, beside its SHA-256. A release job of their own checks each hash and
+  attaches them, apart from `kento.wasm`'s, so a native build that fails leaves `kento.wasm` attached. The workflow
+  also runs on a pull request that changes it or `release.yml`, so the release's path is tried before it merges.
 - **The crate** is published to crates.io by the release's third job, once the build has passed and the `release`
   environment's reviewer has approved it. It uses crates.io's trusted publishing: the job's GitHub OIDC token is
   swapped for a crates.io token that lasts 30 minutes, so no token is stored in the repository. The job builds

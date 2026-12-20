@@ -5,14 +5,18 @@ run-name: Release kento ${{ github.event.release.tag_name }}
 # each to the same stage hashes and expected files as CI does, and attach them with their SHA-256s. comic-spec pins
 # kento.wasm by its hash (docs/design/0002).
 #
-# The builds run kento's code and its dependencies' build scripts with a read-only token; only the attach job,
-# which runs none of it, can write to the release. The attach job's hash checks guard only the handover between
-# the jobs, since each build writes both a file and its hash: what rejects a bad module is the hash comic-spec pins.
+# The builds run kento's code and its dependencies' build scripts with a read-only token; only the two attach jobs,
+# which run none of it, can write to the release. Their hash checks guard only the handover between the jobs, since
+# each build writes both a file and its hash: what rejects a bad module is the hash comic-spec pins.
 #
-# Until this workflow passes, the release has none of these files. If the attach job fails after uploading some,
-# delete each one attached (`gh release delete-asset <tag> <file> --yes`; `gh release view <tag>` lists them), then
-# re-run the failed job: an asset already attached is not replaced. The re-run needs the builds' artifacts, kept
-# for 14 days; after that, re-run the whole workflow.
+# kento.wasm and the native binaries are attached by separate jobs, so a native build that fails leaves kento.wasm
+# attached, and the crate published, as before the binaries existed. Every job builds the release's commit, so a
+# fix for a failing native build reaches only the next release; this one goes without binaries.
+#
+# Until an attach job passes, the release has none of its files. If one fails after uploading some, delete each one
+# it attached (`gh release delete-asset <tag> <file> --yes`; `gh release view <tag>` lists them), then re-run the
+# failed job: an asset already attached is not replaced. The re-run needs the builds' artifacts, kept for 14 days;
+# after that, re-run the whole workflow.
 #
 # The publish job puts the crate on crates.io through trusted publishing: crates.io trusts this workflow, in the
 # release environment, and rust-lang/crates-io-auth-action swaps the job's GitHub OIDC token for a crates.io token
@@ -82,8 +86,8 @@ jobs:
     with:
       tag: ${{ github.event.release.tag_name }}
 
-  attach:
-    needs: [build, binaries]
+  attach-wasm:
+    needs: build
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -95,12 +99,28 @@ jobs:
         with:
           name: kento-wasm
           path: dist
+      - name: Attach kento.wasm and its SHA-256 to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum --check kento.wasm.sha256)
+          gh release upload "$TAG" dist/kento.wasm dist/kento.wasm.sha256 --repo "$GITHUB_REPOSITORY"
+
+  attach-binaries:
+    needs: binaries
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # to attach the files to the release
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: binary-*
           merge-multiple: true
           path: dist
-      - name: Attach kento.wasm, the binaries and their SHA-256s to the release
+      - name: Attach the binaries and their SHA-256s to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -108,7 +128,7 @@ jobs:
           ls -l
           test "$(ls *.tar.gz | wc -l)" -eq 3   # one a target binaries.yml builds
           for sum in *.sha256; do sha256sum --check "$sum"; done
-          gh release upload "$TAG" kento.wasm *.tar.gz *.sha256 --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" *.tar.gz *.sha256 --repo "$GITHUB_REPOSITORY"
 
   publish:
     needs: build

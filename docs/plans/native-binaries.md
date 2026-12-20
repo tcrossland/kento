@@ -27,6 +27,9 @@ Model: Opus 5.5 (release security and matrix details).
   `README.md`, and its `.sha256`; upload as an artifact kept 14 days
 - [x] `.github/workflows/release.yml`: a `binaries` job calling it; `attach` needs it, checks every hash and
   uploads every archive; the header's recovery note covers the extra files
+- [x] From the review: check, test and pack a copy of the binary taken from `target/` before `cargo test` builds it
+  again; split `attach` into `attach-wasm` and `attach-binaries`, so a failing native build doesn't hold back
+  `kento.wasm`
 - [ ] Run `binaries.yml` by hand on the branch; unpack the macOS archive here and trace a bench picture with it
 - Acceptance: all three jobs pass on the branch, and their logs show the tests ran the built binary.
 
@@ -72,6 +75,10 @@ Model: the reviewer's own (Sonnet, as the working agreement says).
   release time keeps kento.wasm off the release, and no re-run can fix it; the plan's record is behind (Stage 2's
   hand run, Stage 3's musl timing open); the docs' "held to the same bytes" holds only once the first is fixed.
   Suggestions: a shorter changelog line; an exact list of names in `attach`.
+- 2026-12-20, Stage 2 — both review Warnings on the workflows fixed: `binaries.yml` copies the binary to
+  `built/kento` once built and checks, tests and packs that copy; `release.yml`'s `attach` is split into
+  `attach-wasm` (needs `build`, as on main) and `attach-binaries` (needs `binaries`), and its header says a failing
+  native build leaves the release without binaries until the next one. The architecture page says the same.
 
 ## Decisions
 - 2026-12-20 — static musl for Linux — because one file then runs on any distribution; kento's maths is pure Rust,
