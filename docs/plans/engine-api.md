@@ -155,6 +155,19 @@ show.
   - `./web/build.sh`
   The table test was checked to bite: with the check removed from `mapped`, it failed ("mapped is not refused for
   version").
+- 2026-12-20, Stage 1 — first `/minnel:premerge`: range `cb535b7..cfd346d`, thorough (`high`, since the change
+  guards caller input), `/code-review high` then `code-reviewer` on Sonnet; the reviewer took 2 minutes and 84k
+  tokens. No Critical findings. Two Warnings fixed in `738a708`: `settings::check` passed a NaN in
+  `curves.focus.boxes` and never looked at `blocks.only` boxes, so both now refuse a value that is not finite (two
+  rows added to the table test); and `docs/architecture.md` now names the re-check. Suggestions taken: shorter
+  CHANGELOG entries, two comments pointing at `settings::check`, and the table test's doc saying it holds each entry
+  point to its behaviour and not its call site. Not taken: four `check` calls inside `survey` (linear in the
+  settings, small beside the pixel work). Boxes of any finite size in `blocks.only` stay as before (no reach or area
+  test), so no existing settings change meaning.
+- 2026-12-20, Stage 1 — verification again on `738a708` (`9f124a6` adds only the reviewer's notes), all exit 0:
+  `cargo build --release`; `cargo test` (286, 24, 28, 6, 12 and 1 passed; 173 s in the slowest binary);
+  `cargo clippy --all-targets -- -D warnings`; `cargo fmt --check`; the fuzz crate's clippy; `./web/build.sh`;
+  `git diff --exit-code cb535b7 -- tests/fixtures/stages.sha256` unchanged.
 
 ## Decisions
 - 2026-12-20 — settings are re-checked at every public entry point, not held in a validated newtype — so a caller who mutates a `Settings` after `parse` is still refused.
