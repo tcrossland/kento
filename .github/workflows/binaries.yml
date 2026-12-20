@@ -1,0 +1,98 @@
+name: Binaries
+run-name: Native binaries ${{ inputs.tag || github.ref_name }}
+
+# kento built natively for each platform a release carries a binary for, each on a runner of that platform, held to
+# the same stage hashes and expected files as CI before it is packed. release.yml calls this with the release's tag
+# and attaches what it uploads; it runs on its own for a pull request that changes it or release.yml, so the
+# release's path is tried before it merges, and can be started by hand on a branch.
+#
+# Linux builds are static (musl), so one file runs on any distribution. kento's arithmetic is its own and pure
+# Rust, so the C library doesn't touch its bytes, and the tests below check that on the file to be attached.
+#
+# Like release.yml's build, this runs kento's code and its dependencies' build scripts with a read-only token, and
+# no cache: a release is built from nothing but its commit and the locked dependencies.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: the release's tag; the binaries must report its version
+        type: string
+        default: ""
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/binaries.yml
+      - .github/workflows/release.yml
+
+permissions:
+  contents: read
+
+jobs:
+  binary:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-26.04
+            arch: x86_64
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-26.04-arm
+            arch: aarch64
+          - target: aarch64-apple-darwin
+            runner: macos-latest
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      CARGO_INCREMENTAL: 0
+      TAG: ${{ inputs.tag }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.sha }}   # for a release, the release's commit, the one release.yml publishes
+          persist-credentials: false
+      - name: Check the runner is the architecture the target is for
+        run: test "$(uname -m)" = "${{ matrix.arch }}"
+      - name: Install the toolchain rust-toolchain.toml names, with the target
+        run: rustup toolchain install --no-self-update && rustup target add "$TARGET"
+      - name: Build kento
+        run: cargo build --locked --release --target "$TARGET"
+      - name: Check a Linux build is statically linked
+        if: runner.os == 'Linux'
+        run: |
+          described="$(file "target/$TARGET/release/kento")"
+          echo "$described"
+          echo "$described" | grep -Eq 'static(-pie)? linked'
+      - name: Check the binary reports the release's version
+        id: version
+        run: |
+          reported="$("target/$TARGET/release/kento" --version)"
+          if [ -n "$TAG" ] && [ "$reported" != "kento ${TAG#v}" ]; then
+            echo "the release is $TAG, and the binary says it is $reported" >&2
+            exit 1
+          fi
+          echo "version=${reported#kento }" >> "$GITHUB_OUTPUT"
+      - name: Stage and curve tests, running the binary to be attached
+        run: |
+          KENTO_BIN="$PWD/target/$TARGET/release/kento" \
+            cargo test --locked --release --target "$TARGET" --test stages --test curves
+      - name: Pack the binary with the licence and README, and hash the archive
+        env:
+          NAME: kento-${{ steps.version.outputs.version }}-${{ matrix.target }}
+          COPYFILE_DISABLE: 1   # macOS's tar would add ._ files for extended attributes
+        run: |
+          mkdir -p "dist/$NAME"
+          cp "target/$TARGET/release/kento" LICENSE README.md "dist/$NAME/"
+          cd dist
+          tar -czf "$NAME.tar.gz" "$NAME"
+          shasum -a 256 "$NAME.tar.gz" > "$NAME.tar.gz.sha256"
+          cat "$NAME.tar.gz.sha256"
+          rm -r "$NAME"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: binary-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14

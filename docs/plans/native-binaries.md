@@ -1,6 +1,6 @@
 # Plan: native binaries   (approved 2026-12-20)
 
-**Status:** in progress — Stage 1 of 5
+**Status:** in progress — Stage 2 of 5
 
 ## Goal
 Attach native kento binaries to each release beside `kento.wasm`, for Linux x86_64 and aarch64 (static, musl) and
@@ -14,18 +14,18 @@ attached.
 
 ---
 
-## Stage 1 — tests run a given binary   [current]
+## Stage 1 — tests run a given binary   [done]
 Model: Sonnet 5.5 (one small, well-specified change).
-- [ ] `KENTO_BIN` in `tests/common/mod.rs`: the tests run that file — files: `tests/common/mod.rs`
+- [x] `KENTO_BIN` in `tests/common/mod.rs`: the tests run that file — files: `tests/common/mod.rs`
 - Acceptance: `KENTO_BIN=target/release/kento cargo test --release --test stages --test curves` passes.
 
-## Stage 2 — the binaries workflow   [not started]
+## Stage 2 — the binaries workflow   [current]
 Model: Opus 5.5 (release security and matrix details).
-- [ ] `.github/workflows/binaries.yml`: `workflow_call` with the tag and `workflow_dispatch`; one job a target on
+- [x] `.github/workflows/binaries.yml`: `workflow_call` with the tag and `workflow_dispatch`; one job a target on
   its own runner; build with `--locked`, no cache; on Linux check the file is static; check `--version` against
   the tag; stage and curve tests on the built binary; pack `kento-<version>-<target>.tar.gz` with `LICENSE` and
   `README.md`, and its `.sha256`; upload as an artifact kept 14 days
-- [ ] `.github/workflows/release.yml`: a `binaries` job calling it; `attach` needs it, checks every hash and
+- [x] `.github/workflows/release.yml`: a `binaries` job calling it; `attach` needs it, checks every hash and
   uploads every archive; the header's recovery note covers the extra files
 - [ ] Run `binaries.yml` by hand on the branch; unpack the macOS archive here and trace a bench picture with it
 - Acceptance: all three jobs pass on the branch, and their logs show the tests ran the built binary.
@@ -50,6 +50,12 @@ Model: the reviewer's own (Sonnet, as the working agreement says).
 ---
 
 ## Deviations
+- 2026-12-20, Stage 2 — `binaries.yml` also runs on a pull request that changes it or `release.yml`, in place of a
+  hand run alone: GitHub dispatches a workflow by hand only once it is on the default branch, so this is how the
+  branch tries it before merging, and how later changes to the release's path are tried.
+- 2026-12-20, Stage 2 — the macOS job's steps run here on ca8183d's code, by hand (`--target aarch64-apple-darwin`,
+  tag v0.5.0): version check passed, stage and curve tests on the built binary passed (26 and 12), archive packed and
+  its SHA-256 checked.
 
 ## Decisions
 - 2026-12-20 — static musl for Linux — because one file then runs on any distribution; kento's maths is pure Rust,
