@@ -11,7 +11,7 @@ outcome to CHANGELOG.md (Unreleased), then delete the line here. Now names the
 active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- [A hue survey](plans/hue-survey.md)
+- (none — no active plan)
 
 ## Next
 
