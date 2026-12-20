@@ -153,6 +153,12 @@ Each prints a line of JSON, every score 0 for the same picture but `kept`, which
 wasmtime run --dir . kento.wasm score tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg great-wave.json --diff great-wave-diff.pgm
 ```
 
+**A tracer's rendered output.** `--picture` scores a tracer's rendered output against the original in place of a trace: a PNG or JPEG at the frame's size. Here `rsvg-convert` (from librsvg) renders the SVG from the steps above at the settings' frame, 600 × 400, on white. A picture with any pixel that isn't opaque is refused, since what lies behind it is unknown, so render on a background. The scores are the trace's, but for the renderer's antialiasing, and there is no `line`, since a picture has no layers. `--diff` works with it as with a trace:
+
+```bash
+rsvg-convert -w 600 -h 400 -b white great-wave.svg -o great-wave-drawn.png && wasmtime run --dir . kento.wasm score tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg --picture great-wave-drawn.png
+```
+
 **A palette survey.** The original's colours at 400 pixels wide, smoothed by a 3 × 3 median and reduced to at most 8, as a first palette to choose inks from; then 8 of 64 colours chosen for being far apart as well as common, so that a small shape in a colour of its own keeps an ink; then 2 colours to add to the settings' inks, chosen the same way from 64 over its focus boxes alone; then up to 4 colours to add to the settings' inks for the pixels they get wrong in hue, so a small subject in a colour of its own gets one:
 
 ```bash

@@ -34,9 +34,11 @@ measures what kind of picture an original is. Its first user is comic-spec's `tr
   untrusted: a file over `draw::MOST_TRACE_FILE` is refused unread past it, its form must be the schema's, and a
   drawing is refused once it would pass `MOST_DRAW_STEPS`. `kento score` draws its trace the same way, and the
   line mask it is given with `--line` is read through `read_at_most` and `read_pgm`, its size checked before
-  anything is drawn. Bad input or settings are refused with an `Error` and a message during validation; an
-  `assert!` left in the code guards only a condition validation has already ensured. The settings are untrusted
-  too: a file over `settings::MOST_SETTINGS_FILE` is refused unread past it.
+  anything is drawn. A picture it is given with `--picture` is read as an original is, through `read_at_most` and
+  `decode` and their limits, and refused unless it is the frame's size, before the original is read. Bad input or
+  settings are refused with an `Error` and a message during validation; an `assert!` left in the code guards only
+  a condition validation has already ensured. The settings are untrusted too: a file over
+  `settings::MOST_SETTINGS_FILE` is refused unread past it.
 - **Strict settings.** Unknown keys are refused: every settings struct with named fields has
   `deny_unknown_fields`. Sizes are in pixels. A change that alters what existing settings mean raises `version`,
   and kento keeps reading the earlier version until its callers have moved to the new one.

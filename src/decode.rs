@@ -43,6 +43,18 @@ pub fn decode(file: &[u8]) -> Result<Rgb, Error> {
 
 /// As `decode`, with the JPEG decoder's vector instructions on or off.
 pub fn decode_with(file: &[u8], simd: Simd) -> Result<Rgb, Error> {
+    decoded(file, simd, false)
+}
+
+/// As `decode`, but a picture with any pixel that isn't opaque is refused, since what lies behind it is unknown: a
+/// PNG's alpha channel, or the transparency (`tRNS`) the decoder makes one of, must be at its most everywhere. A
+/// JPEG has no alpha.
+pub fn decode_opaque(file: &[u8]) -> Result<Rgb, Error> {
+    decoded(file, Simd::On, true)
+}
+
+/// As `decode_with`, refusing a picture that isn't opaque if `opaque`.
+fn decoded(file: &[u8], simd: Simd, opaque: bool) -> Result<Rgb, Error> {
     if file.len() as u64 > MOST_BYTES {
         return Err(Error::Decode(format!(
             "its file is over {} MiB, the most kento reads",
@@ -51,7 +63,7 @@ pub fn decode_with(file: &[u8], simd: Simd) -> Result<Rgb, Error> {
     }
     match image::guess_format(file) {
         Ok(image::ImageFormat::Jpeg) => jpeg(file, simd),
-        Ok(image::ImageFormat::Png) => png(file),
+        Ok(image::ImageFormat::Png) => png(file, opaque),
         Ok(other) => Err(Error::Decode(format!(
             "{other:?} is not read: only JPEG and PNG are"
         ))),
@@ -90,18 +102,37 @@ fn jpeg(file: &[u8], simd: Simd) -> Result<Rgb, Error> {
     Ok(Rgb::new(width, height, data))
 }
 
-fn png(file: &[u8]) -> Result<Rgb, Error> {
+fn png(file: &[u8], opaque: bool) -> Result<Rgb, Error> {
     let failed = |e: image::ImageError| Error::Decode(format!("PNG: {e}"));
     // `into_decoder` reads only the header: the size is checked before any pixel is decoded
     let reader = image::ImageReader::with_format(Cursor::new(file), image::ImageFormat::Png);
     let decoder = reader.into_decoder().map_err(failed)?;
     let (width, height) = image::ImageDecoder::dimensions(&decoder);
     within(width as u64, height as u64)?;
-    let picture = image::DynamicImage::from_decoder(decoder)
-        .map_err(failed)?
-        .into_rgb8();
+    let picture = image::DynamicImage::from_decoder(decoder).map_err(failed)?;
+    if opaque && !is_opaque(&picture) {
+        return Err(Error::Decode(
+            "PNG: it has pixels that aren't opaque: render it on a background, as `rsvg-convert -b white` does"
+                .into(),
+        ));
+    }
+    let picture = picture.into_rgb8();
     let (width, height) = picture.dimensions();
     Ok(Rgb::new(width, height, picture.into_raw()))
+}
+
+/// Whether every pixel of a decoded PNG is opaque: it has no alpha, or its alpha is at its most everywhere.
+fn is_opaque(picture: &image::DynamicImage) -> bool {
+    use image::DynamicImage::{ImageLumaA8, ImageLumaA16, ImageRgba8, ImageRgba16};
+    match picture {
+        _ if !picture.color().has_alpha() => true,
+        ImageLumaA8(p) => p.pixels().all(|a| a[1] == u8::MAX),
+        ImageRgba8(p) => p.pixels().all(|a| a[3] == u8::MAX),
+        ImageLumaA16(p) => p.pixels().all(|a| a[1] == u16::MAX),
+        ImageRgba16(p) => p.pixels().all(|a| a[3] == u16::MAX),
+        // a PNG decodes to none of the others with alpha; refused rather than guessed at
+        _ => false,
+    }
 }
 
 /// The size, if an original that size is read.
@@ -214,6 +245,56 @@ mod tests {
             decode(&whole[..whole.len() / 2]),
             Err(Error::Decode(_))
         ));
+    }
+
+    /// A 2 × 1 PNG of `colour` and its `pixels`, with `trns` as its transparency if given.
+    fn png_of(colour: png::ColorType, pixels: &[u8], trns: Option<&[u8]>) -> Vec<u8> {
+        let mut file = Vec::new();
+        let mut encoder = png::Encoder::new(&mut file, 2, 1);
+        encoder.set_color(colour);
+        if let Some(trns) = trns {
+            encoder.set_trns(trns.to_vec());
+        }
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(pixels).unwrap();
+        writer.finish().unwrap();
+        file
+    }
+
+    #[test]
+    fn a_picture_with_a_pixel_that_isnt_opaque_is_refused_where_an_original_is_read() {
+        use png::ColorType::{GrayscaleAlpha, Rgb as RgbColour, Rgba};
+        let refused = |file: &[u8]| {
+            let opaque = decode_opaque(file);
+            assert!(
+                matches!(&opaque, Err(Error::Decode(why)) if why.contains("aren't opaque")),
+                "{opaque:?}"
+            );
+            // as an original, the alpha is dropped
+            assert_eq!(decode(file).unwrap().data, [1, 2, 3, 4, 5, 6]);
+        };
+        refused(&png_of(Rgba, &[1, 2, 3, 255, 4, 5, 6, 254], None));
+        refused(&png_of(Rgba, &[1, 2, 3, 0, 4, 5, 6, 255], None));
+        // a colour key (`tRNS`) makes the second pixel transparent
+        refused(&png_of(
+            RgbColour,
+            &[1, 2, 3, 4, 5, 6],
+            Some(&[0, 4, 0, 5, 0, 6]),
+        ));
+        let grey = png_of(GrayscaleAlpha, &[7, 255, 8, 128], None);
+        assert!(decode_opaque(&grey).is_err());
+        // every pixel opaque, with an alpha channel or a key that matches none
+        for file in [
+            png_of(Rgba, &[1, 2, 3, 255, 4, 5, 6, 255], None),
+            png_of(RgbColour, &[1, 2, 3, 4, 5, 6], Some(&[0, 9, 0, 9, 0, 9])),
+            png_of(RgbColour, &[1, 2, 3, 4, 5, 6], None),
+        ] {
+            assert_eq!(decode_opaque(&file).unwrap().data, [1, 2, 3, 4, 5, 6]);
+        }
+        assert_eq!(
+            decode_opaque(&fixture("great-wave.jpg")),
+            decode(&fixture("great-wave.jpg"))
+        );
     }
 
     #[test]

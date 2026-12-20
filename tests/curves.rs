@@ -991,6 +991,180 @@ fn score_refuses_what_it_can_before_it_reads_the_original() {
     );
 }
 
+/// A PNG of `width` × `height` RGB pixels, each `rgb`.
+fn rgb_png(width: u32, height: u32, rgb: [u8; 3]) -> Vec<u8> {
+    let pixels = rgb.repeat(width as usize * height as usize);
+    png_of(width, height, &pixels)
+}
+
+/// A PNG of RGB pixels, row by row.
+fn png_of(width: u32, height: u32, pixels: &[u8]) -> Vec<u8> {
+    let mut file = Vec::new();
+    let mut encoder = png::Encoder::new(&mut file, width, height);
+    encoder.set_color(png::ColorType::Rgb);
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(pixels).unwrap();
+    writer.finish().unwrap();
+    file
+}
+
+#[test]
+fn score_scores_a_picture_as_the_trace_it_was_drawn_from() {
+    let dir = scratch("score-picture");
+    let fixture = Path::new(FIXTURES).join("curves/png-line-spray");
+    let (settings, trace) = (fixture.join("settings.json"), fixture.join("trace-1.json"));
+    let original = Path::new(FIXTURES).join("great-wave-crop.png");
+    let scored = |args: &[&Path]| {
+        let ran = kento(&[&[Path::new("score"), &settings, &original], args].concat());
+        assert!(
+            ran.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        String::from_utf8(ran.stdout).unwrap()
+    };
+    // the trace drawn at the frame's size, as score draws it, its pixels written unchanged as a PNG
+    let (ppm, picture) = (dir.join("drawn.ppm"), dir.join("drawn.png"));
+    let ran = kento(&[
+        Path::new("draw"),
+        &trace,
+        Path::new("-o"),
+        &ppm,
+        Path::new("--size"),
+        Path::new("600x400"),
+    ]);
+    assert!(ran.status.success());
+    let drawn = std::fs::read(&ppm).unwrap();
+    let header = b"P6\n600 400\n255\n";
+    assert!(drawn.starts_with(header));
+    std::fs::write(&picture, png_of(600, 400, &drawn[header.len()..])).unwrap();
+    let as_picture = scored(&[Path::new("--picture"), &picture]);
+    assert_eq!(as_picture, scored(&[&trace]));
+    // with --diff, the same scores and the same difference
+    let (a, b) = (dir.join("trace.pgm"), dir.join("picture.pgm"));
+    assert_eq!(
+        scored(&[&trace, Path::new("--diff"), &a]),
+        scored(&[Path::new("--picture"), &picture, Path::new("--diff"), &b])
+    );
+    assert_eq!(std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap());
+    // the scores have no line, though pixels finds one: a picture has no layers
+    let read: serde_json::Value = serde_json::from_str(&as_picture).unwrap();
+    assert!(read.get("line").is_none(), "{read}");
+}
+
+#[test]
+fn score_refuses_a_picture_before_it_reads_the_original() {
+    let dir = scratch("score-picture-refused");
+    let settings = Path::new(FIXTURES).join("curves/png-line-spray/settings.json");
+    let (none, picture) = (dir.join("none.jpg"), dir.join("picture.png"));
+    // settings that can't be scored, before the picture, which isn't there yet, is read
+    let read: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
+    let written = |name: &str, change: &dyn Fn(&mut serde_json::Value)| {
+        let mut changed = read.clone();
+        change(&mut changed);
+        let path = dir.join(name);
+        std::fs::write(&path, changed.to_string()).unwrap();
+        path
+    };
+    let wide = written("wide.json", &|s| s["frame"] = serde_json::json!([16385, 1]));
+    let boxed = written("boxed.json", &|s| {
+        let whole = serde_json::json!([0, 0, 600, 400]);
+        s["curves"]["focus"]["boxes"] =
+            serde_json::json!([whole, whole, whole, whole, [0, 0, 1, 1]]);
+    });
+    for (bad, said) in [
+        (&wide, "kento: the frame is 16385"),
+        (&boxed, "kento: settings: curves.focus.boxes"),
+    ] {
+        let ran = kento(&[
+            Path::new("score"),
+            bad,
+            &none,
+            Path::new("--picture"),
+            &picture,
+        ]);
+        assert_eq!(ran.status.code(), Some(1));
+        let stderr = String::from_utf8(ran.stderr).unwrap();
+        assert!(stderr.starts_with(said), "{stderr}");
+    }
+    let refused = |more: &[&Path]| {
+        let args = [
+            &[
+                Path::new("score"),
+                &settings,
+                &none,
+                Path::new("--picture"),
+                &picture,
+            ],
+            more,
+        ]
+        .concat();
+        let ran = kento(&args);
+        assert_eq!(ran.status.code(), Some(1), "{args:?}");
+        assert!(ran.stdout.is_empty());
+        String::from_utf8(ran.stderr).unwrap()
+    };
+    let with = |file: &[u8]| {
+        std::fs::write(&picture, file).unwrap();
+        refused(&[])
+    };
+    // another size than the frame's
+    assert_eq!(
+        with(&rgb_png(300, 200, [0, 0, 0])),
+        "kento: picture: it is 300 × 200: it must be the frame's size, 600 × 400\n"
+    );
+    // too large, from its header
+    assert_eq!(
+        with(&rgb_png(16385, 1, [0, 0, 0])),
+        "kento: picture: it is 16385 × 1: kento reads up to 16384 pixels a side and 150 megapixels\n"
+    );
+    // cut short
+    let whole = std::fs::read(Path::new(FIXTURES).join("great-wave-crop.png")).unwrap();
+    assert!(with(&whole[..whole.len() / 2]).starts_with("kento: picture: PNG: "));
+    // neither PNG nor JPEG
+    assert!(with(b"P6\n1 1\n255\n\0\0\0").starts_with("kento: picture: "));
+    // one byte over 512 MiB, sparse: nothing is written to the disk
+    std::fs::File::create(&picture)
+        .unwrap()
+        .set_len(512 * 1024 * 1024 + 1)
+        .unwrap();
+    let said = refused(&[]);
+    std::fs::remove_file(&picture).unwrap();
+    assert_eq!(
+        said,
+        "kento: picture: its file is over 512 MiB, the most kento reads\n"
+    );
+    // a pixel that isn't opaque
+    let mut pixels = [0xF7, 0xE8, 0xD0, 0xFF].repeat(600 * 400);
+    pixels[3] = 0;
+    let mut file = Vec::new();
+    let mut encoder = png::Encoder::new(&mut file, 600, 400);
+    encoder.set_color(png::ColorType::Rgba);
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(&pixels).unwrap();
+    writer.finish().unwrap();
+    assert_eq!(
+        with(&file),
+        "kento: picture: PNG: it has pixels that aren't opaque: render it on a background, as `rsvg-convert -b \
+         white` does\n"
+    );
+    // its kind under --errors json
+    std::fs::write(&picture, rgb_png(300, 200, [0, 0, 0])).unwrap();
+    let said: serde_json::Value =
+        serde_json::from_str(&refused(&[Path::new("--errors"), Path::new("json")])).unwrap();
+    assert_eq!(said["refused"], "picture");
+    // a picture that fits, and then the original, which isn't there, with no difference picture written
+    std::fs::write(&picture, rgb_png(600, 400, [0xF7, 0xE8, 0xD0])).unwrap();
+    let diff = dir.join("diff.pgm");
+    let said = refused(&[Path::new("--diff"), &diff]);
+    assert!(
+        said.starts_with(&format!("kento: {}", none.display())),
+        "{said}"
+    );
+    assert!(!diff.exists());
+}
+
 #[test]
 fn survey_refuses_what_it_can_before_it_reads_the_original() {
     let dir = scratch("survey-refused");
