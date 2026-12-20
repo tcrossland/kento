@@ -55,7 +55,15 @@ It is not a general image library, and it does not use the GPU: floating-point r
 
 ## Try it
 
-kento comes as `kento.wasm`, one WebAssembly file that runs the same on every machine, or as a crate on crates.io to build with Rust. To try it without installing anything, open [the page](https://tcrossland.github.io/kento/), which also gives the commands that make the same trace here. To see what it makes first, [the gallery](https://tcrossland.github.io/kento/docs/artworks/) shows paintings and prints traced.
+kento comes as a native binary for Linux and macOS, as `kento.wasm`, one WebAssembly file that runs the same on every machine, or as a crate on crates.io to build with Rust. To try it without installing anything, open [the page](https://tcrossland.github.io/kento/), which also gives the commands that make the same trace here. To see what it makes first, [the gallery](https://tcrossland.github.io/kento/docs/artworks/) shows paintings and prints traced.
+
+**A native binary.** Releases after 0.5.0 carry kento built for Linux on x86_64 and aarch64, linked statically so it runs on any distribution, and for macOS on Apple silicon, each held to the same bytes as every other build before it is attached. Download the archive for your machine and its SHA-256 from the [latest release](https://github.com/tcrossland/kento/releases/latest), check it, unpack it and run it:
+
+```bash
+target=aarch64-apple-darwin && curl -fLO "https://github.com/tcrossland/kento/releases/latest/download/kento-$target.tar.gz" && curl -fLO "https://github.com/tcrossland/kento/releases/latest/download/kento-$target.tar.gz.sha256" && shasum -a 256 --check "kento-$target.tar.gz.sha256" && tar -xzf "kento-$target.tar.gz" && "./kento-$target/kento" --help
+```
+
+On Linux, set `target` to `x86_64-unknown-linux-musl` or `aarch64-unknown-linux-musl`; `sha256sum --check` does the same as `shasum`. The macOS binary isn't signed: macOS refuses one downloaded with a browser until `xattr -d com.apple.quarantine kento-aarch64-apple-darwin/kento` clears its quarantine (`curl` sets none). The commands below run it as `./kento-$target/kento` in place of `wasmtime run --dir . kento.wasm`, and it reads and writes any file you can.
 
 **With Wasmtime.** Install [Wasmtime](https://wasmtime.dev), then download `kento.wasm` and its SHA-256 from the [latest release](https://github.com/tcrossland/kento/releases/latest) and check it:
 
@@ -79,7 +87,7 @@ cargo install kento --locked
 
 **As a library.** `cargo add kento` adds it to a Rust project; [docs.rs/kento](https://docs.rs/kento) documents it. kento pins the exact versions of `image`, `zune-jpeg` and `libm`, the crates that decide its pixels and floats, so a project that needs a newer version of one of them can't add it until a kento release moves the pin.
 
-**A first trace.** In a clone of this repository, with `kento.wasm` downloaded or copied to its root, trace *The Great Wave* as an SVG, with no settings file:
+**A first trace.** In a clone of this repository, with `kento.wasm` or an unpacked `kento-<target>` folder in its root, trace *The Great Wave* as an SVG, with no settings file:
 
 ```bash
 wasmtime run --dir . kento.wasm trace tests/fixtures/great-wave.jpg -o great-wave.svg

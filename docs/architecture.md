@@ -274,9 +274,9 @@ measured as the scores are below:
 
 | Run | Native | `kento.wasm` |
 |---|---|---|
-| A 100-megapixel JPEG of noise at 10,000 × 10,000 | 4.5 s, 1.97 GB | 5.7 s, 1,920 MiB |
-| The same at 16,384 × 6,103, the widest size allowed | 4.0 s, 1.50 GB | 5.1 s, 1,472 MiB |
-| A flat 16-bit RGBA PNG of 150 megapixels at 10,000 × 10,000 | 3.2 s, 2.53 GB | 4.2 s, 3,008 MiB |
+| A 100-megapixel JPEG of noise at 10,000 × 10,000 | 4.5 s, 1.97 GB | 5.7 s, 2.01 GB |
+| The same at 16,384 × 6,103, the widest size allowed | 4.0 s, 1.50 GB | 5.1 s, 1.54 GB |
+| A flat 16-bit RGBA PNG of 150 megapixels at 10,000 × 10,000 | 3.2 s, 2.53 GB | 4.2 s, 3.15 GB |
 
 ## Drawing a trace
 
@@ -344,12 +344,12 @@ Both files and both parsed traces are held before either is drawn, so the most a
 7,283,351 empty layers each: 37 bytes a layer, as many as `MOST_TRACE_FILE` holds. The first drawing is refused
 after its 21st layer at 100 megapixels, before the second is begun. Measured on macOS
 aarch64 with the release binary and `kento.wasm` under Wasmtime, the Wasm memory being the least
-`max-memory-size` the run needs, to 64 MiB:
+`max-memory-size` the run needs, to 64 MiB (67 MB):
 
 | Run | Native | `kento.wasm` |
 |---|---|---|
-| `draw`, one such file at 10,000 × 10,000 | 1.45 GB | 1,536 MiB |
-| `compare`, two such files at 10,000 × 10,000 | 2.50 GB | 2,304 MiB |
+| `draw`, one such file at 10,000 × 10,000 | 1.45 GB | 1.61 GB |
+| `compare`, two such files at 10,000 × 10,000 | 2.50 GB | 2.42 GB |
 
 On the largest inputs the limits allow, that is the most memory any command that draws holds, some 56% of
 `kento.wasm`'s 4 GiB.
@@ -400,20 +400,20 @@ and line sums) on the same two pictures to the precision comic-spec prints, but 
 
 A score's time and memory grow with the frame and the focus boxes, both bounded by the settings' limits. At the
 largest, measured on macOS aarch64 with the release binary and `kento.wasm` under Wasmtime, the Wasm memory being
-the least `max-memory-size` the run needs, to 64 MiB:
+the least `max-memory-size` the run needs, to 64 MiB (67 MB):
 
 | Run | Native | `kento.wasm` |
 |---|---|---|
-| A trace on a 100-megapixel frame from a JPEG of noise, four focus boxes each over all of it, and a 100-megapixel line | 62.4 s, 2.67 GB | 144.5 s, 2,368 MiB |
-| The same from a flat 16-bit RGBA PNG of 150 megapixels | 44.3 s, 4.10 GB | 57.6 s, 3,456 MiB |
-| The ink grid at 100 megapixels from the JPEG, four focus boxes each over all of it | 38.3 s, 2.55 GB | 116.7 s, 1,920 MiB |
-| The ink grid at 100 megapixels from the PNG | 9.6 s, 4.00 GB | 11.9 s, 3,008 MiB |
+| A trace on a 100-megapixel frame from a JPEG of noise, four focus boxes each over all of it, and a 100-megapixel line | 62.4 s, 2.67 GB | 144.5 s, 2.48 GB |
+| The same from a flat 16-bit RGBA PNG of 150 megapixels | 44.3 s, 4.10 GB | 57.6 s, 3.62 GB |
+| The ink grid at 100 megapixels from the JPEG, four focus boxes each over all of it | 38.3 s, 2.55 GB | 116.7 s, 2.01 GB |
+| The ink grid at 100 megapixels from the PNG | 9.6 s, 4.00 GB | 11.9 s, 3.15 GB |
 
 The JPEG is 10,000 × 10,000 pixels of noise, the most colours the accents can count, and its runs are the slowest.
 Each box over the whole frame adds about 10 s natively and 25 s in `kento.wasm` to a trace's score, and about 4 s
 and 19 s to the ink grid's, which scores only its colour. The PNG is 12,000 × 12,500, the most pixels kento
-decodes, in PNG's widest form, and its runs hold the most memory: 3,456 MiB of `kento.wasm`'s 4 GiB, most of it the
-decoded original.
+decodes, in PNG's widest form, and its runs hold the most memory: 3.62 GB of `kento.wasm`'s 4 GiB (4.29 GB), most
+of it the decoded original.
 
 Boxes as thin as the bound allows cost less than four whole ones. With the JPEG's trace and line, 3,640 boxes
 1 pixel wide and 10,000 tall take 36.2 s natively and 68.9 s in `kento.wasm`; as many 10,000 wide and 1 tall
@@ -491,13 +491,13 @@ as the scores are:
 
 | Run | Native | `kento.wasm` |
 |---|---|---|
-| 256 colours from a 100-megapixel frame of a JPEG of noise | 7.6 s, 2.05 GB | 16.3 s, 1,920 MiB |
-| The same with `--focus` and four boxes over all of it | 7.3 s, 2.05 GB | 16.3 s, 1,920 MiB |
-| The same with `--hues 256`, without `--focus` | 13.9 s, 2.12 GB | 30.3 s, 1,920 MiB |
-| 256 colours from a 100-megapixel PNG of uniform noise, which holds nearly every colour | 5.2 s, 1.88 GB | 13.8 s, 2,048 MiB |
-| The same with `--hues 256` | 12.0 s, 1.91 GB | 27.5 s, 2,048 MiB |
-| The same with `--hues 256` and black and white inks, so nearly every colour is off in hue | 6.5 s, 2.30 GB | 16.4 s, 2,048 MiB |
-| 256 colours from a flat 16-bit RGBA PNG of 150 megapixels | 5.4 s, 3.39 GB | 12.8 s, 3,008 MiB |
+| 256 colours from a 100-megapixel frame of a JPEG of noise | 7.6 s, 2.05 GB | 16.3 s, 2.01 GB |
+| The same with `--focus` and four boxes over all of it | 7.3 s, 2.05 GB | 16.3 s, 2.01 GB |
+| The same with `--hues 256`, without `--focus` | 13.9 s, 2.12 GB | 30.3 s, 2.01 GB |
+| 256 colours from a 100-megapixel PNG of uniform noise, which holds nearly every colour | 5.2 s, 1.88 GB | 13.8 s, 2.15 GB |
+| The same with `--hues 256` | 12.0 s, 1.91 GB | 27.5 s, 2.15 GB |
+| The same with `--hues 256` and black and white inks, so nearly every colour is off in hue | 6.5 s, 2.30 GB | 16.4 s, 2.15 GB |
+| 256 colours from a flat 16-bit RGBA PNG of 150 megapixels | 5.4 s, 3.39 GB | 12.8 s, 3.15 GB |
 
 ## Measuring a picture
 
@@ -524,8 +524,8 @@ are:
 
 | Run | Native | `kento.wasm` |
 |---|---|---|
-| A 100-megapixel frame of a JPEG of noise | 8.8 s, 2.27 GB | 17.7 s, 1,920 MiB |
-| A flat 16-bit RGBA PNG of 150 megapixels | 8.9 s, 3.80 GB | 16.6 s, 3,008 MiB |
+| A 100-megapixel frame of a JPEG of noise | 8.8 s, 2.27 GB | 17.7 s, 2.01 GB |
+| A flat 16-bit RGBA PNG of 150 megapixels | 8.9 s, 3.80 GB | 16.6 s, 3.15 GB |
 
 ## The browser page
 
@@ -667,14 +667,14 @@ comic-spec's does, though it may name another limit first. What the kept loops c
 
 | Search, nine tries unless said | Native | `kento.wasm`, linear memory needed |
 |---|---|---|
-| 4,194,172 single pixels, 16,776,688 points (the most loops, so the most kept per point) | 2.3 s, 726 MB (a lone run 289 MB) | 512–576 MiB (a lone run 384–448 MiB) |
+| 4,194,172 single pixels, 16,776,688 points (the most loops, so the most kept per point) | 2.3 s, 726 MB (a lone run 289 MB) | 537–604 MB (a lone run 403–470 MB) |
 | 2,042,041 squares of 2 × 2 pixels, 16,336,328 points | 4.7 s, 681 MB (a lone run 304 MB) | 482 MB resident |
-| One Hilbert curve of exactly 2^24 corners, tolerance 0, two tries | 6.8 s, 2,660 MB (a lone run 1,527 MB) | 2.0–2.25 GiB (a lone run 2.25–2.375 GiB) |
-| The same at tolerance 0.3 | 17.1 s, 3,582 MB (a lone run 887 MB) | 1.18 GB resident, under 1.25 GiB (a lone run over 1.25 GiB) |
+| One Hilbert curve of exactly 2^24 corners, tolerance 0, two tries | 6.8 s, 2,660 MB (a lone run 1,527 MB) | 2,147–2,416 MB (a lone run 2,416–2,550 MB) |
+| The same at tolerance 0.3 | 17.1 s, 3,582 MB (a lone run 887 MB) | 1,180 MB resident, under 1,342 MB (a lone run over 1,342 MB) |
 
 Many small loops cost a search more than a lone run, which fits each loop and drops it: the kept loops hold
 about 100 bytes a loop beyond their points, some 400 MB in the first row. A search frees the grid and its edges
-before its first try, where a lone run holds them while it fits, so in Wasm the first row needs only 64–192 MiB
+before its first try, where a lone run holds them while it fits, so in Wasm the first row needs only 67–201 MB
 more. One long loop costs a search nothing more. Natively the resident size grows with the tries on a loop this
 long, though the heap a try holds is a lone run's: counted by a wrapping allocator, the last row's search holds
 at most 1,013 MB live, against 1,006 MB for a lone run. macOS's allocator doesn't reuse the gigabyte of cubics
@@ -857,7 +857,18 @@ which is pure Rust.
   its hash check guards only the handover between the jobs. comic-spec pins the file by that hash, and the pin is
   what rejects a bad module ([ADR 0002](design/0002-comic-spec-runs-kento-wasm.md)).
   CI and the release install Wasmtime through one local action, checked against its SHA-256.
-- **The crate** is published to crates.io by the release's third job, once the build has passed and the `release`
+- **The native binaries** ([ADR 0005](design/0005-releases-carry-static-native-binaries.md)) are built by
+  `.github/workflows/binaries.yml`, which the release calls with its tag: for `x86_64-unknown-linux-musl` and
+  `aarch64-unknown-linux-musl`, linked statically, and `aarch64-apple-darwin`, each
+  on a runner of that platform, with no cache and a read-only token. Each job copies the binary out of `target/` as
+  soon as it is built, since `cargo test` builds it again there with the dev-dependencies' features added, and every
+  later step uses the copy. It checks a Linux file is static and the binary reports the tag's version, then runs the
+  stage and curve tests with `KENTO_BIN` naming the copy, so they start it in place of the binary Cargo built for the
+  tests and hold the file to be attached to the same hashes and expected files. It packs the copy with `LICENSE` and
+  `README.md` as `kento-<target>.tar.gz`, beside its SHA-256. A release job of their own checks each hash and
+  attaches them, apart from `kento.wasm`'s, so a native build that fails leaves `kento.wasm` attached. The workflow
+  also runs on a pull request that changes it or `release.yml`, so the release's path is tried before it merges.
+- **The crate** is published to crates.io by the release's publish job, once the build has passed and the `release`
   environment's reviewer has approved it. It uses crates.io's trusted publishing: the job's GitHub OIDC token is
   swapped for a crates.io token that lasts 30 minutes, so no token is stored in the repository. The job builds
   nothing, since any step of it could mint a token; CI's `cargo publish --dry-run` builds the same package from
