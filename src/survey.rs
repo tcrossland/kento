@@ -39,20 +39,38 @@ const BITS: u32 = 6;
 /// cumulative moments start from. 65^3 cells of moments are 11 MB.
 const SIDE: usize = (1 << BITS) + 1;
 
-/// The colours of `picture` where `counted` is set (every pixel without it), reduced to at most `colours`. The
-/// picture has at most `settings::MOST_SIZE_PIXELS` pixels, which every bound below is worked from.
-pub(crate) fn surveyed(picture: &Rgb, counted: Option<&[bool]>, colours: u32) -> Survey {
-    assert!((1..=MOST_COLOURS).contains(&colours), "validated colours");
-    // how many of each colour were counted: 2^24 counts, so each colour present is worked on once
-    let mut tally = vec![0u32; 1 << 24];
+/// How many of each colour a survey counted, by `key`, and how many pixels in all.
+pub(crate) struct Tally {
+    /// 2^24 counts, so each colour present is worked on once.
+    counts: Vec<u32>,
+    /// The pixels counted.
+    pixels: u64,
+}
+
+/// The colours of `picture` where `counted` is set (every pixel without it), counted. The picture has at most
+/// `settings::MOST_SIZE_PIXELS` pixels, which every bound below is worked from.
+pub(crate) fn tallied(picture: &Rgb, counted: Option<&[bool]>) -> Tally {
+    let mut counts = vec![0u32; 1 << 24];
     let mut pixels = 0u64;
     for (k, rgb) in picture.data.as_chunks::<3>().0.iter().enumerate() {
         if counted.is_none_or(|c| c[k]) {
-            tally[key(*rgb)] += 1;
+            counts[key(*rgb)] += 1;
             pixels += 1;
         }
     }
-    let palette = quantised(&tally, colours as usize);
+    Tally { counts, pixels }
+}
+
+/// The colours of `picture` where `counted` is set (every pixel without it), reduced to at most `colours`.
+pub(crate) fn surveyed(picture: &Rgb, counted: Option<&[bool]>, colours: u32) -> Survey {
+    reduced(&tallied(picture, counted), colours)
+}
+
+/// The colours counted, reduced to at most `colours` by Wu's quantiser, each counted pixel given to the nearest.
+pub(crate) fn reduced(counted: &Tally, colours: u32) -> Survey {
+    assert!((1..=MOST_COLOURS).contains(&colours), "validated colours");
+    let (tally, pixels) = (&counted.counts, counted.pixels);
+    let palette = quantised(tally, colours as usize);
     let mut given = vec![0u64; palette.len()];
     for (k, &n) in tally.iter().enumerate() {
         if n > 0 {
@@ -70,8 +88,8 @@ pub(crate) fn surveyed(picture: &Rgb, counted: Option<&[bool]>, colours: u32) ->
         pixels,
         colours: found
             .into_iter()
-            .map(|([r, g, b], n)| Counted {
-                colour: format!("#{r:02X}{g:02X}{b:02X}"),
+            .map(|(c, n)| Counted {
+                colour: hex(c),
                 pixels: n,
             })
             .collect(),
@@ -130,6 +148,207 @@ pub(crate) fn more(found: &Survey, inks: &[[u8; 3]], n: usize) -> Survey {
         pixels: found.pixels,
         colours: picks.into_iter().map(|i| pool[i].clone()).collect(),
     }
+}
+
+/// The least chroma, a colour's distance from grey in Oklab's a–b plane, a colour off in hue has.
+const LEAST_CHROMA: f64 = 0.03;
+
+/// The least distance in Oklab's a–b plane a colour off in hue has from its nearest colour of the palette.
+const LEAST_OFF: f64 = 0.04;
+
+/// The bins a turn of hue is counted in, 5° each.
+const HUE_BINS: usize = 72;
+
+/// A hue group under one in this many of the pixels counted is dropped: 0.05%.
+const FEWEST: u64 = 2000;
+
+/// The spread of lightness, between a group's quartiles, over which it gives a lighter and a darker colour.
+const MOST_SPREAD: f64 = 0.12;
+
+/// A colour off in hue: its bytes, its count and its lightness in Oklab.
+struct Off {
+    colour: [u8; 3],
+    pixels: u64,
+    lightness: f64,
+}
+
+/// At most `n` colours to add to `palette` (`--hues`), for the counted pixels the palette gets wrong in hue. A
+/// colour is off in hue when its chroma is at least `LEAST_CHROMA` and its distance in the a–b plane from its
+/// nearest colour of the palette in Oklab, the first among equals, is at least `LEAST_OFF`. The colours off in
+/// hue are counted in `HUE_BINS` bins of hue, smoothed round the circle by 1-2-1; each bin climbs to its higher
+/// neighbour, the earlier of equals, until neither is higher (across a run of equal bins, to the earliest of
+/// them), and the bins that reach one peak are a group. A
+/// group under one in `FEWEST` of the pixels counted is dropped. Each group's colour is the median by count of each
+/// channel of its pixels; where the quartiles of their lightness are more than `MOST_SPREAD` apart, it gives two,
+/// the medians of its lighter and darker halves, lighter first. Groups come largest first, the earlier peak among
+/// equals, each colour with its count; a colour of the palette, or one given already, is left out. Every float is
+/// IEEE 754's basic arithmetic, `libm` or `floor`, and is only compared or floored to a bin.
+pub(crate) fn hues(counted: &Tally, palette: &[[u8; 3]], n: usize) -> Survey {
+    let linear = crate::blocks::linear_table();
+    let inks: Vec<[f64; 3]> = palette
+        .iter()
+        .map(|&c| crate::blocks::in_oklab(c, &linear))
+        .collect();
+    let mut bins: Vec<Vec<Off>> = (0..HUE_BINS).map(|_| Vec::new()).collect();
+    for (k, &count) in counted.counts.iter().enumerate() {
+        if count == 0 {
+            continue;
+        }
+        let colour = colour_of(k);
+        let at = crate::blocks::in_oklab(colour, &linear);
+        let [lightness, a, b] = at;
+        if a * a + b * b < LEAST_CHROMA * LEAST_CHROMA {
+            continue;
+        }
+        let mut near = None::<(usize, f64)>;
+        for (i, &ink) in inks.iter().enumerate() {
+            let d = squared(at, ink);
+            if near.is_none_or(|(_, best)| d < best) {
+                near = Some((i, d));
+            }
+        }
+        if let Some((i, _)) = near {
+            let [_, ia, ib] = inks[i];
+            if (a - ia) * (a - ia) + (b - ib) * (b - ib) < LEAST_OFF * LEAST_OFF {
+                continue;
+            }
+        }
+        let turn = (libm::atan2(b, a) + std::f64::consts::PI) / std::f64::consts::TAU;
+        // a hue of exactly π is the bin of -π
+        let bin = (turn * HUE_BINS as f64).floor() as usize % HUE_BINS;
+        bins[bin].push(Off {
+            colour,
+            pixels: u64::from(count),
+            lightness,
+        });
+    }
+    let raw: Vec<u64> = bins
+        .iter()
+        .map(|bin| bin.iter().map(|o| o.pixels).sum())
+        .collect();
+    let around = |i: usize| ((i + HUE_BINS - 1) % HUE_BINS, (i + 1) % HUE_BINS);
+    let smoothed: Vec<u64> = (0..HUE_BINS)
+        .map(|i| {
+            let (left, right) = around(i);
+            raw[left] + 2 * raw[i] + raw[right]
+        })
+        .collect();
+    let peak = |mut i: usize| loop {
+        let (left, right) = around(i);
+        let higher = match smoothed[left].cmp(&smoothed[right]) {
+            std::cmp::Ordering::Greater => left,
+            std::cmp::Ordering::Less => right,
+            std::cmp::Ordering::Equal => left.min(right),
+        };
+        // across a run of equal bins, to the earliest of them, so a flat top is one group, not one a bin
+        if smoothed[higher] > smoothed[i] || (smoothed[higher] == smoothed[i] && higher < i) {
+            i = higher;
+        } else {
+            break i;
+        }
+    };
+    let mut groups: Vec<Vec<&Off>> = (0..HUE_BINS).map(|_| Vec::new()).collect();
+    for (i, bin) in bins.iter().enumerate() {
+        groups[peak(i)].extend(bin);
+    }
+    let mut kept: Vec<(u64, usize, Vec<&Off>)> = groups
+        .into_iter()
+        .enumerate()
+        .map(|(p, members)| (members.iter().map(|o| o.pixels).sum(), p, members))
+        .filter(|&(pixels, _, _)| pixels > 0 && pixels * FEWEST >= counted.pixels)
+        .collect();
+    // largest first, the earlier peak among equals
+    kept.sort_by_key(|&(pixels, p, _)| (std::cmp::Reverse(pixels), p));
+    let mut given: Vec<[u8; 3]> = Vec::new();
+    let mut colours = Vec::new();
+    for (_, _, members) in kept {
+        for (colour, pixels) in tiers(members) {
+            if colours.len() < n && !palette.contains(&colour) && !given.contains(&colour) {
+                given.push(colour);
+                colours.push(Counted {
+                    colour: hex(colour),
+                    pixels,
+                });
+            }
+        }
+    }
+    Survey {
+        pixels: counted.pixels,
+        colours,
+    }
+}
+
+/// A hue group's colour and its count, or two, lighter first, where its lightness is spread (`hues`).
+fn tiers(mut members: Vec<&Off>) -> Vec<([u8; 3], u64)> {
+    // darkest first, then by the colour's bytes, so equal lightnesses have one order
+    members.sort_by(|x, y| {
+        x.lightness
+            .total_cmp(&y.lightness)
+            .then(x.colour.cmp(&y.colour))
+    });
+    let total: u64 = members.iter().map(|o| o.pixels).sum();
+    // the lightness of the pixel at a count of `at`, 1 to `total`
+    let lightness_at = |at: u64| {
+        let mut seen = 0;
+        for o in &members {
+            seen += o.pixels;
+            if seen >= at {
+                return o.lightness;
+            }
+        }
+        unreachable!("at is at most the group's count")
+    };
+    let (first, third) = (
+        lightness_at(total.div_ceil(4)),
+        lightness_at((3 * total).div_ceil(4)),
+    );
+    let whole = || vec![(medians(&members), total)];
+    if third - first <= MOST_SPREAD {
+        return whole();
+    }
+    // a colour is in the darker half if the middle of its pixels' run is in the first half of the group's
+    let (mut darker, mut lighter) = (Vec::new(), Vec::new());
+    let mut before = 0;
+    for &o in &members {
+        if 2 * before + o.pixels <= total {
+            darker.push(o);
+        } else {
+            lighter.push(o);
+        }
+        before += o.pixels;
+    }
+    if darker.is_empty() || lighter.is_empty() {
+        return whole();
+    }
+    let count = |half: &[&Off]| half.iter().map(|o| o.pixels).sum::<u64>();
+    vec![
+        (medians(&lighter), count(&lighter)),
+        (medians(&darker), count(&darker)),
+    ]
+}
+
+/// The median by count of each channel of `members`: the least value at which half their pixels are counted.
+fn medians(members: &[&Off]) -> [u8; 3] {
+    let total: u64 = members.iter().map(|o| o.pixels).sum();
+    std::array::from_fn(|channel| {
+        let mut of = [0u64; 256];
+        for o in members {
+            of[usize::from(o.colour[channel])] += o.pixels;
+        }
+        let mut seen = 0;
+        for (value, &pixels) in of.iter().enumerate() {
+            seen += pixels;
+            if 2 * seen >= total {
+                return value as u8;
+            }
+        }
+        unreachable!("half the pixels are counted by the last value")
+    })
+}
+
+/// A colour as kento writes it, `#RRGGBB`.
+fn hex([r, g, b]: [u8; 3]) -> String {
+    format!("#{r:02X}{g:02X}{b:02X}")
 }
 
 /// The share of the survey's pixels a colour has, as comic-spec divides it: by the count, or by 1 if none.
@@ -195,7 +414,7 @@ fn squared(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 /// A survey's colour as its bytes: kento writes each as `#RRGGBB`.
-fn bytes_of(colour: &str) -> [u8; 3] {
+pub(crate) fn bytes_of(colour: &str) -> [u8; 3] {
     let v = u32::from_str_radix(&colour[1..], 16).expect("a survey's colour is #RRGGBB");
     [(v >> 16) as u8, (v >> 8) as u8, v as u8]
 }
@@ -836,5 +1055,112 @@ mod tests {
         assert!(more.exceeds(less) && !less.exceeds(more));
         assert!(f(1, 1).exceeds(Fraction::ZERO));
         assert!(!Fraction::ZERO.exceeds(f(0, 7)));
+    }
+
+    /// The colours `hues` adds to `palette` for a picture of `given`, as `#RRGGBB` and their counts.
+    fn hues_of(given: &[([u8; 3], usize)], palette: &[[u8; 3]], n: usize) -> Vec<(String, u64)> {
+        let found = hues(&tallied(&picture(given), None), palette, n);
+        assert_eq!(
+            found.pixels,
+            given.iter().map(|&(_, k)| k as u64).sum::<u64>()
+        );
+        found
+            .colours
+            .into_iter()
+            .map(|c| (c.colour, c.pixels))
+            .collect()
+    }
+
+    const GREY: [u8; 3] = [128; 3];
+    const GOLD: [u8; 3] = [200, 160, 64];
+
+    #[test]
+    fn a_small_gold_patch_on_grey_gives_the_gold() {
+        let found = hues_of(&[(GREY, 9900), (GOLD, 100)], &[GREY], 6);
+        assert_eq!(found, [("#C8A040".to_string(), 100)]);
+    }
+
+    #[test]
+    fn a_group_under_one_in_two_thousand_is_dropped() {
+        assert_eq!(hues_of(&[(GREY, 2000), (GOLD, 1)], &[GREY], 6), []);
+        assert_eq!(hues_of(&[(GREY, 1999), (GOLD, 1)], &[GREY], 6).len(), 1);
+    }
+
+    #[test]
+    fn a_grey_picture_gives_none() {
+        let greys: Vec<([u8; 3], usize)> = (0..=255).map(|v| ([v as u8; 3], 4)).collect();
+        assert_eq!(hues_of(&greys, &[[0; 3]], 6), []);
+    }
+
+    #[test]
+    fn a_palette_that_holds_the_hue_gives_none() {
+        assert_eq!(hues_of(&[(GREY, 900), (GOLD, 100)], &[GREY, GOLD], 6), []);
+        // near the gold in hue, if not in lightness: within LEAST_OFF in the a–b plane
+        assert_eq!(
+            hues_of(&[(GREY, 900), (GOLD, 100)], &[GREY, [190, 152, 61]], 6),
+            []
+        );
+    }
+
+    #[test]
+    fn a_hue_spread_in_lightness_gives_two_lighter_first() {
+        // one hue, the darker more common: the lighter tier comes first all the same
+        let (light, dark) = ([240, 200, 112], [128, 96, 32]);
+        let found = hues_of(&[(GREY, 900), (light, 40), (dark, 60)], &[GREY], 6);
+        assert_eq!(
+            found,
+            [("#F0C870".to_string(), 40), ("#806020".to_string(), 60)]
+        );
+        // close in lightness, the same two are one colour, each channel's median by count
+        let near = [200, 160, 64];
+        let found = hues_of(&[(GREY, 900), (near, 40), (GOLD, 60)], &[GREY], 6);
+        assert_eq!(found, [("#C8A040".to_string(), 100)]);
+    }
+
+    #[test]
+    fn groups_come_largest_first_then_the_earlier_peak() {
+        let (red, blue) = ([200, 40, 40], [40, 40, 200]);
+        let found = hues_of(&[(GREY, 800), (red, 100), (blue, 100)], &[GREY], 6);
+        // blue's hue, about -94° in Oklab, is in an earlier bin than red's, about 25°
+        assert_eq!(
+            found,
+            [("#2828C8".to_string(), 100), ("#C82828".to_string(), 100)]
+        );
+        let found = hues_of(&[(GREY, 800), (red, 101), (blue, 100)], &[GREY], 6);
+        assert_eq!(found[0], ("#C82828".to_string(), 101));
+        assert_eq!(
+            hues_of(&[(GREY, 800), (red, 100), (blue, 100)], &[GREY], 1).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn with_no_palette_every_colour_of_chroma_is_off_in_hue() {
+        assert_eq!(
+            hues_of(&[(GREY, 900), (GOLD, 100)], &[], 6),
+            [("#C8A040".to_string(), 100)]
+        );
+    }
+
+    #[test]
+    fn the_median_of_a_channel_is_where_half_the_pixels_are_counted() {
+        let o = |colour: [u8; 3], pixels: u64| Off {
+            colour,
+            pixels,
+            lightness: 0.0,
+        };
+        let (a, b, c) = (o([10, 0, 0], 2), o([20, 0, 0], 1), o([30, 0, 0], 1));
+        // 2 of 4 at 10: half
+        assert_eq!(medians(&[&a, &b, &c]), [10, 0, 0]);
+        assert_eq!(medians(&[&b, &c]), [20, 0, 0]);
+        assert_eq!(medians(&[&c]), [30, 0, 0]);
+    }
+
+    #[test]
+    fn a_flat_top_is_one_group() {
+        // two hues two bins apart smooth to three equal bins: one group, not one a bin
+        let (a, b) = ([200, 160, 64], [200, 150, 64]);
+        let found = hues_of(&[(GREY, 900), (a, 50), (b, 50)], &[GREY], 6);
+        assert_eq!(found.len(), 1, "{found:?}");
     }
 }

@@ -1,6 +1,6 @@
 # Plan: a hue survey, `kento survey --hues N`   (approved 2026-12-20)
 
-**Status:** in progress — Stage 1 of 3
+**Status:** in progress — Stage 2 of 3
 
 ## Context
 
@@ -70,20 +70,20 @@ Suggested model: Sonnet 5.5 — copying text.
 - [x] This plan, named under Now in `docs/backlog.md`; the backlog item is already in Next under 0.6.0
 - Acceptance: the plan and the pointer are on the branch.
 
-## Stage 1 — `survey::hues` and the flag   [current]
+## Stage 1 — `survey::hues` and the flag   [done]
 Suggested model: Opus 5.5 — the partition and the tie rules decide the same-bytes guarantee. (Judgement, not a
 measured run; moves down only if the design is fixed in review first.)
-- [ ] `pub(crate) fn hues(...)` in `src/survey.rs`, reusing the Oklab table and the tally `surveyed` already
+- [x] `pub(crate) fn hues(...)` in `src/survey.rs`, reusing the Oklab table and the tally `surveyed` already
       builds, shared rather than counted twice — files: `src/survey.rs`
-- [ ] `Choice::Hues(u32)` in `src/lib.rs` (a new variant on a public enum: fine in a 0.x minor release, and named
+- [x] `Choice::Hues(u32)` in `src/lib.rs` (a new variant on a public enum: fine in a 0.x minor release, and named
       in the changelog), its bounds in `survey_checked`, and `--hues N` in `src/main.rs` (parse, help, "one of
       --accents, --more or --hues") — files: `src/lib.rs`, `src/main.rs`
-- [ ] Unit tests on synthetic pictures: a grey ground with a small gold patch gives the gold; a hue spread in
+- [x] Unit tests on synthetic pictures: a grey ground with a small gold patch gives the gold; a hue spread in
       lightness gives two tiers, lighter first; a palette that already holds the hue gives none; ties go to the
       earlier bin; a grey picture gives none
 - Acceptance: `cargo test`, clippy and fmt clean; stage hashes unchanged.
 
-## Stage 2 — trial and tune   [not started]
+## Stage 2 — trial and tune   [current]
 Suggested model: Opus 5.5 — judgement on pictures; moves down only if the prototype's constants pass as they are.
 - [ ] Run `--hues 6` on the ten photographs, add the colours to each trial's inks (lightest first), trace and
       score against the runs already made
@@ -111,7 +111,14 @@ Suggested model: Sonnet 5.5 — each step follows `--more`'s pattern.
 ---
 
 ## Deviations
-- (none yet)
+- 2026-12-20, Stage 1 — a run of equal smoothed bins climbs to its earliest bin, so a flat top is one group; the
+  method as planned made one group a bin there, and two hues two bins apart came out as two colours. Tested by
+  `a_flat_top_is_one_group`, which fails without the rule.
+- 2026-12-20, Stage 1 — with an empty palette every colour of chroma counts as off in hue. Only reachable from the
+  library: the command line's palette is the settings' inks or the survey's colours, never empty.
+- 2026-12-20, Stage 1 — checks on the working tree of the Stage 1 commit: `cargo build --release` ok;
+  `cargo test` ok, 346 tests in 3 min 11 s, stage hashes unchanged; `cargo clippy --all-targets -- -D warnings`
+  and `cargo fmt --check` clean; `cargo clippy --target wasm32-unknown-unknown -- -D warnings` in `web/` clean.
 
 ## Decisions
 - (none yet)
