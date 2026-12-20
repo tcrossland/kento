@@ -79,6 +79,10 @@ Model: the reviewer's own (Sonnet, as the working agreement says).
   `built/kento` once built and checks, tests and packs that copy; `release.yml`'s `attach` is split into
   `attach-wasm` (needs `build`, as on main) and `attach-binaries` (needs `binaries`), and its header says a failing
   native build leaves the release without binaries until the next one. The architecture page says the same.
+- 2026-12-20, review re-run on dad497f..58bb5d5, thorough: `/code-review high` (nothing important), then
+  `minnel:code-reviewer` on Sonnet at high effort (50 s, 41,570 tokens). No Critical, no Warning; both earlier
+  Warnings confirmed fixed. Suggestions: the architecture page's "the release's third job" for publish, stale since
+  487256b; check the first release's attach logs (two assets and six); confirm the binaries run on the pushed fixes.
 
 ## Decisions
 - 2026-12-20 — static musl for Linux — because one file then runs on any distribution; kento's maths is pure Rust,
