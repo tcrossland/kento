@@ -39,3 +39,10 @@ path = "fuzz_targets/read_pgm.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "entry"
+path = "fuzz_targets/entry.rs"
+test = false
+doc = false
+bench = false

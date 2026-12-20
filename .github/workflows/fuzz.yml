@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [decode, draw, read_pgm]
+        target: [decode, draw, entry, read_pgm]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:

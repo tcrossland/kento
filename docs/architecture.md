@@ -817,8 +817,11 @@ which is pure Rust.
   refuses, which the schema must pass.
 - **The fuzz targets**, in `fuzz/`, feed arbitrary bytes to the three readers of untrusted input: `decode`
   (an original, JPEG or PNG), `draw` (a trace, drawn at 64 × 48, so the time goes to the parser and the
-  drawing's steps, and written as an SVG) and `read_pgm` (a grid). Each ignores the reader's `Result`, so only a
-  panic, an input that takes over 10 seconds, or memory over 4 GiB fails. cargo-fuzz builds them optimised, with overflow checks and
+  drawing's steps, and written as an SVG) and `read_pgm` (a grid). A fourth, `entry`, parses settings, changes
+  fields as a library caller might, and runs `pixels` and `curves` on a small fixture: settings
+  `settings::check` refuses must be refused with `Error::Settings`, and the rest are traced when their grids are
+  small. Each target ignores any other `Result`, so only a panic, a broken assertion, an input that takes over
+  10 seconds, or memory over 4 GiB fails. cargo-fuzz builds them optimised, with overflow checks and
   debug assertions on and AddressSanitizer. They are a crate of their own, so `libfuzzer-sys` stays out of
   kento's dependencies; CI checks that its `Cargo.lock` pins kento's own versions of the crates they share, and
   says how to remake it after a release or a dependency update. `.github/workflows/fuzz.yml` pins the nightly
