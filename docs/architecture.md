@@ -473,14 +473,13 @@ how each is made.
   twice its median are a group of their own, so a small vivid detail isn't lost in a duller area of its hue. A
   group under 0.05% of the pixels counted is dropped, a vivid one under 0.01%. A group's colour is the median by
   count of each channel; where the quartiles of its lightness are more than 0.12 apart it gives two, the medians
-  of its lighter and darker halves. The colours of at least 0.05% of the pixels counted come first, then the
-  rest, so a speck far off in hue can't push out a colour of ten times its area. Within each, they come in the
-  order `--accents` weighs them, the square root of their share times their squared distance in the a–b plane
-  from the nearest ink, greatest first, the groups' order (largest first, the earlier peak) keeping ties; a
-  colour already an ink is left out. Each float is
-  `libm`'s, IEEE 754's basic arithmetic or `sqrt`, and is only compared or floored to a bin. In trials on
-  public-domain photographs it found the colours of small subjects the quantiser missed, such as a gold foil, a
-  flag's red and a robe's embroidery, and none in greyscale pictures.
+  of its lighter and darker halves. The colours of at least 0.05% of the pixels counted come first, then the rest,
+  so a speck far off in hue can't push out a colour of ten times its area. Within each, they come in the order
+  `--accents` weighs them, the square root of their share times their squared distance in the a–b plane from the
+  nearest ink, greatest first, the groups' order (largest first, the earlier peak) keeping ties; a colour already
+  an ink is left out. Each float is `libm`'s, IEEE 754's basic arithmetic or `sqrt`, and is only compared or
+  floored to a bin. In trials on public-domain photographs it found the colours of small subjects the quantiser
+  missed, such as a gold foil, a flag's red and a robe's embroidery, and none in greyscale pictures.
 
 On the curve fixtures at 400 pixels wide and 8 colours, each of kento's colours is on average 1.8 to 5.2 ΔE from
 the nearest of ImageMagick's on the same picture. ImageMagick's quantiser is its own, and the shares differ more

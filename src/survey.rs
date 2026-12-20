@@ -193,10 +193,10 @@ struct Off {
 /// its lighter and darker halves, lighter first. The colours of at least one in `FEWEST` of the pixels counted come
 /// first, then the rest, so a speck far off in hue doesn't push out a colour of ten times its area; each in the
 /// order `--accents` weighs them: by the square root of their share times their squared distance in the a–b plane
-/// from the nearest colour of the palette (from grey if it has none), greatest first; among equals, by the group's count, largest first, the
-/// earlier peak, the group before its vivid colours, and the lighter tier first. Each comes with its count; a
-/// colour of the palette, or one given already, is left out. Every float is IEEE 754's basic arithmetic, `sqrt`,
-/// `libm` or `floor`, and is only compared or floored to a bin.
+/// from the nearest colour of the palette (from grey if it has none), greatest first; among equals, by the group's
+/// count, largest first, the earlier peak, the group before its vivid colours, and the lighter tier first. Each
+/// comes with its count; a colour of the palette, or one given already, is left out. Every float is IEEE 754's
+/// basic arithmetic, `sqrt`, `libm` or `floor`, and is only compared or floored to a bin.
 pub(crate) fn hues(counted: &Tally, palette: &[[u8; 3]], n: usize) -> Survey {
     let linear = crate::blocks::linear_table();
     let inks: Vec<[f64; 3]> = palette
@@ -1198,6 +1198,27 @@ mod tests {
             [("#AA8C5F".to_string(), 400), ("#FFB400".to_string(), 20)]
         );
         assert_eq!(hues_of(&given, &[GREY], 1), [("#AA8C5F".to_string(), 400)]);
+    }
+
+    #[test]
+    fn a_colour_of_exactly_one_in_two_thousand_is_not_a_speck() {
+        // at one in 2,000 the orange is weighed with the tan and comes first; one pixel fewer and it comes after
+        let (tan, orange) = ([170, 140, 95], [255, 180, 0]);
+        let at = |o: usize| {
+            hues_of(
+                &[(GREY, 200_000 - 400 - o), (tan, 400), (orange, o)],
+                &[GREY],
+                6,
+            )
+        };
+        assert_eq!(
+            at(100),
+            [("#FFB400".to_string(), 100), ("#AA8C5F".to_string(), 400)]
+        );
+        assert_eq!(
+            at(99),
+            [("#AA8C5F".to_string(), 400), ("#FFB400".to_string(), 99)]
+        );
     }
 
     #[test]
