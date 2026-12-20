@@ -151,6 +151,12 @@ working agreement.
   where the command line reads the path's extension; they differ only for a bare `.json` or a trailing slash). It
   re-measured the ink order on two fixtures at 4 and 8 inks and found lightest first better on colour and
   structure in all four. This is the branch's one re-run; later changes are checked against the Definition of Done.
+- 2026-12-20, Stage 4 — CI's unit tests under Wasmtime failed on PR 67:
+  `a_starters_inks_are_refused_for_a_frame_without_area` read its fixture by a path relative to the working
+  directory, which Wasmtime doesn't share. It now embeds the fixture with `include_bytes!`, as the test beside it
+  does. The checks above ran the stage and curve
+  tests under Wasmtime but not the unit tests; `CARGO_TARGET_WASM32_WASIP2_RUNNER="wasmtime run --dir $PWD::$PWD"
+  cargo test --locked --target wasm32-wasip2 --lib --bins` now passes, 268 and 22.
 
 ## Decisions
 - 2026-12-20 — `--inks N` (default 4, 2 to 256) on `init` and settings-free `trace` — because the page keeps the

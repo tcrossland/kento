@@ -1246,7 +1246,7 @@ mod tests {
     #[test]
     fn a_starters_inks_are_refused_for_a_frame_without_area() {
         // settings built by hand skip `settings::parse`, which would refuse this frame
-        let original = std::fs::read("tests/fixtures/great-wave-crop.png").unwrap();
+        let original = include_bytes!("../tests/fixtures/great-wave-crop.png").to_vec();
         let mut settings = settings::parse(
             r##"{"version": 1, "frame": [160, 120], "inks": ["#FFFFFF", "#000000"]}"##,
         )
