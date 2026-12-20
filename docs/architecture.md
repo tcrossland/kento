@@ -424,6 +424,19 @@ take 24.3 s; and 3,312,400 boxes of 1 pixel take 22.3 s.
 `src/survey.rs` reduces a picture's colours to at most N, as comic-spec's `surveyed` and `focus_surveyed` reduce
 them with ImageMagick's `-colors`, for a person to choose inks from.
 
+Which to ask for:
+
+| To | Ask for |
+|---|---|
+| Start a palette from nothing | `--colours N` |
+| Keep a few colours, a small shape in a colour of its own among them | `--colours 64 --accents N` |
+| Add to the settings' inks the colours furthest from them | `--colours 64 --more N` |
+| Add to the settings' inks colours of the hues they miss, such as a small saturated subject on a large ground | `--colours 64 --hues N` |
+
+`--accents` and `--more` weigh a colour by its area as well as its distance, so a colour of a few pixels can lose to
+a darker or lighter grey; `--hues` looks only at the pixels whose hue the inks get wrong. The rest of this section is
+how each is made.
+
 - **The picture** is the reference at the size asked for, smoothed by a 3 × 3 median per channel, the median the
   accents use. With `--focus`, the focus boxes are scaled from the frame to the size and made whole pixels as the
   scores make them, and a pixel in any box is counted once. Boxes that cover more than four times the picture
