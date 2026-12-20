@@ -216,6 +216,17 @@ show.
   - for wasm32-wasip2, as `ci.yml` runs them: clippy on all targets; `cargo test --lib --bins` under Wasmtime (290
     and 22 tests); the release build; and `KENTO_WASM=… cargo test --locked --release --test stages --test curves`
     (28 and 12 tests), the stage hashes from `kento.wasm`
+- 2026-12-20, Stage 2 — `/minnel:premerge`: range `80481b9..d706d06`, thorough (`high`, since it changes guards on
+  caller input and narrows the public API across modules), `/code-review high` then `code-reviewer` on Sonnet; the
+  reviewer took 2.4 minutes and 100k tokens. No Critical findings. One Warning, fixed in `bce5ff2`: the frame bound
+  added to `score::focus_checked` made `mapped` (`kento score` without a trace) refuse frames over 16,384 a side that
+  it scored before; it now counts in a `u128` instead, with a test of `mapped` at 20000 × 15000. Not taken: shorter
+  CHANGELOG entries (the breaking ones name what a caller must change) and new wording for "private fields" in the
+  Stage 2 steps (the Deviations say they are `pub(crate)`). No re-run, as the branch's one re-run came after Stage
+  1's review; the fix was checked against the finding instead.
+- 2026-12-20, Stage 2 — verification again on `bce5ff2` (`f466dfd` adds only the reviewer's notes), the same
+  commands as on `8f942e9`, all exit 0: 291 lib tests natively and under Wasmtime, the rest as before, stage hashes
+  unchanged against `cb535b7`, and the wasm32-wasip2 stage-hash run passing.
 
 ## Decisions
 - 2026-12-20 — settings are re-checked at every public entry point, not held in a validated newtype — so a caller who mutates a `Settings` after `parse` is still refused.
