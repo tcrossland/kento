@@ -23,3 +23,4 @@
 - [kento publish notes](kento-publish-notes.md) — release.yml publish job: action source checked, release environment/crates.io settings carry the security, dated 2026-12-20
 - [kento starter notes](kento-starter-notes.md) — kento init/settings-free trace review: memory 150 MP, edge shapes, one-path trace ambiguity, dated 2026-12-20
 - [kento binaries notes](kento-binaries-notes.md) — binaries.yml/attach: cargo test rebuilds the binary, attach-wasm and attach-binaries, archive checks, dated 2026-12-20
+- [kento picture notes](kento-picture-notes.md) — score --picture: alpha dropped to stored RGB, check order, doc numbers verified, dated 2026-12-20
