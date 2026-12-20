@@ -11,7 +11,7 @@ outcome to CHANGELOG.md (Unreleased), then delete the line here. Now names the
 active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- (none — no active plan)
+- `docs/plans/starter-kinds.md`: starter settings by kind, the first item of 0.7.0
 
 ## Next
 
