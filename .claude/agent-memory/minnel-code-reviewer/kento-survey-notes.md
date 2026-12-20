@@ -38,3 +38,11 @@ Verified 2026-12-17 on 542d956 (claude/survey, first review; merged in PR #27); 
   darker-half test, the chroma and a-b cut-offs, the nearest-ink tie `<` to `<=`, and both dedupes in the final
   loop (`palette.contains`, `given.contains`). Killed: the equal-bin tie, the flat-top climb, `FEWEST`.
 - zsh does not word-split `$f`: pass flags as separate words when timing runs in a loop.
+
+## `--hues` by area (claude/hues-by-area, 8a8b4a2, reviewed 2026-12-20; recheck if the final sort in `hues` has moved)
+
+- Method that worked: build the parent in a scratch `git worktree` (own CARGO_TARGET_DIR, 12 s), run old with
+  `--hues 256` on 78 random PNG/settings pairs, check new == stable partition of old by `count*2000 < pixels`, and
+  new `--hues k` == its first k. 0 mismatches, 26 of 78 reordered. 1-ink settings error ("2 to 256 inks"): not a bug.
+- The new unit test kills dropping the partition; the boundary mutant `<` to `<=` in `under` survives (no test at
+  exactly one in 2,000). BSD sed fails on `&` and `|` edits: use python for mutants.

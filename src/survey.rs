@@ -190,12 +190,13 @@ struct Off {
 /// median by count are a group of their own. A group under one in `FEWEST` of the pixels counted is dropped, a
 /// vivid one under one in `FEWEST_VIVID`. Each group's colour is the median by count of each channel of its
 /// pixels; where the quartiles of their lightness are more than `MOST_SPREAD` apart, it gives two, the medians of
-/// its lighter and darker halves, lighter first. The colours come in the order `--accents` weighs them: by the
-/// square root of their share times their squared distance in the a–b plane from the nearest colour of the
-/// palette (from grey if it has none), greatest first; among equals, by the group's count, largest first, the
-/// earlier peak, the group before its vivid colours, and the lighter tier first. Each comes with its count; a
-/// colour of the palette, or one given already, is left out. Every float is IEEE 754's basic arithmetic, `sqrt`,
-/// `libm` or `floor`, and is only compared or floored to a bin.
+/// its lighter and darker halves, lighter first. The colours of at least one in `FEWEST` of the pixels counted come
+/// first, then the rest, so a speck far off in hue doesn't push out a colour of ten times its area; each in the
+/// order `--accents` weighs them: by the square root of their share times their squared distance in the a–b plane
+/// from the nearest colour of the palette (from grey if it has none), greatest first; among equals, by the group's
+/// count, largest first, the earlier peak, the group before its vivid colours, and the lighter tier first. Each
+/// comes with its count; a colour of the palette, or one given already, is left out. Every float is IEEE 754's
+/// basic arithmetic, `sqrt`, `libm` or `floor`, and is only compared or floored to a bin.
 pub(crate) fn hues(counted: &Tally, palette: &[[u8; 3]], n: usize) -> Survey {
     let linear = crate::blocks::linear_table();
     let inks: Vec<[f64; 3]> = palette
@@ -282,7 +283,8 @@ pub(crate) fn hues(counted: &Tally, palette: &[[u8; 3]], n: usize) -> Survey {
         .into_iter()
         .flat_map(|(_, _, _, part)| tiers(part))
         .collect();
-    // as `--accents` weighs a colour, in the a–b plane: a stable sort keeps the order above among equals
+    // the colours of at least one in `FEWEST` first, then as `--accents` weighs a colour, in the a–b plane: a stable
+    // sort keeps the order above among equals
     let weight = |&(colour, pixels): &([u8; 3], u64)| {
         let [_, a, b] = crate::blocks::in_oklab(colour, &linear);
         let off = inks
@@ -294,7 +296,8 @@ pub(crate) fn hues(counted: &Tally, palette: &[[u8; 3]], n: usize) -> Survey {
     };
     let mut weighed: Vec<(f64, ([u8; 3], u64))> =
         found.into_iter().map(|c| (weight(&c), c)).collect();
-    weighed.sort_by(|x, y| y.0.total_cmp(&x.0));
+    let under = |pixels: u64| pixels * FEWEST < counted.pixels;
+    weighed.sort_by(|x, y| under(x.1.1).cmp(&under(y.1.1)).then(y.0.total_cmp(&x.0)));
     let mut given: Vec<[u8; 3]> = Vec::new();
     let mut colours = Vec::new();
     for (_, (colour, pixels)) in weighed {
@@ -1181,6 +1184,40 @@ mod tests {
         assert_eq!(
             hues_of(&[(GREY, 500), (tan, 400), (blue, 100)], &[GREY], 1).len(),
             1
+        );
+    }
+
+    #[test]
+    fn colours_of_one_in_two_thousand_come_before_specks() {
+        // a vivid orange speck of one in 10,000, further off in hue than a tan of 20 times its area: `--accents`
+        // would weigh the orange first, but the tan is over one in 2,000 and the orange under
+        let (tan, orange) = ([170, 140, 95], [255, 180, 0]);
+        let given = [(GREY, 199_580), (tan, 400), (orange, 20)];
+        assert_eq!(
+            hues_of(&given, &[GREY], 6),
+            [("#AA8C5F".to_string(), 400), ("#FFB400".to_string(), 20)]
+        );
+        assert_eq!(hues_of(&given, &[GREY], 1), [("#AA8C5F".to_string(), 400)]);
+    }
+
+    #[test]
+    fn a_colour_of_exactly_one_in_two_thousand_is_not_a_speck() {
+        // at one in 2,000 the orange is weighed with the tan and comes first; one pixel fewer and it comes after
+        let (tan, orange) = ([170, 140, 95], [255, 180, 0]);
+        let at = |o: usize| {
+            hues_of(
+                &[(GREY, 200_000 - 400 - o), (tan, 400), (orange, o)],
+                &[GREY],
+                6,
+            )
+        };
+        assert_eq!(
+            at(100),
+            [("#FFB400".to_string(), 100), ("#AA8C5F".to_string(), 400)]
+        );
+        assert_eq!(
+            at(99),
+            [("#AA8C5F".to_string(), 400), ("#FFB400".to_string(), 99)]
         );
     }
 
