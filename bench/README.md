@@ -2,8 +2,7 @@
 
 kento traced on real artworks: 19 public-domain paintings and prints, each at four levels of detail, with the
 settings [comic-spec](https://github.com/tcrossland/comic-spec) traces them with. It times each trace, records its
-size and scores, and checks that it is byte for byte the trace comic-spec has committed. With
-[VTracer](https://github.com/visioncortex/vtracer) installed, it times VTracer on the same pictures too.
+size and scores, and checks that it is byte for byte the trace comic-spec has committed.
 
 No original is kept in this repository. Each is fetched once from its museum into `target/bench/originals/`, and
 refused if its SHA-256 isn't the one `artworks.json` records.
@@ -30,16 +29,6 @@ sorting its pixels into inks and fitting the curves. The originals run from 2.5 
 Yoshida prints from the Minneapolis Institute of Art are each about 10,000 × 13,000 pixels. The four levels of
 an artwork take about as long as each other, so most of the time goes on the work they share: decoding and the
 pixels, not the curves.
-
-**VTracer.** `--vtracer PATH` also runs VTracer on each level:
-
-```bash
-cd /path/to/kento && cargo install vtracer-cli && python3 -I -B bench/run.py --vtracer "$(command -v vtracer)"
-```
-
-VTracer is given the picture kento traces (its original rectified by `kento rectify` at the trace's size, as PNG)
-and the settings' inks as its `--palette`. Its time covers only that trace, not the decoding of the original. Its
-SVG has no score, since `kento score` reads kento's traces, not SVG.
 
 ## The artworks
 
