@@ -10,7 +10,7 @@
 - [kento search notes](kento-search-notes.md) — coarseness search vs lone runs fuzz, make.py regen, tiny --finest assert, dated 2026-12-16
 - [kento draw notes](kento-draw-notes.md) — Stage 2 draw: reference check, fold artefact, fuzz, memory of many layers, checked-add lesson, dated 2026-12-17
 - [kento score notes](kento-score-notes.md) — Stage 3 score: IM and SSIM checks, memory at 150 MP, draw-step limit, box-margin lesson, dated 2026-12-17
-- [kento survey notes](kento-survey-notes.md) — Stage 4 survey: Wu port vs Python, focus-box bound at the picture's size, overflow check, dated 2026-12-17
+- [kento survey notes](kento-survey-notes.md) — Stage 4 survey: Wu port vs Python, focus-box bound at the picture's size, overflow check, plus `--hues` port, memory, mutants, dated 2026-12-20
 - [kento measure notes](kento-measure-notes.md) — Stage 5 measure: IM re-check method, edge sizes, memory/Wasm least, bare settings, dated 2026-12-17
 - [kento fuzz notes](kento-fuzz-notes.md) — fuzz crate and weekly fuzz.yml: lock drift, cargo-fuzz defaults, cache eviction, dispatch limit, dated 2026-12-17
 - [kento svg notes](kento-svg-notes.md) — kento svg and the read/walk/formed split: why no escaping, old-vs-new fuzz method, memory, dated 2026-12-17

@@ -23,3 +23,18 @@ Verified 2026-12-17 on 542d956 (claude/survey, first review; merged in PR #27); 
   hang rather than fail.
 - `survey` is `pub` with an assert on colours, as `blocks::sorted` is: the project's precedent, kept honest by lib `survey_checked` running first.
 - My grep for "failed" in cargo output matches "0 failed": classify a mutant by `FAILED` or a nonzero exit.
+
+## `--hues` (survey::hues, claude/hue-survey, reviewed 2026-12-20 on fee8ce6; recheck if `hues` has moved)
+
+- Independent Python port (rectify PPM + median3 + the method as written, floats via math.atan2/cbrt) matched the
+  CLI byte for byte on 60 random pictures (blobs, noise, patches, one-hue ramps; 3-7 random or grey inks; N 1 to
+  256), all non-empty; also the fixture pictures. The port reads the same spec, so it checks the code, not the design.
+- Memory: the plan's "worst case" row is a JPEG of noise, few distinct colours. A uniform-random 8000x8000 PNG
+  (nearly all 16.7M colours) took 1.23 GB without `--hues` and 1.58 GB with, 3 inks; 256 random inks 1.31 GB (fewer
+  colours off in hue) but +6 s. The hue phase (`bins` of 32-byte `Off`, slack up to 2x, refs for groups and
+  `vivid_apart`) is about 1.3 GB over the live smoothed picture, so under the decode peak at 100 MP (2.05 GB);
+  Wasm at 64 MP fails below 1.35 GB for both, so no rise there.
+- Surviving mutants (unit tests): `>` to `>=` in the vivid test, `<=` to `<` in the quartile spread and in the
+  darker-half test, the chroma and a-b cut-offs, the nearest-ink tie `<` to `<=`, and both dedupes in the final
+  loop (`palette.contains`, `given.contains`). Killed: the equal-bin tie, the flat-top climb, `FEWEST`.
+- zsh does not word-split `$f`: pass flags as separate words when timing runs in a loop.
