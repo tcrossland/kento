@@ -4,7 +4,7 @@ A command-line program that traces a scanned artwork into flat vector shapes, an
 
 The name is from Japanese woodblock printing: *kentō* are the registration marks cut into every block, so that each colour prints in exactly the same place.
 
-**Status:** early. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data, and `kento trace` runs both stages in one go. `kento rectify` writes the rectified original at any size, `kento draw` draws a trace, `kento svg` writes it as a standalone SVG, `kento compare` shows where two traces differ, `kento score` scores it against its original, `kento survey` suggests a first palette, and `kento measure` measures what kind of picture an original is.
+**Status:** early. `kento init` writes starter settings for an original. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data, and `kento trace` runs both stages in one go, on starter settings when it is given no settings file. `kento rectify` writes the rectified original at any size, `kento draw` draws a trace, `kento svg` writes it as a standalone SVG, `kento compare` shows where two traces differ, `kento score` scores it against its original, `kento survey` suggests a first palette, and `kento measure` measures what kind of picture an original is.
 
 **In the browser:** [tcrossland.github.io/kento](https://tcrossland.github.io/kento/) runs kento's library on your own machine. Open a picture, move the settings, and see the trace beside the picture, where they differ, and the scores; then take away the SVG and the settings that made it, or open settings written elsewhere to tune them by eye. [The gallery](https://tcrossland.github.io/kento/docs/artworks/) shows paintings and prints traced at four levels of detail.
 
@@ -79,7 +79,19 @@ cargo install kento --locked
 
 **As a library.** `cargo add kento` adds it to a Rust project; [docs.rs/kento](https://docs.rs/kento) documents it. kento pins the exact versions of `image`, `zune-jpeg` and `libm`, the crates that decide its pixels and floats, so a project that needs a newer version of one of them can't add it until a kento release moves the pin.
 
-**A first trace.** In a clone of this repository, with `kento.wasm` downloaded or copied to its root, trace *The Great Wave* with one of the test settings:
+**A first trace.** In a clone of this repository, with `kento.wasm` downloaded or copied to its root, trace *The Great Wave* as an SVG, with no settings file:
+
+```bash
+wasmtime run --dir . kento.wasm trace tests/fixtures/great-wave.jpg -o great-wave.svg
+```
+
+With no settings file, `trace` uses the settings `kento init` writes: the frame from the picture, at most 1600 pixels on its longest side, and four inks from a survey of it, laid lightest first, the lightest as the paper. `--inks N` asks for another number. To tune them, write them to a file, edit it, and trace with it:
+
+```bash
+wasmtime run --dir . kento.wasm init tests/fixtures/great-wave.jpg -o great-wave-settings.json --inks 6 && wasmtime run --dir . kento.wasm trace great-wave-settings.json tests/fixtures/great-wave.jpg -o great-wave.svg
+```
+
+Then trace it with one of the test settings, which add a line and a spray:
 
 ```bash
 wasmtime run --dir . kento.wasm trace tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg -o great-wave.json
@@ -159,7 +171,7 @@ It prints a line of JSON: `colour`, the middle pixel's chroma (max − min of it
 - optionally `key` (how the picture is read for the masks), and `line` and `spray`, the masks themselves;
 - `names` (each ink's layer name) and `curves` (how finely each layer is traced), which `curves` and `trace` read and `pixels` ignores.
 
-Unknown keys are refused, as is a file over 1 MiB. Each field is described in [`src/settings.rs`](https://github.com/tcrossland/kento/blob/main/src/settings.rs), and `tests/fixtures/curves/*/settings.json` hold examples.
+`kento init` writes a first set to start from. Unknown keys are refused, as is a file over 1 MiB. Each field is described in [`src/settings.rs`](https://github.com/tcrossland/kento/blob/main/src/settings.rs), and `tests/fixtures/curves/*/settings.json` hold examples.
 
 **Refusals.** A command kento refuses exits 1, or 2 for a mistake in its arguments, and writes `kento: ` and the reason to standard error. With `--errors json`, given anywhere among a command's arguments, it writes the reason as one line of JSON instead: its kind, the message, and where kento knows them, the layer, the limit and the sizes, so a caller needn't read them out of the words. Under WASI 0.2 a program's exit is only success or failure, so this is how a caller running `kento.wasm` tells one refusal from another:
 

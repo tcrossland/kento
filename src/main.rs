@@ -14,12 +14,14 @@ use kento::{Error, Stages};
 /// The usage of every command. A line that doesn't start `kento ` after its first seven columns carries on the
 /// command above it.
 const SYNOPSIS: &str = "\
-usage: kento pixels <settings.json> <original> -o <dir> [--stages]
+usage: kento init <original> -o <settings.json> [--inks N]
+       kento pixels <settings.json> <original> -o <dir> [--stages]
        kento curves <settings.json> <dir> -o <trace.json> [--stages <dir>]
                     [--work]
        kento curves <settings.json> <dir> -o <trace.json> --budget <bytes>
                     [--finest <by>]
-       kento trace <settings.json> <original> -o <trace.json>
+       kento trace [<settings.json>] <original> -o <trace.json|picture.svg>
+                   [--inks N]
        kento rectify <settings.json> <original> -o <picture.ppm> [--size WxH]
        kento draw <trace.json> -o <picture.ppm> [--size WxH] [--mask <layer>]
        kento svg <trace.json> -o <picture.svg>
@@ -38,7 +40,23 @@ struct Command {
     help: &'static str,
 }
 
-const COMMANDS: [Command; 10] = [
+const COMMANDS: [Command; 11] = [
+    Command {
+        name: "init",
+        line: "starter settings for an original, as JSON",
+        help: "\
+Writes settings to start from, as the browser page makes them when it opens a
+picture: the frame, the original's size with its longest side at most 1600; the
+inks, from a survey of it 400 pixels wide, laid lightest first, so the lightest
+is the paper; and the blocks and curves the page starts from. The same original
+gives the same bytes on every machine.
+
+  --inks N  how many inks, the paper among them, 2 to 256; 4 if not given. A
+            picture with fewer colours gets fewer, and one with fewer than two
+            is refused
+
+See \"Starter settings\" in docs/architecture.md.",
+    },
     Command {
         name: "pixels",
         line: "an original's ink grid and masks, as netpbm files",
@@ -80,9 +98,13 @@ docs/architecture.md.",
         line: "pixels then curves in one go: an original to a trace",
         help: "\
 Runs pixels then curves on an original in one go, the grids kept in memory, and
-writes the same trace as the two do.
+writes the same trace as the two do. Without a settings file, it traces with the
+settings init would write. When <out> ends in .svg it writes the trace as svg
+does, and otherwise as JSON.
 
-See \"Two stages\" in docs/architecture.md.",
+  --inks N  without a settings file, how many inks, as init takes it
+
+See \"Two stages\" and \"Starter settings\" in docs/architecture.md.",
     },
     Command {
         name: "rectify",
@@ -252,6 +274,11 @@ enum Asked {
     /// `--help`, or with a command, `help <command>` or `<command> --help`.
     Help(Option<&'static str>),
     Version,
+    Init {
+        original: PathBuf,
+        out: PathBuf,
+        inks: u32,
+    },
     Pixels {
         settings: PathBuf,
         original: PathBuf,
@@ -266,8 +293,9 @@ enum Asked {
         work: bool,
         search: Option<Search>,
     },
+    /// With no settings file, the starter settings for `inks`.
     Trace {
-        settings: PathBuf,
+        settings: Given,
         original: PathBuf,
         out: PathBuf,
     },
@@ -315,6 +343,13 @@ enum Asked {
     },
 }
 
+/// Where a trace's settings come from: a file, or the starter settings with this many inks.
+#[derive(Debug, PartialEq)]
+enum Given {
+    File(PathBuf),
+    Starter(u32),
+}
+
 /// A search for the finest trace within a budget: its bytes, and the finest coarseness it tries.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Search {
@@ -351,6 +386,8 @@ struct Parsed {
     more: Option<u32>,
     /// Whether `--focus` was given.
     focus: bool,
+    /// The number that followed `--inks`.
+    inks: Option<u32>,
 }
 
 /// What a command takes besides its paths and `-o`.
@@ -368,6 +405,8 @@ struct Takes {
     line: bool,
     /// Whether the command takes `--colours` and `--focus`.
     survey: bool,
+    /// Whether the command takes `--inks`.
+    inks: bool,
 }
 
 /// What `pixels` and `trace` take: `--stages` alone, which `trace` then refuses.
@@ -378,6 +417,7 @@ const PLAIN: Takes = Takes {
     mask: false,
     line: false,
     survey: false,
+    inks: false,
 };
 
 /// A command's arguments read. `out_is` names what `-o` takes.
@@ -387,6 +427,7 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
     let (mut budget, mut finest, mut mask, mut line) = (None, None, None, None);
     let mut diff = None;
     let (mut colours, mut accents, mut more, mut focus) = (None, None, None, false);
+    let mut inks = None;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         let mut value = |option: &str, what: &str| {
@@ -442,20 +483,7 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
             Some("--line") if takes.line => line = Some(value("--line", "mask")?),
             Some("--diff") if takes.line => diff = Some(value("--diff", "file")?),
             Some(option @ ("--colours" | "--accents" | "--more")) if takes.survey => {
-                let given = rest
-                    .next()
-                    .ok_or_else(|| format!("{option} needs a number of colours"))?;
-                // digits alone: `u32::from_str` would take a leading `+`
-                let read = given
-                    .to_str()
-                    .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-                    .and_then(|n| n.parse::<u32>().ok())
-                    .ok_or_else(|| {
-                        format!(
-                            "{option} takes a whole number of colours, not {}",
-                            given.to_string_lossy()
-                        )
-                    })?;
+                let read = count_of(option, "colours", rest.next())?;
                 *match option {
                     "--colours" => &mut colours,
                     "--accents" => &mut accents,
@@ -463,6 +491,7 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
                 } = Some(read);
             }
             Some("--focus") if takes.survey => focus = true,
+            Some("--inks") if takes.inks => inks = Some(count_of("--inks", "inks", rest.next())?),
             _ if is_option(arg) => {
                 return Err(format!("unknown option {}", arg.to_string_lossy()));
             }
@@ -484,7 +513,24 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
         accents,
         more,
         focus,
+        inks,
     })
+}
+
+/// The whole number of `what` that follows `option`, in decimal digits alone: `u32::from_str` would take a
+/// leading `+`.
+fn count_of(option: &str, what: &str, given: Option<&OsString>) -> Result<u32, String> {
+    let given = given.ok_or_else(|| format!("{option} needs a number of {what}"))?;
+    given
+        .to_str()
+        .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|n| n.parse::<u32>().ok())
+        .ok_or_else(|| {
+            format!(
+                "{option} takes a whole number of {what}, not {}",
+                given.to_string_lossy()
+            )
+        })
 }
 
 /// A width and a height written `WxH`, each in decimal digits alone, such as `400x269`.
@@ -592,20 +638,86 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 search,
             })
         }
+        Some("init") => {
+            let Parsed {
+                paths,
+                out,
+                stages,
+                inks,
+                ..
+            } = parsed(
+                &args[1..],
+                "file",
+                Takes {
+                    inks: true,
+                    ..PLAIN
+                },
+            )?;
+            if stages.is_some() {
+                return Err("init keeps no stages".into());
+            }
+            let [original] = <[PathBuf; 1]>::try_from(paths).map_err(|given| {
+                format!("init takes one path, an original; {} given", given.len())
+            })?;
+            if is_settings(&original) {
+                return Err(format!(
+                    "init takes an original, and {} is named as settings",
+                    original.display()
+                ));
+            }
+            let out = out.ok_or("init needs -o <settings.json>")?;
+            Ok(Asked::Init {
+                original,
+                out,
+                inks: inks.unwrap_or(kento::starter::INKS),
+            })
+        }
         Some("trace") => {
             let Parsed {
-                paths, out, stages, ..
-            } = parsed(&args[1..], "file", PLAIN)?;
+                paths,
+                out,
+                stages,
+                inks,
+                ..
+            } = parsed(
+                &args[1..],
+                "file",
+                Takes {
+                    inks: true,
+                    ..PLAIN
+                },
+            )?;
             if stages.is_some() {
                 return Err("trace keeps no stages: run pixels and curves for them".into());
             }
-            let [settings, original] = <[PathBuf; 2]>::try_from(paths).map_err(|given| {
-                format!(
-                    "trace takes two paths, a settings file and an original; {} given",
-                    given.len()
-                )
-            })?;
-            let out = out.ok_or("trace needs -o <trace.json>")?;
+            let (settings, original) = match <[PathBuf; 2]>::try_from(paths) {
+                Ok(_) if inks.is_some() => {
+                    return Err(
+                        "--inks is for a trace without a settings file: set the settings' inks"
+                            .into(),
+                    );
+                }
+                Ok([settings, original]) => (Given::File(settings), original),
+                Err(paths) => match <[PathBuf; 1]>::try_from(paths) {
+                    Ok([settings]) if is_settings(&settings) => {
+                        return Err(format!(
+                            "trace needs an original after {}, which is named as settings",
+                            settings.display()
+                        ));
+                    }
+                    Ok([original]) => (
+                        Given::Starter(inks.unwrap_or(kento::starter::INKS)),
+                        original,
+                    ),
+                    Err(given) => {
+                        return Err(format!(
+                            "trace takes an original, after a settings file if there is one; {} paths given",
+                            given.len()
+                        ));
+                    }
+                },
+            };
+            let out = out.ok_or("trace needs -o <trace.json> or -o <picture.svg>")?;
             Ok(Asked::Trace {
                 settings,
                 original,
@@ -1032,15 +1144,54 @@ fn searched(settings: &Path, dir: &Path, out: &Path, search: Search) -> Result<(
     Ok(())
 }
 
-/// Both stages on an original, the grids never written.
-fn trace(settings: &Path, original: &Path, out: &Path) -> Result<(), Failed> {
-    let settings = settings_at(settings)?;
+/// Starter settings for the original, written as JSON.
+fn init(original: &Path, out: &Path, inks: u32) -> Result<(), Failed> {
     // before the original is read, which may be large
-    kento::traceable(&settings)?;
-    kento::sortable(&settings)?;
+    kento::starter::counted(inks)?;
     let original = read_at_most(original, MOST_BYTES)?;
+    let text = kento::starter(&original, inks)?;
+    std::fs::write(out, text).map_err(|e| Failed::file(out, e))
+}
+
+/// Both stages on an original, the grids never written, with the settings in a file or the starter settings; the
+/// trace written as an SVG when `out` ends in `.svg`, and as JSON otherwise.
+fn trace(settings: &Given, original: &Path, out: &Path) -> Result<(), Failed> {
+    let (settings, original) = match settings {
+        Given::File(path) => {
+            let settings = settings_at(path)?;
+            // before the original is read, which may be large
+            kento::traceable(&settings)?;
+            kento::sortable(&settings)?;
+            (settings, read_at_most(original, MOST_BYTES)?)
+        }
+        Given::Starter(inks) => {
+            kento::starter::counted(*inks)?;
+            let original = read_at_most(original, MOST_BYTES)?;
+            // decoded once for the settings, and again to trace
+            let text = kento::starter(&original, *inks)?;
+            (kento::settings::parse(&text)?, original)
+        }
+    };
     let made = kento::trace(original, &settings)?;
-    std::fs::write(out, made).map_err(|e| Failed::file(out, e))
+    let bytes = if is_svg(out) {
+        kento::svg::svg(made.as_bytes())?
+    } else {
+        made
+    };
+    std::fs::write(out, bytes).map_err(|e| Failed::file(out, e))
+}
+
+/// Whether a path ends in `.svg`, in any case.
+fn is_svg(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("svg"))
+}
+
+/// Whether a path ends in `.json`, in any case: settings, or a trace, but never an original kento reads, so one
+/// given alone to `trace` or `init` is a mistake on the command line.
+fn is_settings(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("json"))
 }
 
 /// The original rectified and resized, written as a PPM.
@@ -1314,6 +1465,11 @@ fn main() -> ExitCode {
             search: Some(search),
             ..
         }) => finished(searched(&settings, &grids, &out, search)),
+        Ok(Asked::Init {
+            original,
+            out,
+            inks,
+        }) => finished(init(&original, &out, inks)),
         Ok(Asked::Trace {
             settings,
             original,
@@ -1524,7 +1680,7 @@ mod tests {
     #[test]
     fn trace_takes_two_paths_and_a_file() {
         let expected = Asked::Trace {
-            settings: "s.json".into(),
+            settings: Given::File("s.json".into()),
             original: "o.jpg".into(),
             out: "trace.json".into(),
         };
@@ -1534,11 +1690,15 @@ mod tests {
         );
         assert_eq!(
             asked(&args("trace s.json o.jpg")),
-            Err("trace needs -o <trace.json>".into())
+            Err("trace needs -o <trace.json> or -o <picture.svg>".into())
         );
         assert_eq!(
-            asked(&args("trace s.json -o trace.json")).unwrap_err(),
-            "trace takes two paths, a settings file and an original; 1 given"
+            asked(&args("trace a.json b.json o.jpg -o trace.json")).unwrap_err(),
+            "trace takes an original, after a settings file if there is one; 3 paths given"
+        );
+        assert_eq!(
+            asked(&args("trace -o trace.json")).unwrap_err(),
+            "trace takes an original, after a settings file if there is one; 0 paths given"
         );
         assert_eq!(
             asked(&args("trace s.json o.jpg -o trace.json --stages")),
@@ -1548,6 +1708,92 @@ mod tests {
             asked(&args("trace s.json o.jpg -o trace.json --work")),
             Err("unknown option --work".into())
         );
+    }
+
+    #[test]
+    fn trace_without_a_settings_file_takes_the_starters() {
+        assert_eq!(
+            asked(&args("trace o.jpg -o out.svg")),
+            Ok(Asked::Trace {
+                settings: Given::Starter(4),
+                original: "o.jpg".into(),
+                out: "out.svg".into(),
+            })
+        );
+        assert_eq!(
+            asked(&args("trace o.jpg -o out.svg --inks 6")),
+            Ok(Asked::Trace {
+                settings: Given::Starter(6),
+                original: "o.jpg".into(),
+                out: "out.svg".into(),
+            })
+        );
+        assert_eq!(
+            asked(&args("trace s.json o.jpg -o out.svg --inks 6")).unwrap_err(),
+            "--inks is for a trace without a settings file: set the settings' inks"
+        );
+        assert_eq!(
+            asked(&args("trace o.jpg -o out.svg --inks +6")).unwrap_err(),
+            "--inks takes a whole number of inks, not +6"
+        );
+        assert_eq!(
+            asked(&args("trace o.jpg -o out.svg --inks")).unwrap_err(),
+            "--inks needs a number of inks"
+        );
+        // a settings file alone: the original is missing
+        assert_eq!(
+            asked(&args("trace s.JSON -o trace.json")).unwrap_err(),
+            "trace needs an original after s.JSON, which is named as settings"
+        );
+    }
+
+    #[test]
+    fn init_takes_an_original_and_a_file() {
+        assert_eq!(
+            asked(&args("init o.jpg -o s.json")),
+            Ok(Asked::Init {
+                original: "o.jpg".into(),
+                out: "s.json".into(),
+                inks: 4,
+            })
+        );
+        assert_eq!(
+            asked(&args("init --inks 8 o.jpg -o s.json")),
+            Ok(Asked::Init {
+                original: "o.jpg".into(),
+                out: "s.json".into(),
+                inks: 8,
+            })
+        );
+        assert_eq!(
+            asked(&args("init o.jpg")),
+            Err("init needs -o <settings.json>".into())
+        );
+        assert_eq!(
+            asked(&args("init s.json o.jpg -o s.json")).unwrap_err(),
+            "init takes one path, an original; 2 given"
+        );
+        assert_eq!(
+            asked(&args("init s.json -o t.json")).unwrap_err(),
+            "init takes an original, and s.json is named as settings"
+        );
+        assert_eq!(
+            asked(&args("init o.jpg -o s.json --stages")),
+            Err("init keeps no stages".into())
+        );
+        assert_eq!(
+            asked(&args("init o.jpg -o s.json --colours 4")),
+            Err("unknown option --colours".into())
+        );
+    }
+
+    #[test]
+    fn an_svg_is_named_by_its_ending_in_any_case() {
+        assert!(is_svg(Path::new("out.svg")));
+        assert!(is_svg(Path::new("dir/out.SVG")));
+        assert!(!is_svg(Path::new("out.json")));
+        assert!(!is_svg(Path::new("out.svg.json")));
+        assert!(!is_svg(Path::new("svg")));
     }
 
     #[test]

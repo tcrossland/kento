@@ -220,6 +220,7 @@ jobs:
           cargo test --locked --release --test stages --test curves --
           --skip a_command_line_mistake_exits_2
           --skip help_comes_for_kento_or_for_a_command
+          --skip init_refuses_its_inks_before_it_reads_the_original
           --skip a_path_that_is_not_utf8_is_read_as_a_path
           --skip a_run_whose_trace_cant_be_written_reports_no_work
           --skip a_settings_file_over_its_most_bytes_is_refused

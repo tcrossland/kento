@@ -4,7 +4,7 @@
 // thrown (a trap, out of memory) leaves the instance unusable, so it is posted as a crash and the page starts a
 // new worker.
 
-import { initSync, Grids, pixels, curves, search, rectify, draw, score, compare, survey, svg, checked } from "./pkg/kento_web.js";
+import { initSync, Grids, pixels, curves, search, rectify, draw, score, compare, svg, checked, starter, starter_inks } from "./pkg/kento_web.js";
 
 let original;
 let kept = { pixels: undefined, grids: undefined, line: undefined, before: undefined };
@@ -113,9 +113,14 @@ function stages({ id, settings }) {
   post({ id, type: "stages", pictures }, pictures);
 }
 
-function surveyed({ id, settings, colours, width, height }) {
-  const line = taken(survey(JSON.stringify(settings), original, width, height, colours, undefined, undefined, false)).line;
-  post({ id, type: "survey", colours: line.colours });
+/** The inks kento's starter settings would choose for the settings, `inks` of them, and their names. */
+function inksFor({ id, settings, inks }) {
+  post({ id, type: "inks", chosen: taken(starter_inks(JSON.stringify(settings), original, inks)).line });
+}
+
+/** Starter settings for a picture not yet open, as the text `kento init` writes. */
+function started({ id, bytes, inks }) {
+  post({ id, type: "starter", text: new TextDecoder().decode(taken(starter(bytes, inks)).out) });
 }
 
 /** The after pane again, for the run `run` made, with other layers hidden. */
@@ -137,7 +142,8 @@ self.onmessage = ({ data }) => {
       kept = { pixels: undefined, grids: undefined, line: undefined, before: undefined };
     } else if (data.type === "run") run(data);
     else if (data.type === "stages") stages(data);
-    else if (data.type === "survey") surveyed(data);
+    else if (data.type === "inks") inksFor(data);
+    else if (data.type === "starter") started(data);
     else if (data.type === "svg") svgOf(data);
     else if (data.type === "layers") layers(data);
     else if (data.type === "check") {

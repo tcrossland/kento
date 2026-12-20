@@ -2,7 +2,8 @@
 //! traces as bytes and the settings as JSON text, calls the library as the command line does, and gives back what
 //! the command line would write: the bytes of its output, the files of its folder and the line it prints. The stage
 //! test holds them to the same hashes as the native build, through `test/kento.mjs`. A refusal is thrown as the line
-//! of JSON `--errors json` writes. `checked`, the one binding that is no command, only checks settings.
+//! of JSON `--errors json` writes. `checked` only checks settings, and `starter_inks` gives the inks `starter` would
+//! pick for settings already made: the two bindings that are no command.
 //!
 //! The fit is never timed: `std::time::Instant` has no clock on `wasm32-unknown-unknown`, so `--work` has no binding.
 
@@ -172,6 +173,27 @@ pub fn search(
             files: Vec::new(),
             line: Some(serde_json::json!({ "by": found.by }).to_string()),
         })
+    };
+    run().map_err(refused)
+}
+
+/// `kento init`: starter settings for the original, with `inks` inks, as the JSON text it writes.
+#[wasm_bindgen]
+pub fn starter(original: Vec<u8>, inks: u32) -> Result<Made, JsValue> {
+    kento::starter(&original, inks)
+        .map(Made::written)
+        .map_err(refused)
+}
+
+/// The inks and their names `starter` would pick, `inks` of them, for settings already made: surveyed at the
+/// starter's size for their frame, rectified as they say. Printed as a line of JSON, `{"inks":[…],"names":[…]}`.
+#[wasm_bindgen]
+pub fn starter_inks(settings_text: &str, original: Vec<u8>, inks: u32) -> Result<Made, JsValue> {
+    let run = || {
+        let settings = settings(settings_text)?;
+        Ok(Made::printed(json(&kento::starter_inks(
+            original, &settings, inks,
+        )?)))
     };
     run().map_err(refused)
 }

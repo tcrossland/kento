@@ -23,7 +23,8 @@
 //!
 //! Beside them are the measures that guide a choice of settings: [`picture`], the original rectified and resized
 //! to any size, the reference a trace is measured against; [`score()`], how far a trace is from it; [`survey()`],
-//! a first palette; and [`measure()`], what kind of picture an original is.
+//! a first palette; and [`measure()`], what kind of picture an original is. [`starter()`] makes settings to
+//! begin from: the frame from the original's size and the inks from a survey of it.
 //!
 //! # The same bytes everywhere
 //!
@@ -53,6 +54,7 @@ pub(crate) mod rectify;
 pub(crate) mod resize;
 pub mod score;
 pub mod settings;
+pub mod starter;
 pub mod survey;
 pub mod svg;
 pub mod trace;
@@ -931,6 +933,43 @@ pub fn measure(
     Ok(measure::measured(&picture(original, settings, size)?))
 }
 
+/// Starter settings for an original, as JSON text (`starter`): its frame, at most `starter::LONGEST` a side;
+/// `inks` inks (2 to 256) from a survey of it at `starter::survey_size`, as `survey` makes one with no `rectify`;
+/// and the page's blocks and curves. The original is decoded once. Refused if `inks` is out of bounds, before the
+/// original is decoded, or if the picture has fewer than two colours. What it gives passes `settings::parse` and
+/// `traceable`.
+pub fn starter(original: &[u8], inks: u32) -> Result<String, Error> {
+    starter::counted(inks)?;
+    let decoded = decode::decode(original)?;
+    let frame = starter::frame(decoded.width, decoded.height);
+    let flat = rectify::rectified(decoded, &settings::Rectify::default())?;
+    let [width, height] = starter::survey_size(frame);
+    let smoothed = window::median3(&resize::resized(&flat, width, height));
+    drop(flat);
+    let chosen = starter::chosen(&survey::surveyed(&smoothed, None, inks))?;
+    let text = starter::text(frame, &chosen);
+    // a check on what the starter writes, which the tests hold too: settings kento wrote are settings it reads
+    traceable(&settings::parse(&text)?)?;
+    Ok(text)
+}
+
+/// A starter's inks for settings already made (`starter::Inks`), as `starter` picks them: `inks` of them from a
+/// survey of the original at `starter::survey_size` of the frame, rectified as the settings say. The page takes
+/// them when the count of inks changes. The bytes of the original are taken.
+pub fn starter_inks(
+    original: Vec<u8>,
+    settings: &Settings,
+    inks: u32,
+) -> Result<starter::Inks, Error> {
+    starter::counted(inks)?;
+    // settings built by hand, not parsed, may hold a frame `survey_size` can't shape
+    settings::within_size("the frame", settings.frame[0], settings.frame[1])
+        .map_err(Error::Settings)?;
+    let size = starter::survey_size(settings.frame);
+    let found = survey(original, settings, Some(size), inks, Choice::All, false)?;
+    starter::chosen(&found)
+}
+
 /// Both stages on one original: the trace `curves` makes of the grids `pixels` makes, which are handed over in
 /// memory and never written. The settings must have `curves`, and are looked at before the original is decoded.
 /// The bytes of the original are taken, as `pixels` takes them. The pixel stage makes every grid before the first is
@@ -1187,6 +1226,55 @@ mod tests {
         assert_eq!(
             scored_against(&at(3, 4), &settings, drawn()).unwrap_err(),
             Error::Asked("the reference is 3 × 4: it must be the frame's size, 4 × 3".into())
+        );
+    }
+
+    #[test]
+    fn a_starters_inks_are_its_surveys() {
+        let original = include_bytes!("../tests/fixtures/great-wave-crop.png");
+        let text = starter(original, 5).unwrap();
+        let settings = settings::parse(&text).unwrap();
+        assert_eq!(settings.frame, [160, 120]);
+        // through `survey`, which decodes and rectifies on its own
+        let inks = starter_inks(original.to_vec(), &settings, 5).unwrap();
+        let hex: Vec<String> = settings.inks.iter().map(|ink| ink.hex()).collect();
+        assert_eq!(hex, inks.inks);
+        assert_eq!(settings.names.as_deref(), Some(&inks.names[..]));
+        assert_eq!(inks.inks.len(), 5);
+    }
+
+    #[test]
+    fn a_starters_inks_are_refused_for_a_frame_without_area() {
+        // settings built by hand skip `settings::parse`, which would refuse this frame
+        let original = include_bytes!("../tests/fixtures/great-wave-crop.png").to_vec();
+        let mut settings = settings::parse(
+            r##"{"version": 1, "frame": [160, 120], "inks": ["#FFFFFF", "#000000"]}"##,
+        )
+        .unwrap();
+        settings.frame = [0, 120];
+        assert!(matches!(
+            starter_inks(original, &settings, 4),
+            Err(Error::Settings(_))
+        ));
+    }
+
+    #[test]
+    fn a_starter_is_refused_for_a_count_out_of_bounds_or_one_colour() {
+        let original = include_bytes!("../tests/fixtures/great-wave-crop.png");
+        assert_eq!(
+            starter(original, 1).unwrap_err(),
+            Error::Asked("the inks asked for are 1: they must be 2 to 256".into())
+        );
+        assert!(starter(original, 257).is_err());
+        // a picture of one grey, as a PNG
+        let mut png = Vec::new();
+        image::RgbImage::from_raw(4, 3, vec![200; 36])
+            .unwrap()
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        assert_eq!(
+            starter(&png, 4).unwrap_err(),
+            Error::Asked("the picture has fewer than two colours to trace".into())
         );
     }
 

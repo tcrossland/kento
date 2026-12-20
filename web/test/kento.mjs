@@ -50,6 +50,12 @@ function size(given) {
 }
 
 const text = (path) => readFileSync(path, "utf8");
+/** The count `--inks` gives, 4 if it isn't given, as a whole number the binding takes without wrapping. */
+const inks = (given) => {
+  if (given === undefined) return 4;
+  if (!/^\d+$/.test(given) || Number(given) > 0xffffffff) usage(`--inks takes a whole number of inks, not ${given}`);
+  return Number(given);
+};
 const bytes = (path) => readFileSync(path);
 
 /** Writes what a binding made: its output to `out`, its files to `dir`, its line to standard output. */
@@ -109,10 +115,32 @@ const run = {
       written(kento.curves(text(paths[0]), given, options["--stages"] !== undefined), options["-o"], options["--stages"]);
     }
   },
+  init() {
+    const { paths, options } = parsed(rest, ["-o", "--inks"], []);
+    if (paths.length !== 1 || !options["-o"]) usage("init takes an original, and -o <settings.json>");
+    if (/\.json$/i.test(paths[0])) usage(`init takes an original, and ${paths[0]} is named as settings`);
+    written(kento.starter(bytes(paths[0]), inks(options["--inks"])), options["-o"]);
+  },
   trace() {
-    const { paths, options } = parsed(rest, ["-o"], []);
-    if (paths.length !== 2 || !options["-o"]) usage("trace takes a settings file and an original, and -o <trace.json>");
-    written(kento.trace(text(paths[0]), bytes(paths[1])), options["-o"]);
+    const { paths, options } = parsed(rest, ["-o", "--inks"], []);
+    const out = options["-o"];
+    if (![1, 2].includes(paths.length) || !out) usage("trace takes an original, after a settings file if there is one, and -o <out>");
+    if (paths.length === 2 && options["--inks"] !== undefined) usage("--inks is for a trace without a settings file");
+    if (paths.length === 1 && /\.json$/i.test(paths[0])) usage(`trace needs an original after ${paths[0]}, which is named as settings`);
+    const original = bytes(paths.at(-1));
+    // without a settings file, the starter's, as the command line makes them
+    let settings;
+    if (paths.length === 2) settings = text(paths[0]);
+    else {
+      const made = kento.starter(original, inks(options["--inks"]));
+      settings = new TextDecoder().decode(made.out());
+      made.free();
+    }
+    const traced = kento.trace(settings, original);
+    if (!/\.svg$/i.test(out)) return written(traced, out);
+    const trace = traced.out();
+    traced.free();
+    written(kento.svg(trace), out);
   },
   rectify() {
     const { paths, options } = parsed(rest, ["-o", "--size"], []);
