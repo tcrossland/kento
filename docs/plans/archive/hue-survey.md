@@ -170,6 +170,10 @@ Suggested model: Sonnet 5.5 — each step follows `--more`'s pattern.
 - 2026-12-20, Stage 1 — checks on the working tree of the Stage 1 commit: `cargo build --release` ok;
   `cargo test` ok, 346 tests in 3 min 11 s, stage hashes unchanged; `cargo clippy --all-targets -- -D warnings`
   and `cargo fmt --check` clean; `cargo clippy --target wasm32-unknown-unknown -- -D warnings` in `web/` clean.
+- 2026-12-20, after the merge — the order changed in #71 (8a8b4a2): colours of at least one in `FEWEST` (0.05%) of
+  the pixels counted come first, then the rest, each in `--accents`' order, so a speck far off in hue no longer
+  pushes out a colour of ten times its area. One stage hash moved, `survey-progressive/hues-4.json`: a speck of 14
+  pixels gave way to a blue of 110. Step 5 of the method above is the order as this plan built it.
 
 ## Decisions
 - 2026-12-20 — the trials. Each picture's palette was its trial's own survey inks (Aldrin, Earthrise and the Blue
