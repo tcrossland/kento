@@ -57,6 +57,9 @@ them when it opens a picture: the page asks the library for them (`kento::starte
   dark ink between two light ones would darken the edge where the light ones meet. A picture with fewer
   colours gets fewer inks, and one with fewer than two is refused. They are named `paper`, `ink-1`, `ink-2` and
   on.
+- **The colour space** is Oklab (`"space": "Oklab"`): each pixel goes to its nearest ink in Oklab, not in sRGB. In a
+  trial on 33 pictures, the bench's artworks and 16 photographs, it scored better than sRGB on 21 at no more bytes,
+  on 12 of the 16 photographs, and level on the artworks, at the same time and a median 1.5% more bytes.
 - **The blocks** are at most 300 pixels wide in the frame's shape, with a median and a mode of 3; **the curves**
   have a grid of 2, a tolerance of 1.3 and a smallest patch of 12.
 

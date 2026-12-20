@@ -1,7 +1,7 @@
 //! Starter settings for an original (`kento init`, and `kento trace` without a settings file): the frame from the
-//! picture's size, the inks from a survey of it, and the blocks and curves the browser page starts from. The page
-//! asks the crate for them, so it and the command line start alike. Every size is worked out in integers, and the
-//! survey is the same on every platform, so the settings are the same bytes everywhere.
+//! picture's size, the inks from a survey of it, nearest inks found in Oklab, and the blocks and curves the browser
+//! page starts from. The page asks the crate for them, so it and the command line start alike. Every size is worked
+//! out in integers, and the survey is the same on every platform, so the settings are the same bytes everywhere.
 
 use serde::Serialize;
 
@@ -92,12 +92,17 @@ pub(crate) fn chosen(found: &Survey) -> Result<Inks, Error> {
     })
 }
 
+/// The colour space a starter finds each pixel's nearest ink in: why Oklab is under "Starter settings" in
+/// `docs/architecture.md`.
+const SPACE: &str = "Oklab";
+
 /// The starter settings' JSON, its keys in the order the page writes them.
 #[derive(Serialize)]
 struct Starter<'a> {
     version: u32,
     frame: [u32; 2],
     inks: &'a [String],
+    space: &'static str,
     names: &'a [String],
     blocks: Blocks,
     curves: Curves,
@@ -126,6 +131,7 @@ pub(crate) fn text(frame: [u32; 2], inks: &Inks) -> String {
         version: crate::settings::VERSION,
         frame,
         inks: &inks.inks,
+        space: SPACE,
         names: &inks.names,
         blocks: Blocks {
             width,
@@ -233,6 +239,7 @@ mod tests {
     "#F2E8D5",
     "#1B2A3A"
   ],
+  "space": "Oklab",
   "names": [
     "paper",
     "ink-1"
@@ -252,6 +259,7 @@ mod tests {
 "##;
         let written = text([1600, 1067], &inks);
         assert_eq!(written, expected);
-        assert!(crate::settings::parse(&written).is_ok());
+        let read = crate::settings::parse(&written).expect("the starter's settings parse");
+        assert_eq!(read.space, crate::settings::Space::Oklab);
     }
 }
