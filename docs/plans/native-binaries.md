@@ -33,9 +33,9 @@ Model: Opus 5.5 (release security and matrix details).
 - [ ] Run `binaries.yml` by hand on the branch; unpack the macOS archive here and trace a bench picture with it
 - Acceptance: all three jobs pass on the branch, and their logs show the tests ran the built binary.
 
-## Stage 3 — musl's speed   [not started]
+## Stage 3 — musl's speed   [done]
 Model: Sonnet 5.5 (running and reading timings).
-- [ ] Time the bench's medium traces with the musl and glibc builds in a Linux container on one machine
+- [x] Time the bench's medium traces with the musl and glibc builds in a Linux container on one machine
 - Acceptance: musl within about 20% of glibc, or the figures brought back before going on.
 
 ## Stage 4 — docs   [not started]
@@ -83,6 +83,12 @@ Model: the reviewer's own (Sonnet, as the working agreement says).
   `minnel:code-reviewer` on Sonnet at high effort (50 s, 41,570 tokens). No Critical, no Warning; both earlier
   Warnings confirmed fixed. Suggestions: the architecture page's "the release's third job" for publish, stale since
   487256b; check the first release's attach logs (two assets and six); confirm the binaries run on the pushed fixes.
+- 2026-12-20, Stage 3 — timed on 486dfd1's code in `rust:1.100-slim-bookworm` (Linux aarch64, Colima on an Apple
+  silicon Mac, 8 CPUs, no network): kento built for `aarch64-unknown-linux-gnu` (dynamic, glibc 2.36) and
+  `aarch64-unknown-linux-musl` (static), the bench's 19 medium traces run with each in turn, three times, best time
+  kept. musl took 22.25 s in all against glibc's 21.94 s, 1.4% slower; per trace +2.0% at the median, from 0.0% to
+  +4.6%. All 114 traces matched the hashes `bench/artworks.json` records, so both Linux builds make the same bytes.
+  A shell loop in place of `bench/run.py`, since the image has no Python; it times the same `kento trace` call.
 
 ## Decisions
 - 2026-12-20 — static musl for Linux — because one file then runs on any distribution; kento's maths is pure Rust,
