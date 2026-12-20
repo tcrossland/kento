@@ -20,7 +20,7 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ### Fixed
 
-- The library refuses a trace drawn for one frame and then scored with settings of another, with `Error::Asked`, where it panicked. `score::focus_checked` refuses a frame over the size bounds, where focus boxes far out of reach could overflow its counts.
+- The library refuses a trace drawn for one frame and then scored with settings of another, with `Error::Asked`, where it panicked. `score::focus_checked` counts focus boxes far out of reach, and frames of any size, without overflow.
 
 ## [0.6.0] - 2026-12-20
 

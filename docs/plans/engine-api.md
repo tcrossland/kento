@@ -189,8 +189,8 @@ show.
   `score::scored` and `score::difference`, reached through `score`, `score_and_difference` and `scored_against`
   when a `Traced` drawn for one frame is scored with settings of another (refused with `Error::Asked`, and the
   focus boxes of the settings it is scored with are checked too). `score::focus_checked`, public, took any frame
-  and any boxes: a frame past the size bounds is now refused, and `score::regions` sums each box's ends in an
-  `i128`, the same result for every box checked settings allow. `score_and_difference` no longer `expect`s its
+  and any boxes: it now counts in a `u128`, and `score::regions` sums each box's ends in an `i128`, the same result
+  for every box checked settings allow. `score_and_difference` no longer `expect`s its
   difference. The asserts left guard what `settings::check` or the crate's own sizes ensure.
 - 2026-12-20, Stage 2 — `draw::Picture` being non-exhaustive gives `main.rs` and `web/` a wildcard arm, which refuses
   with `Error::Asked`. `main.rs`'s test of the work line builds `trace::Effort` from its `Default`.

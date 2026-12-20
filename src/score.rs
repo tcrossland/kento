@@ -235,18 +235,17 @@ pub const MOST_FOCUS_FRAMES: u64 = 4;
 ///
 /// # Errors
 ///
-/// `Error::Asked` if the frame has no area or is over its bounds; `Error::Settings` if the boxes cover too much.
+/// `Error::Settings` if the boxes cover too much.
 pub fn focus_checked(boxes: &[[f64; 4]], frame: [u32; 2]) -> Result<(), Error> {
-    // the frame's bounds keep each count below within a u64
-    crate::settings::within_size("the frame", frame[0], frame[1]).map_err(Error::Asked)?;
     let regions = regions(boxes, frame).unwrap_or_default();
+    // counted in a u128, which holds any frame's area with its margin, times any count of boxes a caller can hold
     let margined = |width: u32, height: u32| {
-        let reach = 2 * REACH as u64;
-        (u64::from(width) + reach) * (u64::from(height) + reach)
+        let reach = 2 * REACH as u128;
+        (u128::from(width) + reach) * (u128::from(height) + reach)
     };
-    let covered: u64 = regions.iter().map(|r| margined(r.width, r.height)).sum();
+    let covered: u128 = regions.iter().map(|r| margined(r.width, r.height)).sum();
     let area = margined(frame[0], frame[1]);
-    if covered > MOST_FOCUS_FRAMES * area {
+    if covered > u128::from(MOST_FOCUS_FRAMES) * area {
         return Err(Error::Settings(format!(
             "curves.focus.boxes cover {covered} pixels in all, each with {REACH} more every way for SSIM's \
              windows, more than {MOST_FOCUS_FRAMES} times the frame's {area} counted the same way: each box is \
@@ -681,11 +680,10 @@ mod tests {
         // a box past the reach of checked settings is cut to the frame, so it covers the frame once
         assert!(focus_checked(&far, [100, 100]).is_ok());
         assert!(focus_checked(&[[-1e300, -1e300, 1e300, 1e300]; 5], [100, 100]).is_err());
-        assert!(matches!(
-            focus_checked(&far, [u32::MAX, u32::MAX]),
-            Err(Error::Asked(_))
-        ));
-        assert!(matches!(focus_checked(&[], [0, 1]), Err(Error::Asked(_))));
+        // a frame past the size bounds, which `mapped` may be given, is counted without overflow
+        assert!(focus_checked(&far, [u32::MAX, u32::MAX]).is_ok());
+        assert!(focus_checked(&[[-1e300, -1e300, 1e300, 1e300]; 5], [u32::MAX, u32::MAX]).is_err());
+        assert!(focus_checked(&[], [0, 1]).is_ok());
     }
 
     #[test]

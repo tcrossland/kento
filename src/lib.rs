@@ -1382,6 +1382,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_ink_grid_is_scored_for_a_frame_past_the_size_bounds() {
+        // the frame only scales the focus boxes here, so a frame larger than any picture kento makes is scored
+        let original = include_bytes!("../tests/fixtures/great-wave-crop.png");
+        let settings = settings::parse(
+            r##"{"version": 1, "frame": [20000, 15000], "inks": ["#FFFFFF", "#000000"],
+                "blocks": {"width": 30, "height": 22, "median": 3, "mode": 3}}"##,
+        )
+        .unwrap();
+        assert!(mapped(original.to_vec(), &settings).is_ok());
+    }
+
+    #[test]
     fn a_trace_drawn_for_one_frame_is_refused_when_scored_with_another() {
         let original = include_bytes!("../tests/fixtures/great-wave-crop.png");
         let drawn_for = settings::parse(r#"{"version": 1, "frame": [4, 3]}"#).unwrap();
