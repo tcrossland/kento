@@ -493,6 +493,9 @@ as the scores are:
 | 256 colours from a 100-megapixel frame of a JPEG of noise | 7.6 s, 2.05 GB | 16.3 s, 1,920 MiB |
 | The same with `--focus` and four boxes over all of it | 7.3 s, 2.05 GB | 16.3 s, 1,920 MiB |
 | The same with `--hues 256`, without `--focus` | 13.9 s, 2.12 GB | 30.3 s, 1,920 MiB |
+| 256 colours from a 100-megapixel PNG of uniform noise, which holds nearly every colour | 5.2 s, 1.88 GB | 13.8 s, 2,048 MiB |
+| The same with `--hues 256` | 12.0 s, 1.91 GB | 27.5 s, 2,048 MiB |
+| The same with `--hues 256` and black and white inks, so nearly every colour is off in hue | 6.5 s, 2.30 GB | 16.4 s, 2,048 MiB |
 | 256 colours from a flat 16-bit RGBA PNG of 150 megapixels | 5.4 s, 3.39 GB | 12.8 s, 3,008 MiB |
 
 ## Measuring a picture
