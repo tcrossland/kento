@@ -168,6 +168,9 @@ show.
   `cargo build --release`; `cargo test` (286, 24, 28, 6, 12 and 1 passed; 173 s in the slowest binary);
   `cargo clippy --all-targets -- -D warnings`; `cargo fmt --check`; the fuzz crate's clippy; `./web/build.sh`;
   `git diff --exit-code cb535b7 -- tests/fixtures/stages.sha256` unchanged.
+- 2026-12-20, Stage 1 — re-run of the review: range `cfd346d..HEAD` (the fixes), light (`low`), `code-reviewer` on
+  Sonnet. No Critical findings and both Warnings confirmed fixed. One Suggestion taken: the rewrapped
+  `docs/architecture.md` sentence.
 
 ## Decisions
 - 2026-12-20 — settings are re-checked at every public entry point, not held in a validated newtype — so a caller who mutates a `Settings` after `parse` is still refused.
