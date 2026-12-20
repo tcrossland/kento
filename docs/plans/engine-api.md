@@ -1,6 +1,6 @@
 # Plan: kento as a reusable tracing engine   (approved 2026-12-20)
 
-**Status:** in progress — Stage 2 of 4
+**Status:** in progress — Stage 3 of 4
 <!-- The backlog's "Now (this plan)" item names this file. -->
 
 ## Context
@@ -71,31 +71,31 @@ Move up to Opus 5.5 if the check turns out to need state that `parse` has and `&
 - Acceptance: the table test passes, and so do `cargo test`, `cargo clippy --all-targets -- -D warnings` and
   `cargo fmt --check`; stage hashes unchanged.
 
-## Stage 2 — no panic on caller input, and a narrow surface   [current]
+## Stage 2 — no panic on caller input, and a narrow surface   [done]
 
 Model: **Opus 5.5**. Which items stay public is a design choice, and so is how each assert becomes an `Error`.
 
-- [ ] `Rgb` and `Grey`: private fields, accessors `width()`, `height()`, `data()`, `into_data()`, and `new`
+- [x] `Rgb` and `Grey`: private fields, accessors `width()`, `height()`, `data()`, `into_data()`, and `new`
       returning `Result<_, Error>`. Update `main.rs`, `web/src/lib.rs`, `fuzz/` and `tests/` — files:
       `src/raster.rs`, and every caller of `.data`, `.width`, `.height`
-- [ ] Audit each public item in the 12 public modules. It stays public only if `main.rs`, `web/` or a library caller
+- [x] Audit each public item in the 12 public modules. It stays public only if `main.rs`, `web/` or a library caller
       needs it; the rest become `pub(crate)`. Expected: `score::scored`, `difference`, `mapped` and `line`,
       `trace::document`, `paper` and `document_len`, `decode::decode_with` (kept for the SIMD test through a
       `#[doc(hidden)]` path if `tests/` needs it), `starter::frame` and `survey_size`.
-- [ ] Each assert still reachable from a public item becomes an `Error` (`Error::Asked` for a caller's sizes).
+- [x] Each assert still reachable from a public item becomes an `Error` (`Error::Asked` for a caller's sizes).
       Asserts that only guard what validation already ensures stay, as `CLAUDE.md` allows.
-- [ ] `#[non_exhaustive]` on `Error`, `Limit`, `Choice`, `draw::Picture`, and the result structs (`Pixels`,
+- [x] `#[non_exhaustive]` on `Error`, `Limit`, `Choice`, `draw::Picture`, and the result structs (`Pixels`,
       `Curved`, `Searched`, `score::Scores`, `score::Mapped`, `survey::Survey`, `measure::Measures`,
       `starter::Inks`, `draw::Compared`, `trace::Effort`).
-- [ ] Turn on `clippy::missing_errors_doc` and `clippy::missing_panics_doc` for the library, and write the
+- [x] Turn on `clippy::missing_errors_doc` and `clippy::missing_panics_doc` for the library, and write the
       `# Errors` sections they ask for.
-- [ ] A fuzz target, `fuzz/fuzz_targets/entry.rs`: arbitrary settings JSON, mutated after `parse`, through
+- [x] A fuzz target, `fuzz/fuzz_targets/entry.rs`: arbitrary settings JSON, mutated after `parse`, through
       `pixels` and `curves` on a small fixture. Run it locally for ten minutes and record the run in Deviations.
-- [ ] CHANGELOG `Unreleased`, marked breaking: picture accessors, the narrowed modules, non-exhaustive types.
+- [x] CHANGELOG `Unreleased`, marked breaking: picture accessors, the narrowed modules, non-exhaustive types.
 - Acceptance: the `-D warnings` clippy run passes with the two lints on; the fuzz run finds no panic; stage hashes
   unchanged; web crate tests pass.
 
-## Stage 3 — typed grids and a typed trace   [not started]
+## Stage 3 — typed grids and a typed trace   [current]
 
 Model: **Opus 5.5**. The types are a design choice, and the JSON a typed trace writes must match today's to the
 byte.
@@ -171,6 +171,51 @@ show.
 - 2026-12-20, Stage 1 — re-run of the review: range `cfd346d..HEAD` (the fixes), light (`low`), `code-reviewer` on
   Sonnet. No Critical findings and both Warnings confirmed fixed. One Suggestion taken: the rewrapped
   `docs/architecture.md` sentence.
+- 2026-12-20, Stage 2 — Stages 1 and 2 share one branch and pull request (#81), at the user's request, in place of
+  a pull request a stage.
+- 2026-12-20, Stage 2 — `Rgb` and `Grey` fields are `pub(crate)`, not private: code outside the crate sees only the
+  accessors and the fallible `new`, and the crate's own code keeps its direct reads. The crate builds pictures with
+  `pub(crate) fn of`, which keeps the old assert as a guard on what the crate itself counted. `new` counts the bytes
+  in a `u128`, so a size whose product passes a 32-bit `usize` (wasm32) is refused rather than wrapped.
+- 2026-12-20, Stage 2 — narrowed beyond the plan's expected list, each used by no caller outside the crate:
+  `decode::decode_opaque` and `Simd`, `draw::drawn_layer`, `settings::within_size` and `within_sides`,
+  `score::Region::whole`, `Error::trace` and `Error::layer`, `coarsened` and `Rgb::at` (which indexes without a
+  check). `decode::decode_with` needed no `#[doc(hidden)]` path: only `decode`'s own tests use it, and its
+  `Simd::Off` is marked dead outside tests. Kept public: `trace::Layer`, which Stage 3's typed trace exposes;
+  `score::Region`, in `survey_checked`'s return type; and `Error::kind`, `json`, `refusal` and `error::Refusal`, the
+  error API `main.rs` uses.
+- 2026-12-20, Stage 2 — asserts reachable from a public item, each now an `Error`: `Rgb::new` and `Grey::new`;
+  `netpbm::pgm`'s `most >= 1` (public, so `pgm` returns a `Result` and the crate's own grids use `pgm_of`); and
+  `score::scored` and `score::difference`, reached through `score`, `score_and_difference` and `scored_against`
+  when a `Traced` drawn for one frame is scored with settings of another (refused with `Error::Asked`, and the
+  focus boxes of the settings it is scored with are checked too). `score::focus_checked`, public, took any frame
+  and any boxes: a frame past the size bounds is now refused, and `score::regions` sums each box's ends in an
+  `i128`, the same result for every box checked settings allow. `score_and_difference` no longer `expect`s its
+  difference. The asserts left guard what `settings::check` or the crate's own sizes ensure.
+- 2026-12-20, Stage 2 — `draw::Picture` being non-exhaustive gives `main.rs` and `web/` a wildcard arm, which refuses
+  with `Error::Asked`. `main.rs`'s test of the work line builds `trace::Effort` from its `Default`.
+- 2026-12-20, Stage 2 — the lints are `#![warn(...)]` in `src/lib.rs`, so `-D warnings` makes them errors. Two
+  functions write JSON with an `expect` that can't fire (`Compared::line`, `Refusal::line`): each has a `# Panics`
+  section saying so.
+- 2026-12-20, Stage 2 — the fuzz target `entry` reads settings JSON, then after a 0 byte any number of nine-byte
+  changes (a field and its value), and joins `.github/workflows/fuzz.yml`'s matrix with a dictionary,
+  `fuzz/entry.dict`; `docs/architecture.md` names it. Settings that pass the check are traced only when every grid
+  and the corners' size are at most 2^17 pixels. Ten minutes on the tree committed as `959e8a6` and `8f942e9`
+  (`cargo +nightly-2026-12-17 fuzz run entry fuzz/corpus/entry tests/fixtures -- -max_total_time=600
+  -rss_limit_mb=4096 -timeout=10 -dict=fuzz/entry.dict`, seeded with `web/examples/*.json`): 1,793,439 runs, about
+  2,984 a second, 10,519 inputs added to the corpus, peak memory 749 MB, no crash.
+- 2026-12-20, Stage 2 — verification on `8f942e9`, all exit 0, with each run's time:
+  - `cargo build --release` (3 s)
+  - `cargo test` (195 s): 290 lib tests; 24, 28, 6, 12 (171 s) and 1 in the other binaries
+  - `cargo clippy --all-targets -- -D warnings`, with `missing_errors_doc` and `missing_panics_doc` on, and
+    `cargo fmt --check`
+  - the fuzz crate's clippy (`cargo clippy --locked --manifest-path fuzz/Cargo.toml --target-dir target -- -D warnings`)
+  - the web crate's `cargo fmt --check --manifest-path web/Cargo.toml` and its clippy for wasm32-unknown-unknown,
+    as `ci.yml` runs them, and `./web/build.sh`
+  - `git diff --exit-code cb535b7 -- tests/fixtures/stages.sha256`: unchanged; `KENTO_BLESS` not used
+  - for wasm32-wasip2, as `ci.yml` runs them: clippy on all targets; `cargo test --lib --bins` under Wasmtime (290
+    and 22 tests); the release build; and `KENTO_WASM=… cargo test --locked --release --test stages --test curves`
+    (28 and 12 tests), the stage hashes from `kento.wasm`
 
 ## Decisions
 - 2026-12-20 — settings are re-checked at every public entry point, not held in a validated newtype — so a caller who mutates a `Settings` after `parse` is still refused.
