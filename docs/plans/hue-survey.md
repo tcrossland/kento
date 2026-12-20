@@ -123,6 +123,14 @@ Suggested model: Sonnet 5.5 — each step follows `--more`'s pattern.
   `a_flat_top_is_one_group`, which fails without the rule.
 - 2026-12-20, Stage 1 — with an empty palette every colour of chroma counts as off in hue. Only reachable from the
   library: the command line's palette is the settings' inks or the survey's colours, never empty.
+- 2026-12-20, pre-merge — `/minnel:premerge` on 170a9da..fee8ce6, thorough: `/code-review high` found no
+  important issues; `minnel:code-reviewer` (Sonnet, effort high), 6 min 21 s, 106,152 tokens: no Critical, no
+  Warning, four Suggestions (the noise row isn't the worst case for `hues`; untested boundaries and the final
+  dedupe; two doc wordings; the web `survey`'s new positional parameter). Its Python port matched `--hues` byte
+  for byte on 60 random pictures and four fixtures, and a uniform-noise PNG at 64 MP raised no least memory in
+  Wasm. Its notes committed on the branch.
+- 2026-12-20, after the review — a "which to ask for" lead-in to the architecture page's "Surveying a palette":
+  docs only, checked against the options' help and code.
 - 2026-12-20, Stage 3 — the page never calls `survey` (its inks come from `starter_inks`), so `web/page/worker.js`
   is unchanged; `web/test/kento.mjs`, which stands in for the command line when CI runs the stage and curve tests
   on the web crate, passes `--hues` instead. The refusal of `--hues` with `--more` is a parsing error each front
