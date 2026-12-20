@@ -400,20 +400,20 @@ and line sums) on the same two pictures to the precision comic-spec prints, but 
 
 A score's time and memory grow with the frame and the focus boxes, both bounded by the settings' limits. At the
 largest, measured on macOS aarch64 with the release binary and `kento.wasm` under Wasmtime, the Wasm memory being
-the least `max-memory-size` the run needs, to 64 MiB:
+the least `max-memory-size` the run needs, to 64 MiB (67 MB):
 
 | Run | Native | `kento.wasm` |
 |---|---|---|
-| A trace on a 100-megapixel frame from a JPEG of noise, four focus boxes each over all of it, and a 100-megapixel line | 62.4 s, 2.67 GB | 144.5 s, 2,368 MiB |
-| The same from a flat 16-bit RGBA PNG of 150 megapixels | 44.3 s, 4.10 GB | 57.6 s, 3,456 MiB |
-| The ink grid at 100 megapixels from the JPEG, four focus boxes each over all of it | 38.3 s, 2.55 GB | 116.7 s, 1,920 MiB |
-| The ink grid at 100 megapixels from the PNG | 9.6 s, 4.00 GB | 11.9 s, 3,008 MiB |
+| A trace on a 100-megapixel frame from a JPEG of noise, four focus boxes each over all of it, and a 100-megapixel line | 62.4 s, 2.67 GB | 144.5 s, 2.48 GB |
+| The same from a flat 16-bit RGBA PNG of 150 megapixels | 44.3 s, 4.10 GB | 57.6 s, 3.62 GB |
+| The ink grid at 100 megapixels from the JPEG, four focus boxes each over all of it | 38.3 s, 2.55 GB | 116.7 s, 2.01 GB |
+| The ink grid at 100 megapixels from the PNG | 9.6 s, 4.00 GB | 11.9 s, 3.15 GB |
 
 The JPEG is 10,000 × 10,000 pixels of noise, the most colours the accents can count, and its runs are the slowest.
 Each box over the whole frame adds about 10 s natively and 25 s in `kento.wasm` to a trace's score, and about 4 s
 and 19 s to the ink grid's, which scores only its colour. The PNG is 12,000 × 12,500, the most pixels kento
-decodes, in PNG's widest form, and its runs hold the most memory: 3,456 MiB of `kento.wasm`'s 4 GiB, most of it the
-decoded original.
+decodes, in PNG's widest form, and its runs hold the most memory: 3.62 GB of `kento.wasm`'s 4 GiB (4.29 GB), most
+of it the decoded original.
 
 Boxes as thin as the bound allows cost less than four whole ones. With the JPEG's trace and line, 3,640 boxes
 1 pixel wide and 10,000 tall take 36.2 s natively and 68.9 s in `kento.wasm`; as many 10,000 wide and 1 tall
