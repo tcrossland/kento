@@ -30,7 +30,7 @@ original, and keeps no stages: run the two commands for those. Given only an ori
 <out>` traces it with the settings `kento init` would write (see [Starter settings](#starter-settings)), and with
 `-o` ending in `.svg`, in any case, it writes the trace as `kento svg` would; otherwise it writes the trace's JSON.
 
-Every command reads one settings file, version 1, which `settings::parse` reads and checks before any pixel work.
+Every command reads one settings file, version 1, which `settings::parse` reads and checks before any pixel work. Each library entry point checks its settings again with `settings::check`, for a caller who changed them after `parse`.
 [`schema/settings.schema.json`](../schema/settings.schema.json) describes it, so a caller can check a file before
 running kento. The schema says what JSON Schema can: each key, its type and bounds, and what one key needs of
 another. Its description lists what only the parser checks, such as an index naming an ink that isn't there or
@@ -627,7 +627,7 @@ library testable without a file system, and lets the hashes cover exactly what a
 
 A settings file over 1 MiB (`settings::MOST_SETTINGS_FILE`) is refused, and no more of it is read than it takes to
 know that. Settings are a few KB but for their boxes (`blocks.only`, `curves.focus`), which have no count limit, and
-1 MiB holds some 40,000 of them. Settings are checked in full by `settings::parse` before any pixel is decoded, and
+1 MiB holds some 40,000 of them. Settings are checked in full by `settings::parse`, and again by each library entry point with `settings::check`, before any pixel is decoded, and
 the sizes they resize to are held to 16,384 pixels a side and 100 megapixels. An original is refused from its header
 if it is over 16,384 pixels a side or 150 megapixels, and refused when decoding finds it cut short. A file over 512
 MiB is refused too, and the command line reads no more of it than it takes to know that. Each of these ends in an

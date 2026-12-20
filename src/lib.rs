@@ -581,7 +581,7 @@ fn each_layer<'a>(
         let Some(over) = over else {
             continue;
         };
-        // `settings::parse` refuses a line or a spray without a key
+        // `settings::check` refuses a line or a spray without a key
         let key = settings.key.as_ref().expect("a line or a spray has a key");
         let mask = grid(
             mask_name,
@@ -1032,7 +1032,7 @@ pub fn trace(original: Vec<u8>, settings: &Settings) -> Result<String, Error> {
     // each grid is moved out when it is asked for, so it is freed once read
     let file = |name: &str| match grids.iter().position(|(n, _)| n == name) {
         Some(at) => Ok(grids.swap_remove(at).1),
-        // `settings::parse` refuses a curves.line or a curves.spray the pixel stage isn't asked to make
+        // `settings::check` refuses a curves.line or a curves.spray the pixel stage isn't asked to make
         None => Err(Error::Grid(format!("{name}: the pixel stage made none"))),
     };
     Ok(curves(settings, file, Stages::Skipped, false)?.trace)
@@ -1358,12 +1358,20 @@ mod tests {
             s.curves.as_mut().unwrap().focus.as_mut().unwrap().boxes[0] =
                 [0.0, 0.0, settings::MOST_REACH * 2.0, 1.0];
         }),
+        ("a focus box that is not a number", |s| {
+            s.curves.as_mut().unwrap().focus.as_mut().unwrap().boxes[0] = [f64::NAN, 0.0, 5.0, 5.0];
+        }),
+        ("an only box that is not finite", |s| {
+            s.blocks.as_mut().unwrap().only[0].boxes[0] = [0.0, 0.0, f64::INFINITY, 1.0];
+        }),
         ("a detail below one", |s| {
             s.curves.as_mut().unwrap().focus.as_mut().unwrap().detail = 0.5;
         }),
     ];
 
-    /// `settings::check` ahead of everything else in an entry point, with no original read first.
+    /// An entry point as the table calls it. The test holds each to its behaviour, that settings are refused before
+    /// the original is read, and not to each call site: an entry point that reaches another that checks first, as
+    /// `measure` does `measure_checked`, passes whether or not it calls `settings::check` itself.
     type Entry = (&'static str, Box<dyn Fn(&Settings) -> Result<(), Error>>);
 
     /// Every public function of this module that takes settings and works on an original, a trace or a grid, by

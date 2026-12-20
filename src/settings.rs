@@ -418,6 +418,13 @@ pub fn check(s: &Settings) -> Result<(), Error> {
             if only.ink == 0 {
                 return fail("blocks.only names the paper, ink 0".into());
             }
+            // the JSON can't hold a value that is not finite, so only a caller who changed the settings can
+            if only.boxes.iter().flatten().any(|v| !v.is_finite()) {
+                return fail(format!(
+                    "blocks.only has a box for ink {} with a value that is not finite",
+                    only.ink
+                ));
+            }
         }
     }
     match &s.key {
@@ -555,7 +562,13 @@ fn curves(c: &Curves, s: &Settings) -> Result<(), Error> {
                 focus.detail
             ));
         }
-        if focus.boxes.iter().flatten().any(|v| v.abs() > MOST_REACH) {
+        // `abs() > MOST_REACH` is false for NaN, so a value that is not finite is refused first
+        if focus
+            .boxes
+            .iter()
+            .flatten()
+            .any(|v| !v.is_finite() || v.abs() > MOST_REACH)
+        {
             return fail(format!(
                 "curves.focus.boxes reach more than {MOST_REACH} from the origin"
             ));
