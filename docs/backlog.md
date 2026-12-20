@@ -16,7 +16,7 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 ## Next
 
 ### Unscheduled
-- Packages for people with no Rust toolchain: a Homebrew formula, a PyPI package that runs `kento.wasm` through wasmtime as comic-spec does, and an npm package from the web crate — chore — value: M, effort: M — why now: from the next release each one carries native binaries for Linux and Apple-silicon macOS, which the formula can install; the rest is release-workflow work
+- Packages for people with no Rust toolchain: a Homebrew formula, a PyPI package that runs `kento.wasm` through wasmtime as comic-spec does, and an npm package from the web crate — chore — value: M, effort: M — why now: since 0.6.0 each release carries native binaries for Linux and Apple-silicon macOS, which the formula can install; the rest is release-workflow work
 
 ## Later / maybe
 - The platforms the README's opening "every machine" names but CI doesn't run: Windows and Intel macOS beside the pushes to main, with a release binary for each once CI passes there, or that claim narrowed to the platforms tested (the README's list of what CI compares already names them, wasm included); and the invariant in `CLAUDE.md` made to name the wasm targets, which comic-spec runs — chore — value: L, effort: L — why now: the claim is wider than the evidence
