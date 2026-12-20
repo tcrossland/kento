@@ -1,8 +1,7 @@
 //! Starter settings for an original (`kento init`, and `kento trace` without a settings file): the frame from the
 //! picture's size, the inks from a survey of it, nearest inks found in Oklab, and the blocks and curves the browser
-//! page starts from. The page
-//! asks the crate for them, so it and the command line start alike. Every size is worked out in integers, and the
-//! survey is the same on every platform, so the settings are the same bytes everywhere.
+//! page starts from. The page asks the crate for them, so it and the command line start alike. Every size is worked
+//! out in integers, and the survey is the same on every platform, so the settings are the same bytes everywhere.
 
 use serde::Serialize;
 
@@ -93,8 +92,8 @@ pub(crate) fn chosen(found: &Survey) -> Result<Inks, Error> {
     })
 }
 
-/// The colour space a starter finds each pixel's nearest ink in. In a trial on 33 pictures Oklab scored better than
-/// sRGB on 21 at no more bytes, 12 of 16 photographs among them, and level on the bench's artworks.
+/// The colour space a starter finds each pixel's nearest ink in: why Oklab is under "Starter settings" in
+/// `docs/architecture.md`.
 const SPACE: &str = "Oklab";
 
 /// The starter settings' JSON, its keys in the order the page writes them.
