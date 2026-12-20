@@ -93,7 +93,7 @@ cargo install kento --locked
 wasmtime run --dir . kento.wasm trace tests/fixtures/great-wave.jpg -o great-wave.svg
 ```
 
-With no settings file, `trace` uses the settings `kento init` writes: the frame from the picture, at most 1600 pixels on its longest side, and four inks from a survey of it, laid lightest first, the lightest as the paper. `--inks N` asks for another number. To tune them, write them to a file, edit it, and trace with it:
+With no settings file, `trace` uses the settings `kento init` writes: the frame from the picture, at most 1600 pixels on its longest side, and four inks from a survey of it, laid lightest first, the lightest as the paper, each pixel going to its nearest ink in Oklab. `--inks N` asks for another number. To tune them, write them to a file, edit it, and trace with it:
 
 ```bash
 wasmtime run --dir . kento.wasm init tests/fixtures/great-wave.jpg -o great-wave-settings.json --inks 6 && wasmtime run --dir . kento.wasm trace great-wave-settings.json tests/fixtures/great-wave.jpg -o great-wave.svg

@@ -15,9 +15,6 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Next
 
-### 0.7.0
-- Starter settings in Oklab: `kento init` writes no `space` key, so its starter settings map inks in sRGB; try `"space": "Oklab"` on the starter settings of the bench's artworks and some photographs, and make it the starter's default if it scores better for about the same bytes — feat — value: L, effort: L — why now: setting `space` to Oklab in the bench's own settings lowered the colour score on 12 of its 14 sRGB artworks (median −0.03) for 1% more bytes
-
 ### Unscheduled
 - Banding in smooth gradients: a sky, skin or a shaded globe traces as bands of flat ink, each a contour ring. Two fixes, in the order to try them:
   1. Gradient fill inks: a survey option (`kento survey --fill <step>`, say) that adds inks at even steps between neighbouring inks, as `--hues` adds inks for gaps in hue, laid after the inks they fill between so each new layer covers only its own pixels; no change to the trace format. In a trial it narrowed the bands to finer, lower-contrast steps without removing them, and beat the current traces within the same bytes on smooth paintings (*Madame X*, *Sailing boats, mist*) and photographs; on flat printed colour (*Red Fuji*, the Takiyasha panels) it fringed hard edges and lost. A test on each new ink's patch widths made it safe at the same bytes (the bench's median loss went from 0.79 to nothing, its wins from 4 to 7 of 19), mostly by dropping inks. What's left needs inks chosen per region (Later). Respacing the same inks evenly did nothing: the number of inks causes the banding, not their spacing.

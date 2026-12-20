@@ -10,6 +10,7 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ### Changed
 
+- Starter settings (`kento init`, and `kento trace` without a settings file) find each pixel's nearest ink in Oklab: they write `"space": "Oklab"`.
 - The library's `Error` has a new variant, `Picture`, for a picture `--picture` can't score, so a `match` on it needs an arm. With `--errors json` its kind is `picture`.
 
 ## [0.6.0] - 2026-12-20
