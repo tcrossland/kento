@@ -6,6 +6,6 @@
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
-    let _ = kento::draw::drawn(data, Some([64, 48]), None);
-    let _ = kento::svg::svg(data);
+    let _ = kento::draw::drawn_json(data, Some([64, 48]), None);
+    let _ = kento::svg::svg_json(data);
 });

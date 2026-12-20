@@ -130,7 +130,7 @@ pub fn pixels(settings_text: &str, original: Vec<u8>, stages: bool) -> Result<Ma
         let made = kento::pixels(original, &settings, keep)?;
         Ok(Made {
             out: None,
-            files: made.outputs.into_iter().chain(made.stages).collect(),
+            files: made.files().into_iter().chain(made.stages).collect(),
             line: None,
         })
     };
@@ -149,7 +149,7 @@ pub fn curves(settings_text: &str, grids: &Grids, stages: bool) -> Result<Made, 
         };
         let made = kento::curves(&settings, |name| grids.grid(name), keep, false)?;
         Ok(Made {
-            out: Some(made.trace.into_bytes()),
+            out: Some(made.trace.to_json().into_bytes()),
             files: made.stages,
             line: None,
         })
@@ -169,7 +169,7 @@ pub fn search(
         let settings = settings(settings_text)?;
         let found = kento::search(&settings, |name| grids.grid(name), budget, finest)?;
         Ok(Made {
-            out: Some(found.trace.into_bytes()),
+            out: Some(found.trace.to_json().into_bytes()),
             files: Vec::new(),
             line: Some(serde_json::json!({ "by": found.by }).to_string()),
         })
@@ -205,7 +205,7 @@ pub fn trace(settings_text: &str, original: Vec<u8>) -> Result<Made, JsValue> {
         let settings = settings(settings_text)?;
         kento::traceable(&settings)?;
         kento::sortable(&settings)?;
-        Ok(Made::written(kento::trace(original, &settings)?))
+        Ok(Made::written(kento::trace(original, &settings)?.to_json()))
     };
     run().map_err(refused)
 }
@@ -250,7 +250,7 @@ pub fn draw(
     mask: Option<String>,
 ) -> Result<Made, JsValue> {
     let run = || {
-        let bytes = match kento::draw::drawn(trace, size(width, height)?, mask.as_deref())? {
+        let bytes = match kento::draw::drawn_json(trace, size(width, height)?, mask.as_deref())? {
             Picture::Colour(rgb) => kento::netpbm::ppm(&rgb),
             Picture::Mask(grey) => kento::netpbm::pgm(&grey, 255)?,
             _ => Err(Error::Asked(
@@ -285,7 +285,9 @@ pub fn compare(
 /// `kento svg`: the trace as a standalone SVG.
 #[wasm_bindgen]
 pub fn svg(trace: &[u8]) -> Result<Made, JsValue> {
-    kento::svg::svg(trace).map(Made::written).map_err(refused)
+    kento::svg::svg_json(trace)
+        .map(Made::written)
+        .map_err(refused)
 }
 
 /// `kento score`: a trace scored against its original, with the original's `line` mask if given and the difference

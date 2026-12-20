@@ -21,6 +21,7 @@ use crate::error::{Error, Limit};
 use crate::fit::MOST_TRACE_BYTES;
 use crate::raster::{Grey, Rgb};
 use crate::settings::{Ink, within_sides, within_size};
+use crate::trace::{Layer, Trace};
 
 /// The longest trace file read: the path data a trace may hold, and a mebibyte for the rest (names and fills).
 pub const MOST_TRACE_FILE: u64 = MOST_TRACE_BYTES + (1 << 20);
@@ -60,21 +61,21 @@ const TOLERANCE: i128 = 16;
 /// The decimal places a number may have; its value is read in units of 10^-4.
 const DECIMALS: u32 = 4;
 
-/// A trace as `schema/trace.schema.json` defines it, version 1.
+/// A trace's JSON as `schema/trace.schema.json` defines it, version 1, before its parts are checked.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Trace {
-    pub(crate) width: u64,
-    pub(crate) height: u64,
-    pub(crate) layers: Vec<Layer>,
+struct Json {
+    width: u64,
+    height: u64,
+    layers: Vec<JsonLayer>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Layer {
-    pub(crate) name: String,
-    pub(crate) fill: String,
-    pub(crate) d: String,
+struct JsonLayer {
+    name: String,
+    fill: String,
+    d: String,
 }
 
 /// What `drawn` made: the trace in colour, or one layer's coverage.
@@ -97,15 +98,34 @@ pub fn size_checked(what: &str, [width, height]: [u32; 2]) -> Result<(), Error> 
     within_size(what, width, height).map_err(Error::Asked)
 }
 
-/// The trace whose JSON is `text` drawn at `size`, or at its own width and height in its units if none is given.
-/// With `mask`, the layer of that name alone, as its coverage from 0 to 255; without, every layer laid in turn over
-/// the one below, a channel at a time, by its coverage.
+/// The trace drawn at `size`, or at its own width and height in its units if none is given. With `mask`, the layer
+/// of that name alone, as its coverage from 0 to 255; without, every layer laid in turn over the one below, a
+/// channel at a time, by its coverage.
 ///
 /// # Errors
 ///
-/// `Error::Asked` if `size` is over its bounds, or the trace has no layer named `mask`; `Error::Trace` if the trace
-/// can't be read or isn't in form; `Error::Work` if drawing it would pass `MOST_DRAW_STEPS`.
-pub fn drawn(text: &[u8], size: Option<[u32; 2]>, mask: Option<&str>) -> Result<Picture, Error> {
+/// `Error::Asked` if `size`, or the trace's own size if none is given, is over its bounds, or the trace has no layer
+/// named `mask`; `Error::Trace` if two layers are named `mask`, or a point lies too far from the canvas at that size;
+/// `Error::Work` if drawing it would pass `MOST_DRAW_STEPS`.
+pub fn drawn(trace: &Trace, size: Option<[u32; 2]>, mask: Option<&str>) -> Result<Picture, Error> {
+    if let Some(size) = size {
+        size_checked("the size", size)?;
+    }
+    let needed = mask.map(|name| (name, true));
+    drawn_read(trace, &trace.inks(), size, needed, MOST_DRAW_STEPS)?
+        .ok_or_else(|| Error::Asked("the trace has no layer of that name".into()))
+}
+
+/// `drawn` on the trace whose JSON is `text`, read as untrusted: its path data is checked as it is drawn.
+///
+/// # Errors
+///
+/// As [`drawn`], and `Error::Trace` if the trace can't be read or isn't in form.
+pub fn drawn_json(
+    text: &[u8],
+    size: Option<[u32; 2]>,
+    mask: Option<&str>,
+) -> Result<Picture, Error> {
     drawn_within(text, size, mask, MOST_DRAW_STEPS)
 }
 
@@ -119,7 +139,7 @@ pub(crate) fn drawn_layer(text: &[u8], size: [u32; 2], name: &str) -> Result<Opt
     }
 }
 
-/// `drawn` within `most` steps, which the tests make small.
+/// `drawn_json` within `most` steps, which the tests make small.
 fn drawn_within(
     text: &[u8],
     size: Option<[u32; 2]>,
@@ -130,7 +150,7 @@ fn drawn_within(
     Ok(drawn.expect("a missing layer is refused when it is needed"))
 }
 
-/// `drawn` within `most` steps, the mask's layer named with whether it is needed: a layer that is needed and
+/// `drawn_json` within `most` steps, the mask's layer named with whether it is needed: a layer that is needed and
 /// missing is refused, and one that isn't needed and is missing draws nothing.
 fn drawn_or_none(
     text: &[u8],
@@ -142,6 +162,17 @@ fn drawn_or_none(
         size_checked("the size", size)?;
     }
     let (trace, fills) = read(text)?;
+    drawn_read(&trace, &fills, size, mask, most)
+}
+
+/// `drawn_or_none` on a trace read, its fills as inks, `size` checked if given.
+fn drawn_read(
+    trace: &Trace,
+    fills: &[Ink],
+    size: Option<[u32; 2]>,
+    mask: Option<(&str, bool)>,
+    most: u64,
+) -> Result<Option<Picture>, Error> {
     let size = match size {
         Some(size) => size,
         None => {
@@ -153,7 +184,7 @@ fn drawn_or_none(
     };
     match mask {
         Some((name, needed)) => {
-            let mut canvas = Canvas::new(&trace, size, most);
+            let mut canvas = Canvas::new(trace, size, most);
             let mut named = trace.layers.iter().filter(|l| l.name == name);
             let Some(layer) = named.next() else {
                 return match needed {
@@ -169,7 +200,7 @@ fn drawn_or_none(
             Ok(Some(Picture::Mask(Grey::of(size[0], size[1], coverage))))
         }
         None => Ok(Some(Picture::Colour(
-            coloured(&trace, &fills, size, most, most)?.0,
+            coloured(trace, fills, size, most, most)?.0,
         ))),
     }
 }
@@ -314,8 +345,19 @@ fn read(text: &[u8]) -> Result<(Trace, Vec<Ink>), Error> {
     if text.len() as u64 > MOST_TRACE_FILE {
         return Err(Error::trace(format!("it is over {MOST_TRACE_FILE} bytes")));
     }
-    let trace: Trace =
+    let json: Json =
         serde_json::from_slice(text).map_err(|e| Error::trace(shown(&e.to_string(), 160)))?;
+    let trace = Trace {
+        width: json.width,
+        height: json.height,
+        layers: (json.layers.into_iter())
+            .map(|l| Layer {
+                name: l.name,
+                fill: l.fill,
+                d: l.d,
+            })
+            .collect(),
+    };
     for (what, side) in [("width", trace.width), ("height", trace.height)] {
         if !(1..=MOST_UNITS).contains(&side) {
             return Err(Error::trace(format!(
@@ -356,7 +398,7 @@ fn read(text: &[u8]) -> Result<(Trace, Vec<Ink>), Error> {
 }
 
 /// The trace whose JSON is `text`, every part of it checked to the schema's form, its path data included: what
-/// `drawn` reads, without drawing it.
+/// `drawn_json` reads, without drawing it.
 pub(crate) fn formed(text: &[u8]) -> Result<Trace, Error> {
     let (trace, _) = read(text)?;
     for layer in &trace.layers {
@@ -950,7 +992,7 @@ mod tests {
     }
 
     fn mask(text: &str, size: [u32; 2], name: &str) -> Vec<u8> {
-        match drawn(text.as_bytes(), Some(size), Some(name)).unwrap() {
+        match drawn_json(text.as_bytes(), Some(size), Some(name)).unwrap() {
             Picture::Mask(grey) => grey.data,
             other => panic!("not a mask: {other:?}"),
         }
@@ -958,8 +1000,12 @@ mod tests {
 
     /// Why `draw` refused the trace, which `svg` must refuse with the same words.
     fn refused(text: &str) -> String {
-        let said = drawn(text.as_bytes(), None, None).unwrap_err().to_string();
-        let svg = crate::svg::svg(text.as_bytes()).unwrap_err().to_string();
+        let said = drawn_json(text.as_bytes(), None, None)
+            .unwrap_err()
+            .to_string();
+        let svg = crate::svg::svg_json(text.as_bytes())
+            .unwrap_err()
+            .to_string();
         assert_eq!(svg, said, "svg and draw refuse it differently");
         said
     }
@@ -1050,7 +1096,7 @@ mod tests {
             mask(&text, [4, 3], "ink0"),
             [0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0]
         );
-        match drawn(text.as_bytes(), None, None).unwrap() {
+        match drawn_json(text.as_bytes(), None, None).unwrap() {
             Picture::Colour(rgb) => {
                 assert_eq!(rgb.at(0, 0), [255, 255, 255]);
                 assert_eq!(rgb.at(1, 1), [0, 0, 0]);
@@ -1065,7 +1111,7 @@ mod tests {
         // 0.5 of pixel 0, all of 1, 0.5 of 2: 255 × 0.5 rounds to 128
         assert_eq!(mask(&text, [4, 1], "ink0"), [128, 255, 128, 0]);
         // laid in black over white, half each way: (255 × 2^16 + 2^16) >> 17
-        match drawn(text.as_bytes(), Some([4, 1]), None).unwrap() {
+        match drawn_json(text.as_bytes(), Some([4, 1]), None).unwrap() {
             Picture::Colour(rgb) => assert_eq!(rgb.at(0, 0), [128, 128, 128]),
             other => panic!("not colour: {other:?}"),
         }
@@ -1207,7 +1253,7 @@ mod tests {
                 let Ok(text) = std::fs::read(case.join(name)) else {
                     continue;
                 };
-                drawn(&text, Some([60, 40]), None).unwrap();
+                drawn_json(&text, Some([60, 40]), None).unwrap();
                 read += 1;
             }
         }
@@ -1237,8 +1283,8 @@ mod tests {
         }
         // what the schema allows: a run of one command, negative numbers without a space, a lone 0
         let text = trace(4, 4, &[("#000000", "M0 0l1 0 1 1-.5 2-1.5-3z")]);
-        drawn(text.as_bytes(), None, None).unwrap();
-        crate::svg::svg(text.as_bytes()).unwrap();
+        drawn_json(text.as_bytes(), None, None).unwrap();
+        crate::svg::svg_json(text.as_bytes()).unwrap();
     }
 
     #[test]
@@ -1309,20 +1355,22 @@ mod tests {
         );
         // too far off the canvas, which svg, drawing nothing, takes
         let far = trace(4, 4, &[("#000000", "M0 0h99999999999z")]);
-        let said = drawn(far.as_bytes(), None, None).unwrap_err().to_string();
+        let said = drawn_json(far.as_bytes(), None, None)
+            .unwrap_err()
+            .to_string();
         assert!(said.contains("too far from the canvas"), "{said}");
-        crate::svg::svg(far.as_bytes()).unwrap();
+        crate::svg::svg_json(far.as_bytes()).unwrap();
     }
 
     #[test]
     fn a_mask_names_one_layer() {
         let text = trace(4, 4, &[("#000000", "M0 0h1v1h-1z")]);
-        let said = drawn(text.as_bytes(), Some([4, 4]), Some("line"))
+        let said = drawn_json(text.as_bytes(), Some([4, 4]), Some("line"))
             .unwrap_err()
             .to_string();
         assert_eq!(said, "the trace has no layer named line");
         let twice = text.replace("\"ink0\"", "\"paper\"");
-        let said = drawn(twice.as_bytes(), Some([4, 4]), Some("paper"))
+        let said = drawn_json(twice.as_bytes(), Some([4, 4]), Some("paper"))
             .unwrap_err()
             .to_string();
         assert_eq!(said, "trace: two layers are named paper");
@@ -1339,12 +1387,16 @@ mod tests {
     fn a_size_out_of_bounds_is_refused() {
         let text = trace(20_000, 4, &[]);
         assert_eq!(
-            drawn(text.as_bytes(), Some([0, 4]), None)
+            drawn_json(text.as_bytes(), Some([0, 4]), None)
                 .unwrap_err()
                 .to_string(),
             "the size is 0 × 4: it has no area"
         );
-        let undrawn = |text: &str| drawn(text.as_bytes(), None, None).unwrap_err().to_string();
+        let undrawn = |text: &str| {
+            drawn_json(text.as_bytes(), None, None)
+                .unwrap_err()
+                .to_string()
+        };
         assert!(undrawn(&text).contains("the trace's own size is 20000 × 4"));
         // a side past a u32 is named as it is
         let large = trace(1 << 40, 4, &[]);
@@ -1355,7 +1407,7 @@ mod tests {
         );
         // a size is a drawing's, so svg, drawing nothing, takes both
         for text in [text, large] {
-            crate::svg::svg(text.as_bytes()).unwrap();
+            crate::svg::svg_json(text.as_bytes()).unwrap();
         }
     }
 

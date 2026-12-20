@@ -7,10 +7,12 @@
 
 use std::fmt::Write as _;
 
+use crate::error::Error;
 use crate::fit::{self, FocusBox};
 use crate::loops::{self, HalfPixels};
 use crate::path::write_path;
 use crate::raster::Grey;
+use crate::settings::Ink;
 
 /// The curve stage's work limits, for one run across all its layers.
 pub use crate::fit::{MOST_POINTS, MOST_STAGE_BYTES, MOST_TRACE_BYTES, MOST_VISITS};
@@ -247,8 +249,59 @@ pub(crate) fn refitted(
     Ok(d)
 }
 
+/// A trace: its frame, `width` by `height` in its units, and its layers from the bottom up. It is made only by the
+/// curve stage or read from JSON by [`Trace::from_json`], so it is always in the form `schema/trace.schema.json`
+/// defines, and [`Trace::to_json`] writes it as kento writes a trace file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Trace {
+    pub(crate) width: u64,
+    pub(crate) height: u64,
+    pub(crate) layers: Vec<Layer>,
+}
+
+impl Trace {
+    /// The trace whose JSON is `text`, read as untrusted and checked to the schema's form, its path data included,
+    /// as `kento draw` and `kento svg` read a trace.
+    ///
+    /// # Errors
+    ///
+    /// `Error::Trace` if the text is over `draw::MOST_TRACE_FILE` bytes, can't be read, or isn't in form.
+    pub fn from_json(text: &[u8]) -> Result<Trace, Error> {
+        crate::draw::formed(text)
+    }
+
+    /// The trace as kento writes a trace file: one line of JSON with no spaces, and a newline after it.
+    pub fn to_json(&self) -> String {
+        document(self.width, self.height, &self.layers)
+    }
+
+    /// Its width in its units.
+    pub fn width(&self) -> u64 {
+        self.width
+    }
+
+    /// Its height in its units.
+    pub fn height(&self) -> u64 {
+        self.height
+    }
+
+    /// Its layers, from the bottom up.
+    pub fn layers(&self) -> &[Layer] {
+        &self.layers
+    }
+
+    /// Each layer's fill as an ink.
+    pub(crate) fn inks(&self) -> Vec<Ink> {
+        self.layers
+            .iter()
+            .map(|l| Ink::try_from(l.fill.clone()).expect("a trace's fills are #RRGGBB"))
+            .collect()
+    }
+}
+
 /// One layer of a trace.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Layer {
     /// Its name: plain letters, digits, `-` and `_`, as the settings check, so it is written as it stands.
     pub name: String,

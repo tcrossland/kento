@@ -214,7 +214,8 @@ pixels lighter than it by more than `spray.threshold`, kept only where the ink g
 ### The outputs
 
 `blocks.pgm` holds one byte a pixel, each the ink's index in the settings' `inks`, the first being the paper.
-`line.pgm` and `spray.pgm`, when asked for, are masks at the key's size, each pixel 0 or 1.
+`line.pgm` and `spray.pgm`, when asked for, are masks at the key's size, each pixel 0 or 1. The library gives
+the three as `Grids`, pictures in memory, and `Pixels::files` writes them as these files.
 
 ## The curve stage
 
@@ -595,9 +596,9 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 
 | Module | What it holds |
 |---|---|
-| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; `picture`, the original rectified and resized, which `rectify` writes; `traced`, `score` and `mapped`, which draw a trace and score it, or score the ink grid, and `score_and_difference`, which also makes the difference picture; `survey`, a first palette; `measure`, the kind measures; and `starter` and `starter_inks`, starter settings and their inks |
-| `draw.rs` | A trace read and drawn: its path data parsed, flattened and filled even-odd by coverage, and its layers laid, or one layer's mask; and two traces drawn and compared |
-| `svg.rs` | A trace, read as `draw` reads it, written as a standalone SVG |
+| `lib.rs` | `pixels`, which runs the steps in order and returns the grids, and the stages if asked as named bytes; `curves`, which asks for each grid's file by name, and `curves_from`, which takes the grids, each checking a grid against the settings and tracing each layer, and returning the `Trace`, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; `picture`, the original rectified and resized, which `rectify` writes; `traced`, `score` and `mapped`, which draw a trace and score it, or score the ink grid, and `score_and_difference`, which also makes the difference picture; `survey`, a first palette; `measure`, the kind measures; and `starter` and `starter_inks`, starter settings and their inks |
+| `draw.rs` | A trace, or its JSON read as untrusted, drawn: its path data parsed, flattened and filled even-odd by coverage, and its layers laid, or one layer's mask; and two traces drawn and compared |
+| `svg.rs` | A trace, or its JSON read as `draw` reads it, written as a standalone SVG |
 | `score.rs` | The scores: colour in Lab, structure by SSIM, the accents, the focus boxes and the line; and the difference picture |
 | `starter.rs` | Starter settings: the frame, the survey's size, the inks in the order they are laid and their names, and the JSON text |
 | `survey.rs` | A palette survey: Wu's quantiser in integers, each pixel counted to its nearest colour, and the accents or more inks chosen from it |
@@ -615,7 +616,7 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 | `raster.rs` | The two picture types: `Rgb`, three bytes a pixel, and `Grey`, one byte a pixel |
 | `netpbm.rs` | Writing pictures as binary PPM and PGM, and reading a PGM back as a grid |
 | `path.rs` | A loop's cubics as SVG path data, in integers once rounded |
-| `trace.rs` | One grid traced, a subpath for each loop kept; a grid's loops found once and traced again at a coarser tracing, for the search; and the trace's layers written as compact JSON |
+| `trace.rs` | One grid traced, a subpath for each loop kept; a grid's loops found once and traced again at a coarser tracing, for the search; and the `Trace`, which only the curve stage makes or `Trace::from_json` reads in form, written as compact JSON |
 | `error.rs` | `Error`: bad settings, an original that can't be read, a picture to score that can't be, a trace or a grid that can't be, a run past its work limits, a size or layer asked for that isn't there, or a search with no trace within its budget |
 
 The library does no input or output of its own: `pixels` takes the original's bytes and the parsed settings, and

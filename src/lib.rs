@@ -1,14 +1,14 @@
 //! kento traces a scanned artwork into flat vector shapes, and gives the same bytes on every machine.
 //!
 //! It takes the settings, JSON that names the inks, the sizes to work at and how closely to trace, and the bytes of
-//! a JPEG or PNG original. [`trace()`] gives the trace: one line of JSON with a layer for each ink, each layer an
-//! SVG path filled even-odd. [`svg::svg`] writes a trace as an SVG document. The repository's
-//! `schema/settings.schema.json` and `schema/trace.schema.json` define both forms of JSON.
+//! a JPEG or PNG original. [`trace()`] gives the [`Trace`]: a layer for each ink, each layer an SVG path filled
+//! even-odd, which [`Trace::to_json`] writes as one line of JSON. [`svg::svg`] writes a trace as an SVG document.
+//! The repository's `schema/settings.schema.json` and `schema/trace.schema.json` define both forms of JSON.
 //!
 //! ```no_run
 //! let settings = kento::settings::parse(&std::fs::read_to_string("settings.json")?)?;
 //! let trace = kento::trace(std::fs::read("original.jpg")?, &settings)?;
-//! std::fs::write("trace.svg", kento::svg::svg(trace.as_bytes())?)?;
+//! std::fs::write("trace.svg", kento::svg::svg(&trace))?;
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
@@ -18,8 +18,8 @@
 //!
 //! - [`pixels`] decodes the original ([`decode`]), rectifies it, and sorts it into the ink grid, and the line and
 //!   the spray if the settings ask for them.
-//! - [`curves`] traces those grids: it finds each layer's loops, fits cubics to them, and writes the layers as
-//!   JSON.
+//! - [`curves_from`] traces those [`Grids`]: it finds each layer's loops, fits cubics to them, and gives the
+//!   layers as a [`Trace`]. [`curves`] traces them from the files `kento pixels` writes.
 //!
 //! Beside them are the measures that guide a choice of settings: [`picture`], the original rectified and resized
 //! to any size, the reference a trace is measured against; [`score()`], how far a trace is from it; [`survey()`],
@@ -62,30 +62,75 @@ pub mod trace;
 pub(crate) mod window;
 
 pub use error::Error;
-pub use raster::Rgb;
+pub use raster::{Grey, Rgb};
 pub use settings::Settings;
+pub use trace::Trace;
 
 /// One file the pixel stage writes: its name and its bytes.
 pub type File = (String, Vec<u8>);
+
+/// The grids the pixel stage makes and the curve stage traces.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Grids {
+    /// Each block's ink, as its place in the settings' `inks`, at the size of `blocks`: `blocks.pgm`.
+    pub blocks: Grey,
+    /// The line, 1 where it is and 0 elsewhere, at the size of `key`, if the settings ask for one: `line.pgm`.
+    pub line: Option<Grey>,
+    /// The spray, as the line is: `spray.pgm`.
+    pub spray: Option<Grey>,
+}
+
+impl Grids {
+    /// The ink grid alone; set `line` and `spray` to add them.
+    pub fn new(blocks: Grey) -> Grids {
+        Grids {
+            blocks,
+            line: None,
+            spray: None,
+        }
+    }
+}
 
 /// What the pixel stage made of one original.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Pixels {
-    /// The files a caller reads: `blocks.pgm`, each pixel's ink, and `line.pgm` and `spray.pgm` when the settings
-    /// ask for them.
-    pub outputs: Vec<File>,
+    /// The grids, which [`curves_from`] traces.
+    pub grids: Grids,
     /// Every intermediate picture, numbered in the order they are made, for comparing two machines' output. Empty
     /// when the stages were skipped.
     pub stages: Vec<File>,
+    /// The last ink's place, the largest value `blocks.pgm` gives.
+    last: u8,
+}
+
+impl Pixels {
+    /// The grids as the files `kento pixels` writes, binary PGMs: `blocks.pgm`, its largest value the last ink's
+    /// place, then `line.pgm` and `spray.pgm`, whose largest value is 1, when they were made.
+    pub fn files(&self) -> Vec<File> {
+        let Grids {
+            blocks,
+            line,
+            spray,
+        } = &self.grids;
+        let mut files = vec![("blocks.pgm".to_string(), netpbm::pgm_of(blocks, self.last))];
+        for (name, mask) in [("line.pgm", line), ("spray.pgm", spray)] {
+            files.extend(
+                mask.as_ref()
+                    .map(|m| (name.to_string(), netpbm::pgm_of(m, 1))),
+            );
+        }
+        files
+    }
 }
 
 /// What the curve stage made of the grids.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct Curved {
-    /// The trace's text.
-    pub trace: String,
+    /// The trace.
+    pub trace: Trace,
     /// What the fitter made on the way, as text, numbered in the order it is made: each layer's loops (`1-`), their
     /// sharp corners (`2-`) and their cubics (`3-`), a file a layer, named by the layer's place in the trace and its
     /// name, and a line a loop in each. Empty when the stages were skipped.
@@ -158,25 +203,28 @@ pub fn pixels(original: Vec<u8>, settings: &Settings, keep: Stages) -> Result<Pi
         }
         made.grid
     };
-    let mut outputs = vec![("blocks.pgm".to_string(), netpbm::pgm_of(&grid, most))];
+    let mut grids = Grids::new(grid);
     // The line and the spray, found in the key's grey: the spray is kept over the final ink grid.
     if let Some(grey) = key_grey {
-        let found = key::found(grey, settings, &grid, keep);
-        outputs.extend(found.outputs);
+        let found = key::found(grey, settings, &grids.blocks, keep);
+        (grids.line, grids.spray) = (found.line, found.spray);
         stages.extend(found.stages);
     }
-    Ok(Pixels { outputs, stages })
+    Ok(Pixels {
+        grids,
+        stages,
+        last: most,
+    })
 }
 
-/// A grid read from the bytes of `name`, refused unless it is `width` × `height` with no pixel over `most`.
+/// The grid `read`, named `name`, refused unless it is `width` × `height` with no pixel over `most`.
 fn grid(
     name: &str,
-    bytes: Vec<u8>,
+    read: Grey,
     [width, height]: [u32; 2],
     most: u8,
     holds: &str,
-) -> Result<raster::Grey, Error> {
-    let (read, _) = netpbm::read_pgm(name, bytes)?;
+) -> Result<Grey, Error> {
     if (read.width, read.height) != (width, height) {
         return Err(Error::Grid(format!(
             "{name}: it is {} × {}, and the settings give {width} × {height}",
@@ -211,13 +259,58 @@ pub fn curves(
     timed: bool,
 ) -> Result<Curved, Error> {
     settings::check(settings)?;
-    curves_within(settings, file, keep, timed, fit::Allowance::run())
+    curves_within(settings, read(file), keep, timed, fit::Allowance::run())
+}
+
+/// The curve stage on the grids given, as [`curves`] traces the grids its files hold: each is checked as `curves`
+/// checks it, and the same grids give the same trace. A grid the settings don't trace is left unread.
+///
+/// # Errors
+///
+/// `Error::Settings` if the settings fail [`settings::check`] or lack `curves`, `names`, inks or `blocks`;
+/// `Error::Grid` if a grid the settings trace isn't given, or isn't the one the settings describe; `Error::Work`
+/// if the run would pass a work limit.
+pub fn curves_from(
+    settings: &Settings,
+    grids: Grids,
+    keep: Stages,
+    timed: bool,
+) -> Result<Curved, Error> {
+    settings::check(settings)?;
+    curves_within(settings, given(grids), keep, timed, fit::Allowance::run())
+}
+
+/// Each grid the curve stage asks for, by its file's name, read from the bytes `file` gives, and named by the file
+/// in a refusal.
+fn read(
+    mut file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
+) -> impl FnMut(&str) -> Result<(Grey, String), Error> {
+    move |name| Ok((netpbm::read_pgm(name, file(name)?)?.0, name.to_string()))
+}
+
+/// Each grid the curve stage asks for, by its file's name, moved out of `grids`, and named by its field in a
+/// refusal.
+fn given(grids: Grids) -> impl FnMut(&str) -> Result<(Grey, String), Error> {
+    let (mut blocks, mut line, mut spray) = (Some(grids.blocks), grids.line, grids.spray);
+    move |name| {
+        let (grid, field) = match name {
+            "blocks.pgm" => (blocks.take(), "grids.blocks"),
+            "line.pgm" => (line.take(), "grids.line"),
+            _ => (spray.take(), "grids.spray"),
+        };
+        let grid = grid.ok_or_else(|| {
+            Error::Grid(format!(
+                "{field}: none was given, and the settings trace it"
+            ))
+        })?;
+        Ok((grid, field.to_string()))
+    }
 }
 
 /// `curves` within `allowed`, which the tests make small.
 fn curves_within(
     settings: &Settings,
-    file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
+    file: impl FnMut(&str) -> Result<(Grey, String), Error>,
     keep: Stages,
     timed: bool,
     allowed: fit::Allowance,
@@ -251,7 +344,7 @@ fn curves_within(
         Ok(())
     })?;
     Ok(Curved {
-        trace: trace::document(frame.width, frame.height, &layers),
+        trace: frame.trace(layers),
         stages,
         effort,
     })
@@ -271,8 +364,8 @@ pub const HALVINGS: usize = 7;
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct Searched {
-    /// The trace's text.
-    pub trace: String,
+    /// The trace.
+    pub trace: Trace,
     /// The coarseness it was traced at, over the settings' own `curves.coarseness`.
     pub by: f64,
 }
@@ -300,13 +393,13 @@ pub fn search(
     finest: f64,
 ) -> Result<Searched, Error> {
     settings::check(settings)?;
-    search_within(settings, file, budget, finest, fit::Allowance::run())
+    search_within(settings, read(file), budget, finest, fit::Allowance::run())
 }
 
 /// `search` with each try, and finding the loops, within `allowed`, which the tests make small.
 fn search_within(
     settings: &Settings,
-    file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
+    file: impl FnMut(&str) -> Result<(Grey, String), Error>,
     budget: u64,
     finest: f64,
     allowed: fit::Allowance,
@@ -328,7 +421,7 @@ fn search_within(
     let first = kept.tried(lo, allowed)?;
     if weight(&first) <= budget {
         return Ok(Searched {
-            trace: kept.document(&first),
+            trace: kept.document(first),
             by: lo,
         });
     }
@@ -345,7 +438,7 @@ fn search_within(
         }
     }
     Ok(Searched {
-        trace: kept.document(&best),
+        trace: kept.document(best),
         by,
     })
 }
@@ -367,7 +460,7 @@ impl<'a> Kept<'a> {
     /// `COARSEST` times it, found within `allowed`.
     fn find(
         settings: &'a Settings,
-        file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
+        file: impl FnMut(&str) -> Result<(Grey, String), Error>,
         finest: f64,
         allowed: fit::Allowance,
     ) -> Result<Kept<'a>, Error> {
@@ -437,8 +530,8 @@ impl<'a> Kept<'a> {
         Ok(layers)
     }
 
-    fn document(&self, layers: &[trace::Layer]) -> String {
-        trace::document(self.frame.width, self.frame.height, layers)
+    fn document(&self, layers: Vec<trace::Layer>) -> Trace {
+        self.frame.trace(layers)
     }
 }
 
@@ -492,6 +585,15 @@ impl Frame {
         Frame {
             width: u64::from(settings.frame[0]) * scale,
             height: u64::from(settings.frame[1]) * scale,
+        }
+    }
+
+    /// The trace of these layers, the paper first, in this frame.
+    fn trace(self, layers: Vec<trace::Layer>) -> Trace {
+        Trace {
+            width: self.width,
+            height: self.height,
+            layers,
         }
     }
 
@@ -569,16 +671,17 @@ fn each_layer<'a>(
     settings: &'a Settings,
     curves: &'a settings::Curves,
     names: &[String],
-    mut file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
-    mut layer: impl FnMut(Layered<'a>, &raster::Grey) -> Result<(), Error>,
+    mut file: impl FnMut(&str) -> Result<(Grey, String), Error>,
+    mut layer: impl FnMut(Layered<'a>, &Grey) -> Result<(), Error>,
 ) -> Result<(), Error> {
     // `curves` and `search` have asked for it before the paper's ink is read
     let b = sortable(settings)?;
     let last = (settings.inks.len() - 1) as u8;
     {
+        let (read, name) = file("blocks.pgm")?;
         let blocks = grid(
-            "blocks.pgm",
-            file("blocks.pgm")?,
+            &name,
+            read,
             [b.width, b.height],
             last,
             &format!("the last of the {} inks is {last}", settings.inks.len()),
@@ -604,13 +707,8 @@ fn each_layer<'a>(
         };
         // `settings::check` refuses a line or a spray without a key
         let key = settings.key.as_ref().expect("a line or a spray has a key");
-        let mask = grid(
-            mask_name,
-            file(mask_name)?,
-            [key.width, key.height],
-            1,
-            "a mask is 0 or 1",
-        )?;
+        let (read, named) = file(mask_name)?;
+        let mask = grid(&named, read, [key.width, key.height], 1, "a mask is 0 or 1")?;
         let this = Layered {
             name: name.to_string(),
             fill: over.fill.hex(),
@@ -764,7 +862,7 @@ pub fn traced(
     if let Some(there) = line {
         draw::size_checked("the line's size", [there.width, there.height])?;
     }
-    let drawn = match draw::drawn(trace, Some(frame), None)? {
+    let drawn = match draw::drawn_json(trace, Some(frame), None)? {
         draw::Picture::Colour(drawn) => drawn,
         draw::Picture::Mask(_) => unreachable!("a trace without a mask is drawn in colour"),
     };
@@ -1133,25 +1231,21 @@ pub fn starter_inks(
     starter::chosen(&found)
 }
 
-/// Both stages on one original: the trace `curves` makes of the grids `pixels` makes, which are handed over in
+/// Both stages on one original: the trace `curves_from` makes of the grids `pixels` makes, which are handed over in
 /// memory and never written. The settings must have `curves`, and are looked at before the original is decoded.
 /// The bytes of the original are taken, as `pixels` takes them. The pixel stage makes every grid before the first is
 /// traced, so the masks are held while the ink grid is, which `curves` from a folder avoids.
 ///
 /// # Errors
 ///
-/// As [`pixels`] and [`curves`] give them.
-pub fn trace(original: Vec<u8>, settings: &Settings) -> Result<String, Error> {
+/// As [`pixels`] and [`curves_from`] give them.
+pub fn trace(original: Vec<u8>, settings: &Settings) -> Result<Trace, Error> {
     settings::check(settings)?;
     traceable(settings)?;
-    let mut grids = pixels(original, settings, Stages::Skipped)?.outputs;
-    // each grid is moved out when it is asked for, so it is freed once read
-    let file = |name: &str| match grids.iter().position(|(n, _)| n == name) {
-        Some(at) => Ok(grids.swap_remove(at).1),
-        // `settings::check` refuses a curves.line or a curves.spray the pixel stage isn't asked to make
-        None => Err(Error::Grid(format!("{name}: the pixel stage made none"))),
-    };
-    Ok(curves(settings, file, Stages::Skipped, false)?.trace)
+    // each grid is moved out when it is asked for, so it is freed once traced; `settings::check` refuses a
+    // curves.line or a curves.spray the pixel stage isn't asked to make
+    let grids = pixels(original, settings, Stages::Skipped)?.grids;
+    Ok(curves_from(settings, grids, Stages::Skipped, false)?.trace)
 }
 
 /// A layer's stages as files, named by its place in the trace, the paper being 0, and its name; none if they
@@ -1193,6 +1287,37 @@ mod curve_tests {
         ]
     }
 
+    #[test]
+    fn grids_given_are_checked_and_traced_as_their_files_are() {
+        let settings = settings::parse(SETTINGS).unwrap();
+        let files = grids();
+        let bytes = |name: &str| Ok(files.iter().find(|(n, _)| n == name).unwrap().1.clone());
+        let read = |name: &str| netpbm::read_pgm(name, bytes(name).unwrap()).unwrap().0;
+        let mut given = Grids::new(read("blocks.pgm"));
+        given.line = Some(read("line.pgm"));
+        let traced = |given: &Grids| curves_from(&settings, given.clone(), Stages::Skipped, false);
+        assert_eq!(
+            traced(&given).unwrap_err(),
+            Error::Grid("grids.spray: none was given, and the settings trace it".into())
+        );
+        given.spray = Some(read("spray.pgm"));
+        let from_files = curves(&settings, bytes, Stages::Kept, false).unwrap();
+        let from_grids = curves_from(&settings, given.clone(), Stages::Kept, false).unwrap();
+        assert_eq!(from_grids.trace, from_files.trace);
+        assert_eq!(from_grids.stages, from_files.stages);
+        given.blocks = Grey::of(2, 2, vec![0; 4]);
+        assert_eq!(
+            traced(&given).unwrap_err(),
+            Error::Grid("grids.blocks: it is 2 × 2, and the settings give 3 × 2".into())
+        );
+        given.blocks = read("blocks.pgm");
+        given.line = Some(Grey::of(4, 3, vec![2; 12]));
+        assert_eq!(
+            traced(&given).unwrap_err(),
+            Error::Grid("grids.line: it holds a pixel of 2, and a mask is 0 or 1".into())
+        );
+    }
+
     /// The curve stage on `grids`, and the names it asked for, in order.
     fn ran(grids: &[File], settings: &str) -> (Result<String, Error>, Vec<String>) {
         let mut asked = Vec::new();
@@ -1205,7 +1330,7 @@ mod curve_tests {
                 .ok_or_else(|| Error::Grid(format!("{name}: there is none")))
         };
         let settings = settings::parse(settings).unwrap();
-        let made = curves(&settings, file, Stages::Skipped, false).map(|made| made.trace);
+        let made = curves(&settings, file, Stages::Skipped, false).map(|made| made.trace.to_json());
         (made, asked)
     }
 
@@ -1543,6 +1668,13 @@ mod tests {
                 Box::new(move |s| curves(s, no_grid, Stages::Skipped, false).map(drop)),
             ),
             (
+                "curves_from",
+                Box::new(move |s| {
+                    let grids = Grids::new(Grey::of(1, 1, vec![0]));
+                    curves_from(s, grids, Stages::Skipped, false).map(drop)
+                }),
+            ),
+            (
                 "search",
                 Box::new(move |s| search(s, no_grid, 1000, FINEST).map(drop)),
             ),
@@ -1691,8 +1823,8 @@ mod tests {
         .unwrap();
         let kept = pixels(original.to_vec(), &settings, Stages::Kept).unwrap();
         let skipped = pixels(original.to_vec(), &settings, Stages::Skipped).unwrap();
-        assert_eq!(kept.outputs, skipped.outputs);
-        assert_eq!(kept.outputs.len(), 3);
+        assert_eq!(kept.files(), skipped.files());
+        assert_eq!(kept.files().len(), 3);
         // the three pictures before sorting, the key's size, five from sorting and six from the key
         assert_eq!(kept.stages.len(), 15);
         assert!(skipped.stages.is_empty());
@@ -1791,12 +1923,13 @@ mod tests {
         let settings = settings::parse(TRACED).unwrap();
         let grids = pixels(original.to_vec(), &settings, Stages::Skipped)
             .unwrap()
-            .outputs;
+            .files();
         let file = |name: &str| Ok(grids.iter().find(|(n, _)| n == name).unwrap().1.clone());
         let two = curves(&settings, file, Stages::Skipped, false)
             .unwrap()
-            .trace;
-        assert_eq!(trace(original.to_vec(), &settings).unwrap(), two);
+            .trace
+            .to_json();
+        assert_eq!(trace(original.to_vec(), &settings).unwrap().to_json(), two);
         assert!(two.contains(r#"{"name":"line","#) && two.contains(r#"{"name":"spray","#));
     }
 
@@ -1813,11 +1946,12 @@ mod tests {
         let sorting = settings::parse(TRACED).unwrap();
         let grids = pixels(original.to_vec(), &sorting, Stages::Skipped)
             .unwrap()
-            .outputs;
+            .files();
         let file = |name: &str| Ok(grids.iter().find(|(n, _)| n == name).unwrap().1.clone());
         curves(settings, file, Stages::Skipped, false)
             .unwrap()
             .trace
+            .to_json()
     }
 
     #[test]
@@ -1891,11 +2025,15 @@ mod tests {
             Stages::Skipped,
         )
         .unwrap()
-        .outputs
+        .files()
     }
 
-    fn files(grids: &[File]) -> impl FnMut(&str) -> Result<Vec<u8>, Error> + '_ {
+    fn bytes(grids: &[File]) -> impl FnMut(&str) -> Result<Vec<u8>, Error> + Copy + '_ {
         |name: &str| Ok(grids.iter().find(|(n, _)| n == name).unwrap().1.clone())
+    }
+
+    fn files(grids: &[File]) -> impl FnMut(&str) -> Result<(Grey, String), Error> + '_ {
+        read(bytes(grids))
     }
 
     /// `settings` `by` times as coarse, as comic-spec's `coarser` makes them.
@@ -1937,12 +2075,12 @@ mod tests {
                 let alone = lone(&settings, &grids, by, fit::Allowance::run())
                     .unwrap()
                     .trace;
-                assert_eq!(kept.document(&tried), alone, "{c0} × {by}");
                 assert_eq!(
                     trace::document_len(kept.frame.width, kept.frame.height, &tried),
-                    alone.len() as u64
+                    alone.to_json().len() as u64
                 );
-                traces.push(alone);
+                assert_eq!(kept.document(tried), alone, "{c0} × {by}");
+                traces.push(alone.to_json());
             }
             // the tries differ, so the coarseness reaches every layer's fit and areas
             traces.sort();
@@ -1958,7 +2096,7 @@ mod tests {
         let kept = Kept::find(&settings, files(&grids), 0.25, fit::Allowance::run()).unwrap();
         for by in [8.0, 0.25] {
             let whole = lone(&settings, &grids, by, fit::Allowance::run()).unwrap();
-            let trace: serde_json::Value = serde_json::from_str(&whole.trace).unwrap();
+            let trace: serde_json::Value = serde_json::from_str(&whole.trace.to_json()).unwrap();
             let spent = fit::Allowance {
                 visits: whole
                     .effort
@@ -1986,7 +2124,7 @@ mod tests {
                     ..spent
                 },
             ];
-            let tried = |allowed| kept.tried(by, allowed).map(|layers| kept.document(&layers));
+            let tried = |allowed| kept.tried(by, allowed).map(|layers| kept.document(layers));
             assert_eq!(tried(spent).unwrap(), whole.trace, "{by}");
             for allowed in less {
                 let alone = lone(&settings, &grids, by, allowed)
@@ -2008,6 +2146,7 @@ mod tests {
             lone(settings, grids, by, fit::Allowance::run())
                 .unwrap()
                 .trace
+                .to_json()
         };
         let fits = |text: &String| text.len() as u64 <= budget;
         let (mut lo, mut hi) = (finest, 8.0);
@@ -2040,6 +2179,7 @@ mod tests {
             lone(&settings, &grids, by, fit::Allowance::run())
                 .unwrap()
                 .trace
+                .to_json()
                 .len() as u64
         };
         let (coarsest, finest) = (weight(8.0), weight(0.25));
@@ -2053,13 +2193,13 @@ mod tests {
             (coarsest, 0.25),
             (coarsest - 1, 0.25),
         ] {
-            let searched = search(&settings, files(&grids), budget, from);
+            let searched = search(&settings, bytes(&grids), budget, from);
             match within(&settings, &grids, budget, from) {
                 Some((trace, by)) => {
                     let searched = searched.unwrap();
                     means += usize::from(![from, 8.0].contains(&by));
                     assert_eq!(
-                        (searched.trace, searched.by.to_bits()),
+                        (searched.trace.to_json(), searched.by.to_bits()),
                         (trace, by.to_bits()),
                         "{budget}"
                     );
@@ -2076,7 +2216,7 @@ mod tests {
         assert!(means >= 2, "{means}");
         // the finest fits, so it is what is found
         assert_eq!(
-            search(&settings, files(&grids), finest, 0.25).unwrap().by,
+            search(&settings, bytes(&grids), finest, 0.25).unwrap().by,
             0.25
         );
     }
@@ -2086,7 +2226,7 @@ mod tests {
         let grids = crop_grids();
         let settings = searching(1.0);
         for finest in [0.0, -1.0, 0.000_999, 1e-170, 8.5, f64::NAN] {
-            let said = search(&settings, files(&grids), 1 << 30, finest)
+            let said = search(&settings, bytes(&grids), 1 << 30, finest)
                 .unwrap_err()
                 .to_string();
             assert!(
@@ -2096,7 +2236,7 @@ mod tests {
         }
         for finest in [FINEST, 8.0] {
             assert_eq!(
-                search(&settings, files(&grids), 1 << 30, finest)
+                search(&settings, bytes(&grids), 1 << 30, finest)
                     .unwrap()
                     .by,
                 finest
@@ -2149,13 +2289,13 @@ mod tests {
         let settings = settings::parse(TRACED).unwrap();
         let grids = pixels(original.to_vec(), &settings, Stages::Skipped)
             .unwrap()
-            .outputs;
+            .files();
         let file = |name: &str| Ok(grids.iter().find(|(n, _)| n == name).unwrap().1.clone());
-        let run = |keep, allowed| curves_within(&settings, file, keep, false, allowed);
+        let run = |keep, allowed| curves_within(&settings, read(file), keep, false, allowed);
         let refusal = |keep, allowed| run(keep, allowed).unwrap_err().to_string();
         let whole = run(Stages::Kept, fit::Allowance::unlimited()).unwrap();
         // what the run spends: its fit, its points, its path data (the paper's is not fitted) and its stage text
-        let trace: serde_json::Value = serde_json::from_str(&whole.trace).unwrap();
+        let trace: serde_json::Value = serde_json::from_str(&whole.trace.to_json()).unwrap();
         let layers = trace["layers"].as_array().unwrap();
         let spent = fit::Allowance {
             visits: whole
