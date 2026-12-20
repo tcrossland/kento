@@ -395,6 +395,17 @@ are under 0.03, nine in ten under 0.2 and 99 in 100 under 0.56: the typical erro
 and about one pixel in a hundred is white. The picture adds a byte a pixel to the score's memory, and its PGM
 another while it is written.
 
+With `--picture`, a tracer's rendered output is scored against the original in place of a trace: an SVG, say,
+rendered at the frame's size. The frame and the focus boxes are checked first, then `traced_picture` reads the
+picture as an original is read, through `decode` and its limits: a PNG or JPEG, its file at most 512 MiB, its sides
+and pixels checked from its header. Once decoded, it is refused if any pixel isn't opaque (`decode::decode_opaque`),
+since what lies behind it is unknown, and unless it is the frame's size. All of this comes before the original is
+read, its refusals of kind `picture`. Its pixels then stand where a trace's drawing would, so `--diff` works with
+it, and it has no `line`. Its decoding comes before the original's and is bounded as the original's is, so a
+picture's score takes no more memory than the original's decoding allows. On the `png-line-spray` fixture,
+`rsvg-convert` 2.63.5's drawing of `trace-1.json`'s SVG scores 0.0016 above the trace's own `colour` and 0.00003
+above its `structure`, and the same `accents`.
+
 On the curve fixtures kento's scores match ImageMagick's `compare` (RMSE in Lab, DSSIM, and comic-spec's accents
 and line sums) on the same two pictures to the precision comic-spec prints, but for two that differ by 0.01.
 
@@ -602,7 +613,7 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 | `netpbm.rs` | Writing pictures as binary PPM and PGM, and reading a PGM back as a grid |
 | `path.rs` | A loop's cubics as SVG path data, in integers once rounded |
 | `trace.rs` | One grid traced, a subpath for each loop kept; a grid's loops found once and traced again at a coarser tracing, for the search; and the trace's layers written as compact JSON |
-| `error.rs` | `Error`: bad settings, an original that can't be read, a trace or a grid that can't be, a run past its work limits, a size or layer asked for that isn't there, or a search with no trace within its budget |
+| `error.rs` | `Error`: bad settings, an original that can't be read, a picture to score that can't be, a trace or a grid that can't be, a run past its work limits, a size or layer asked for that isn't there, or a search with no trace within its budget |
 
 The library does no input or output of its own: `pixels` takes the original's bytes and the parsed settings, and
 returns named files, `curves` is handed a function that gives a grid's bytes by its name, and returns the trace and
@@ -683,7 +694,7 @@ one try frees for the next.
 | Exit code | Meaning |
 |---|---|
 | 0 | Success: the files were written, or the help or the version was printed |
-| 1 | Bad settings, a size asked for that is out of bounds or a layer that isn't there, an original, a trace or a grid that can't be read, a run past its work limits, a search with no trace within its budget, or a file that can't be written |
+| 1 | Bad settings, a size asked for that is out of bounds or a layer that isn't there, an original, a picture to score, a trace or a grid that can't be read, a run past its work limits, a search with no trace within its budget, or a file that can't be written |
 | 2 | A mistake on the command line, or `kento` with no arguments: it prints the usage and where to read more |
 
 ### Refusals as JSON
@@ -702,6 +713,7 @@ the reason without the usage. The keys come in the order below, and those a refu
 |---|---|---|
 | `settings` | The settings are bad | |
 | `original` | The original can't be decoded | |
+| `picture` | A picture given with `--picture` can't be decoded, isn't opaque, or isn't the frame's size | |
 | `trace` | A trace can't be read, or isn't in the schema's form | `trace`, the trace's path, when `score` was given several and the message begins with it; `layer`, when it is one layer's fill or path data; a bad name is quoted only in the message |
 | `grid` | A grid can't be read, or isn't the one the settings describe | |
 | `work` | A run would pass a work limit | `trace`, as for `trace`; `layer` (the curve stage's), `limit` (`visits`, `points`, `loop-points`, `trace-bytes`, `stage-bytes` or `draw-steps`) and `most`, the limit |

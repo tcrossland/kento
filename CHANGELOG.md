@@ -4,6 +4,14 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
+### Added
+
+- `kento score <settings.json> <original> --picture <drawn.png>` scores a tracer's rendered output, a PNG or JPEG at the frame's size with every pixel opaque, against the original as a trace is scored, `--diff` included.
+
+### Changed
+
+- The library's `Error` has a new variant, `Picture`, for a picture `--picture` can't score, so a `match` on it needs an arm. With `--errors json` its kind is `picture`.
+
 ## [0.6.0] - 2026-12-20
 
 ### Added

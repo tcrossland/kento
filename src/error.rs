@@ -14,6 +14,8 @@ pub enum Error {
     Settings(String),
     /// The original couldn't be decoded.
     Decode(String),
+    /// A picture given to be scored in place of a trace couldn't be decoded, isn't opaque, or isn't the frame's size.
+    Picture(String),
     /// A trace given to be drawn can't be read, or isn't in the form `schema/trace.schema.json` defines; `layer`
     /// when the refusal is about one layer, whose name is then valid and begins `why`.
     Trace {
@@ -113,6 +115,7 @@ impl Error {
         match self {
             Error::Settings(_) => "settings",
             Error::Decode(_) => "original",
+            Error::Picture(_) => "picture",
             Error::Trace { .. } => "trace",
             Error::Grid(_) => "grid",
             Error::Work { .. } => "work",
@@ -205,6 +208,7 @@ impl fmt::Display for Error {
         match self {
             Error::Settings(why) => write!(f, "settings: {why}"),
             Error::Decode(why) => write!(f, "original: {why}"),
+            Error::Picture(why) => write!(f, "picture: {why}"),
             Error::Trace { why, .. } => write!(f, "trace: {why}"),
             Error::Grid(why) => write!(f, "{why}"),
             Error::Work { why, .. } => write!(f, "work: {why}"),

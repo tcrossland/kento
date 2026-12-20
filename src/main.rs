@@ -28,6 +28,8 @@ usage: kento init <original> -o <settings.json> [--inks N]
        kento compare <a.json> <b.json> -o <picture.ppm> [--size WxH]
        kento score <settings.json> <original> [<trace.json>...]
                    [--line <line.pgm>] [--diff <picture.pgm>]
+       kento score <settings.json> <original> --picture <drawn.png>
+                   [--diff <picture.pgm>]
        kento survey <settings.json> <original> --colours N [--size WxH]
                     [--focus] [--accents N | --more N | --hues N]
        kento measure <settings.json> <original> [--size WxH]
@@ -164,10 +166,15 @@ when the settings have focus boxes, each 0 for the same picture. The original is
 read once, and nothing is printed if any trace is refused. With no trace, it
 scores the ink grid pixels sorts against the picture it was sorted from.
 
-  --line <line.pgm>     also score the trace's line layer against this line, as
-                        pixels writes it: kept, 1 at best, and stray
-  --diff <picture.pgm>  also write where the trace differs from the original,
-                        as a PGM at the frame's size; it takes one trace
+  --line <line.pgm>      also score the trace's line layer against this line,
+                         as pixels writes it: kept, 1 at best, and stray
+  --diff <picture.pgm>   also write where the trace differs from the original,
+                         as a PGM at the frame's size; it takes one trace or
+                         --picture
+  --picture <drawn.png>  score a tracer's rendered output in place of a trace:
+                         a PNG or JPEG at the frame's size, every pixel
+                         opaque. It takes no trace, and no --line, since it
+                         has no layers
 
 What each score means is under \"The scores\" in the README, and how each is
 made under \"Scoring a trace\" in docs/architecture.md.",
@@ -331,6 +338,7 @@ enum Asked {
         traces: Vec<PathBuf>,
         line: Option<PathBuf>,
         diff: Option<PathBuf>,
+        picture: Option<PathBuf>,
     },
     Survey {
         settings: PathBuf,
@@ -382,6 +390,8 @@ struct Parsed {
     line: Option<PathBuf>,
     /// The picture that followed `--diff`.
     diff: Option<PathBuf>,
+    /// The picture that followed `--picture`.
+    picture: Option<PathBuf>,
     /// The number that followed `--colours`.
     colours: Option<u32>,
     /// The number that followed `--accents`.
@@ -407,7 +417,7 @@ struct Takes {
     size: bool,
     /// Whether the command takes `--mask`.
     mask: bool,
-    /// Whether the command takes `--line` and `--diff`.
+    /// Whether the command takes `--line`, `--diff` and `--picture`.
     line: bool,
     /// Whether the command takes `--colours` and `--focus`.
     survey: bool,
@@ -431,7 +441,7 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
     let (mut paths, mut out, mut stages, mut work, mut size) =
         (Vec::new(), None, None, false, None);
     let (mut budget, mut finest, mut mask, mut line) = (None, None, None, None);
-    let mut diff = None;
+    let (mut diff, mut picture) = (None, None);
     let (mut colours, mut accents, mut more, mut focus) = (None, None, None, false);
     let mut hues = None;
     let mut inks = None;
@@ -489,6 +499,7 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
             }
             Some("--line") if takes.line => line = Some(value("--line", "mask")?),
             Some("--diff") if takes.line => diff = Some(value("--diff", "file")?),
+            Some("--picture") if takes.line => picture = Some(value("--picture", "picture")?),
             Some(option @ ("--colours" | "--accents" | "--more" | "--hues")) if takes.survey => {
                 let read = count_of(option, "colours", rest.next())?;
                 *match option {
@@ -517,6 +528,7 @@ fn parsed(args: &[OsString], out_is: &str, takes: Takes) -> Result<Parsed, Strin
         mask,
         line,
         diff,
+        picture,
         colours,
         accents,
         more,
@@ -838,6 +850,7 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 stages,
                 line,
                 diff,
+                picture,
                 ..
             } = parsed(
                 &args[1..],
@@ -861,10 +874,18 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 ));
             };
             let traces: Vec<PathBuf> = paths.collect();
+            if picture.is_some() && !traces.is_empty() {
+                return Err(
+                    "--picture is scored in place of a trace: give traces or a picture".into(),
+                );
+            }
+            if picture.is_some() && line.is_some() {
+                return Err("--line scores a trace's line layer, and a picture has none".into());
+            }
             if traces.is_empty() && line.is_some() {
                 return Err("--line scores a trace's line: give the trace".into());
             }
-            if traces.is_empty() && diff.is_some() {
+            if traces.is_empty() && picture.is_none() && diff.is_some() {
                 return Err("--diff shows where a trace differs: give the trace".into());
             }
             if traces.len() > 1 && diff.is_some() {
@@ -876,6 +897,7 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 traces,
                 line,
                 diff,
+                picture,
             })
         }
         Some("survey") => {
@@ -1265,28 +1287,44 @@ fn svg(trace: &Path, out: &Path) -> Result<(), Failed> {
     std::fs::write(out, written).map_err(|e| Failed::file(out, e))
 }
 
-/// Traces scored against their original, a line of JSON each in the order given, or without one the ink grid
-/// against its picture, as a line of JSON on standard output; with `diff`, where the one trace differs from its
-/// original, written there as a PGM. Every trace's form is checked before the original is read, the first is drawn
-/// before it is read too, and the original is decoded and rectified once. Nothing is written unless every trace is
-/// scored.
+/// Traces scored against their original, a line of JSON each in the order given, or a tracer's rendered output in
+/// place of one, or without either the ink grid against its picture, as a line of JSON on standard output; with
+/// `diff`, where the one trace or the picture differs from its original, written there as a PGM. Every trace's form
+/// is checked before the original is read, the first is drawn before it is read too, as the picture is decoded, and
+/// the original is decoded and rectified once. The frame and the focus boxes are checked before anything large is
+/// read. Nothing is written unless every trace is scored.
 fn score(
     settings: &Path,
     original: &Path,
     traces: &[PathBuf],
     diff: Option<&Path>,
     line: Option<&Path>,
+    picture: Option<&Path>,
 ) -> Result<(), Failed> {
     let settings = settings_at(settings)?;
-    let written = match traces {
-        [] => {
+    let written = match (traces, picture) {
+        ([], Some(picture)) => {
+            // before the picture and the original are read, which may be large
+            let frame = kento::picture_size(&settings, None)?;
+            kento::score::focus_checked(kento::focus_boxes(&settings), frame)?;
+            let drawn = kento::traced_picture(&settings, &read_at_most(picture, MOST_BYTES)?)?;
+            let original = read_at_most(original, MOST_BYTES)?;
+            match diff {
+                Some(out) => scored_with_difference(original, &settings, drawn, out)?,
+                None => vec![serde_json::to_string(&kento::score(
+                    original, &settings, drawn,
+                )?)],
+            }
+        }
+        ([], None) => {
             kento::sortable(&settings)?;
             let boxes = kento::focus_boxes(&settings);
             kento::score::focus_checked(boxes, settings.frame)?;
             let original = read_at_most(original, MOST_BYTES)?;
             vec![serde_json::to_string(&kento::mapped(original, &settings)?)]
         }
-        [first, rest @ ..] => {
+        // `asked` refuses a picture given with traces
+        ([first, rest @ ..], _) => {
             // before the traces and the original are read, which may be large
             let frame = kento::picture_size(&settings, None)?;
             let boxes = kento::focus_boxes(&settings);
@@ -1336,13 +1374,7 @@ fn score(
             let drawn = traced(first)?;
             let original = read_at_most(original, MOST_BYTES)?;
             match diff {
-                Some(out) => {
-                    let (scores, difference) =
-                        kento::score_and_difference(original, &settings, drawn)?;
-                    let bytes = kento::netpbm::pgm(&difference, 255);
-                    std::fs::write(out, bytes).map_err(|e| Failed::file(out, e))?;
-                    vec![serde_json::to_string(&scores)]
-                }
+                Some(out) => scored_with_difference(original, &settings, drawn, out)?,
                 None => {
                     let reference = kento::picture(original, &settings, None)?;
                     let mut written = vec![serde_json::to_string(&kento::scored_against(
@@ -1363,6 +1395,20 @@ fn score(
         println!("{}", line.expect("scores serialise"));
     }
     Ok(())
+}
+
+/// A trace or picture `drawn` scored against its original, as `score` prints it, and where they differ written to
+/// `out` as a PGM.
+fn scored_with_difference(
+    original: Vec<u8>,
+    settings: &kento::Settings,
+    drawn: kento::Traced,
+    out: &Path,
+) -> Result<Vec<serde_json::Result<String>>, Failed> {
+    let (scores, difference) = kento::score_and_difference(original, settings, drawn)?;
+    let bytes = kento::netpbm::pgm(&difference, 255);
+    std::fs::write(out, bytes).map_err(|e| Failed::file(out, e))?;
+    Ok(vec![serde_json::to_string(&scores)])
 }
 
 /// A first palette for the original, as a line of JSON on standard output.
@@ -1506,12 +1552,14 @@ fn main() -> ExitCode {
             traces,
             line,
             diff,
+            picture,
         }) => finished(score(
             &settings,
             &original,
             &traces,
             diff.as_deref(),
             line.as_deref(),
+            picture.as_deref(),
         )),
         Ok(Asked::Survey {
             settings,
@@ -1958,7 +2006,7 @@ mod tests {
     }
 
     #[test]
-    fn score_takes_settings_an_original_and_perhaps_traces_and_a_line() {
+    fn score_takes_settings_an_original_and_perhaps_traces_and_a_line_or_a_picture() {
         assert_eq!(
             asked(&args("score s.json o.jpg t.json --line l.pgm")),
             Ok(Asked::Score {
@@ -1967,6 +2015,7 @@ mod tests {
                 traces: vec!["t.json".into()],
                 line: Some("l.pgm".into()),
                 diff: None,
+                picture: None,
             })
         );
         assert_eq!(
@@ -1979,6 +2028,7 @@ mod tests {
                 traces: vec!["t.json".into(), "u.json".into(), "v.json".into()],
                 line: Some("l.pgm".into()),
                 diff: None,
+                picture: None,
             })
         );
         assert_eq!(
@@ -1989,6 +2039,7 @@ mod tests {
                 traces: vec![],
                 line: None,
                 diff: None,
+                picture: None,
             })
         );
         assert_eq!(
@@ -1999,6 +2050,18 @@ mod tests {
                 traces: vec!["t.json".into()],
                 line: None,
                 diff: Some("d.pgm".into()),
+                picture: None,
+            })
+        );
+        assert_eq!(
+            asked(&args("score s.json o.jpg --picture p.png --diff d.pgm")),
+            Ok(Asked::Score {
+                settings: "s.json".into(),
+                original: "o.jpg".into(),
+                traces: vec![],
+                line: None,
+                diff: Some("d.pgm".into()),
+                picture: Some("p.png".into()),
             })
         );
         for (line, said) in [
@@ -2038,9 +2101,25 @@ mod tests {
                 "score s.json o.jpg t.json --line",
                 "--line needs a mask (write ./-name for one whose name starts with -)",
             ),
+            (
+                "score s.json o.jpg t.json --picture p.png",
+                "--picture is scored in place of a trace: give traces or a picture",
+            ),
+            (
+                "score s.json o.jpg --picture p.png --line l.pgm",
+                "--line scores a trace's line layer, and a picture has none",
+            ),
+            (
+                "score s.json o.jpg --picture",
+                "--picture needs a picture (write ./-name for one whose name starts with -)",
+            ),
             // only score takes a line
             ("draw t.json -o d.ppm --line l.pgm", "unknown option --line"),
             ("draw t.json -o d.ppm --diff d.pgm", "unknown option --diff"),
+            (
+                "draw t.json -o d.ppm --picture p.png",
+                "unknown option --picture",
+            ),
         ] {
             assert_eq!(asked(&args(line)).unwrap_err(), said, "{line}");
         }

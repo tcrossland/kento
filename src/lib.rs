@@ -719,6 +719,26 @@ pub fn traced(
     Ok(Traced { drawn, line })
 }
 
+/// A tracer's rendered output, made ready to score against the original as `traced` makes a trace: a PNG or JPEG
+/// file, decoded as an original is, its limits included, and refused if any pixel isn't opaque
+/// (`decode::decode_opaque`) or unless it is the frame's size. It has no line layer, so it has no line score. It
+/// needs no original, so a picture that can't be scored is refused before one is read.
+pub fn traced_picture(settings: &Settings, picture: &[u8]) -> Result<Traced, Error> {
+    let frame = picture_size(settings, None)?;
+    score::focus_checked(focus_boxes(settings), frame)?;
+    let drawn = decode::decode_opaque(picture).map_err(|e| match e {
+        Error::Decode(why) => Error::Picture(why),
+        other => other,
+    })?;
+    if [drawn.width, drawn.height] != frame {
+        return Err(Error::Picture(format!(
+            "it is {} × {}: it must be the frame's size, {} × {}",
+            drawn.width, drawn.height, frame[0], frame[1]
+        )));
+    }
+    Ok(Traced { drawn, line: None })
+}
+
 /// A trace scored against the original it was traced from (`score::Scores`): the trace `traced` drew against the
 /// original rectified at the frame's size, as `picture` makes it. The bytes of the original are taken.
 pub fn score(
