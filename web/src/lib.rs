@@ -252,7 +252,10 @@ pub fn draw(
     let run = || {
         let bytes = match kento::draw::drawn(trace, size(width, height)?, mask.as_deref())? {
             Picture::Colour(rgb) => kento::netpbm::ppm(&rgb),
-            Picture::Mask(grey) => kento::netpbm::pgm(&grey, 255),
+            Picture::Mask(grey) => kento::netpbm::pgm(&grey, 255)?,
+            _ => Err(Error::Asked(
+                "the trace was drawn as a kind of picture the page can't show".into(),
+            ))?,
         };
         Ok(Made::written(bytes))
     };
@@ -317,14 +320,14 @@ pub fn score(
             Some(bytes) => {
                 let (mask, most) = kento::netpbm::read_pgm("the line", bytes)?;
                 let bits = mask
-                    .data
+                    .data()
                     .iter()
                     .map(|&v| u8::from(2 * u16::from(v) > u16::from(most)));
                 Some(kento::raster::Grey::new(
-                    mask.width,
-                    mask.height,
+                    mask.width(),
+                    mask.height(),
                     bits.collect(),
-                ))
+                )?)
             }
             None => None,
         };
@@ -335,7 +338,7 @@ pub fn score(
                 let (scores, difference) =
                     kento::score_and_difference(original, &settings, traced)?;
                 Made {
-                    out: Some(kento::netpbm::pgm(&difference, 255)),
+                    out: Some(kento::netpbm::pgm(&difference, 255)?),
                     files: Vec::new(),
                     line: Some(json(&scores)),
                 }

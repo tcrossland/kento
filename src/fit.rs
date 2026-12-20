@@ -775,7 +775,7 @@ mod tests {
             .iter()
             .flat_map(|row| row.chars().map(|c| u8::from(c == '#')))
             .collect();
-        Grey::new(rows[0].len() as u32, rows.len() as u32, data)
+        Grey::of(rows[0].len() as u32, rows.len() as u32, data)
     }
 
     /// A picture `size` square of the pixels whose middles are from `hole` to `r` from its middle.
@@ -787,7 +787,7 @@ mod tests {
                 u8::from(hole <= d && d <= r)
             })
             .collect();
-        Grey::new(size, size, data)
+        Grey::of(size, size, data)
     }
 
     /// The one loop of a picture's set pixels, as the middles of its edges.
@@ -871,7 +871,7 @@ mod tests {
                 u8::from(length(x - 100.0, (y - 60.0) * 2.0) < 80.0 + 6.0 * libm::sin(x / 5.0))
             })
             .collect();
-        let pts = only_loop(&Grey::new(200, 120, data));
+        let pts = only_loop(&Grey::of(200, 120, data));
         let curves = |tolerance| outline(&pts, tolerance, &[], 1.0).cubics.len();
         assert!(curves(4.0) < curves(0.7));
     }

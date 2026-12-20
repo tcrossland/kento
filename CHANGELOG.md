@@ -14,6 +14,13 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - The library's `Error` has a new variant, `Picture`, for a picture `--picture` can't score, so a `match` on it needs an arm. With `--errors json` its kind is `picture`.
 - The library checks settings again at every entry point, so settings changed after `settings::parse` are refused with `Error::Settings`; `settings::check` makes the same checks.
 - `Settings` and the structs inside it are `#[non_exhaustive]` and have a `Default`, so a caller builds one by parsing, or by `Default` and assignment.
+- **Breaking:** the library's `Rgb` and `Grey` hide their fields: read them with `width()`, `height()`, `data()` and `into_data()`. `Rgb::new` and `Grey::new` return a `Result`, refusing bytes that don't number the pixels, and so does `netpbm::pgm`, refusing a largest value of 0 or a pixel over it.
+- **Breaking:** helpers only kento itself uses are no longer public: in `score`, `scored`, `difference`, `mapped`, `line` and `Region::whole`; in `trace`, `document`, `paper` and `document_len`; `decode::decode_with` and `decode_opaque`; `starter::frame` and `survey_size`; `draw::drawn_layer`; `settings::within_size` and `within_sides`; `Error::trace` and `Error::layer`; `coarsened`; and `Rgb::at`.
+- **Breaking:** `Error`, `Limit`, `Choice`, `draw::Picture` and the library's result structs (`Pixels`, `Curved`, `Searched`, `score::Scores`, `score::Mapped`, `survey::Survey`, `measure::Measures`, `starter::Inks`, `draw::Compared` and `trace::Effort`) are `#[non_exhaustive]`: a `match` on an enum needs a wildcard arm, and the structs are made only by kento.
+
+### Fixed
+
+- The library refuses a trace drawn for one frame and then scored with settings of another, with `Error::Asked`, where it panicked. `score::focus_checked` refuses a frame over the size bounds, where focus boxes far out of reach could overflow its counts.
 
 ## [0.6.0] - 2026-12-20
 

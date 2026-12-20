@@ -11,6 +11,10 @@ use crate::draw::formed;
 use crate::error::Error;
 
 /// The trace whose JSON is `text` as an SVG document, ending in a newline.
+///
+/// # Errors
+///
+/// `Error::Trace` if the trace can't be read or isn't in form.
 pub fn svg(text: &[u8]) -> Result<String, Error> {
     let trace = formed(text)?;
     let around: usize = trace.layers.iter().map(|l| l.d.len() + 64).sum();

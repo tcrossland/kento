@@ -1257,7 +1257,10 @@ fn draw(
     let text = read_at_most(trace, MOST_TRACE_FILE)?;
     let bytes = match drawn(&text, size, mask)? {
         Picture::Colour(rgb) => kento::netpbm::ppm(&rgb),
-        Picture::Mask(grey) => kento::netpbm::pgm(&grey, 255),
+        Picture::Mask(grey) => kento::netpbm::pgm(&grey, 255)?,
+        _ => Err(Error::Asked(
+            "the trace was drawn as a kind of picture this command can't write".into(),
+        ))?,
     };
     std::fs::write(out, bytes).map_err(|e| Failed::file(out, e))
 }
@@ -1335,20 +1338,20 @@ fn score(
                     let name = path.display().to_string();
                     let (mask, most) = kento::netpbm::read_pgm(&name, bytes)?;
                     let bits = mask
-                        .data
+                        .data()
                         .iter()
                         .map(|&v| u8::from(2 * u16::from(v) > u16::from(most)));
                     Some(kento::raster::Grey::new(
-                        mask.width,
-                        mask.height,
+                        mask.width(),
+                        mask.height(),
                         bits.collect(),
-                    ))
+                    )?)
                 }
                 None => None,
             };
             // the line's own size, before any trace is read, so a refusal of it names no trace
             if let Some(there) = &line {
-                kento::draw::size_checked("the line's size", [there.width, there.height])?;
+                kento::draw::size_checked("the line's size", [there.width(), there.height()])?;
             }
             // with several traces, a refusal about one names it
             let about = |trace: &Path, error: kento::Error| match rest.is_empty() {
@@ -1406,7 +1409,7 @@ fn scored_with_difference(
     out: &Path,
 ) -> Result<Vec<serde_json::Result<String>>, Failed> {
     let (scores, difference) = kento::score_and_difference(original, settings, drawn)?;
-    let bytes = kento::netpbm::pgm(&difference, 255);
+    let bytes = kento::netpbm::pgm(&difference, 255)?;
     std::fs::write(out, bytes).map_err(|e| Failed::file(out, e))?;
     Ok(vec![serde_json::to_string(&scores)])
 }
@@ -1882,18 +1885,18 @@ mod tests {
 
     #[test]
     fn a_layers_work_is_a_line_of_json() {
-        let effort = kento::trace::Effort {
-            loops: 3,
-            longest: 120,
-            points: 200,
-            work: kento::trace::Work {
-                skeleton: 400,
-                fit: 9000,
-            },
-            times: kento::trace::Times {
-                corners: std::time::Duration::from_micros(1500),
-                fit: std::time::Duration::from_millis(25),
-            },
+        // `Effort` is non-exhaustive, so it is made from its default
+        let mut effort = kento::trace::Effort::default();
+        effort.loops = 3;
+        effort.longest = 120;
+        effort.points = 200;
+        effort.work = kento::trace::Work {
+            skeleton: 400,
+            fit: 9000,
+        };
+        effort.times = kento::trace::Times {
+            corners: std::time::Duration::from_micros(1500),
+            fit: std::time::Duration::from_millis(25),
         };
         assert_eq!(
             effort_line("sea", &effort),

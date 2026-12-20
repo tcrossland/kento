@@ -26,10 +26,11 @@ pub const MOST_BYTES: u64 = 512 * 1024 * 1024;
 
 /// Whether the JPEG decoder may use the platform's vector instructions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Simd {
+pub(crate) enum Simd {
     /// zune-jpeg may use AVX2 or NEON, as it picks at run time.
     On,
-    /// Scalar code alone.
+    /// Scalar code alone, which only the tests ask for.
+    #[cfg_attr(not(test), expect(dead_code))]
     Off,
 }
 
@@ -37,19 +38,24 @@ pub enum Simd {
 /// channel is dropped. The pixels are taken as they are stored: no colour profile is applied, and an EXIF
 /// orientation is not, as ImageMagick doesn't without being asked. A file longer than `MOST_BYTES` is refused, and
 /// one over `MOST_SIDE` a side or `MOST_PIXELS` in all is refused before its pixels are decoded.
+///
+/// # Errors
+///
+/// `Error::Decode` if the file is over `MOST_BYTES`, isn't a JPEG or PNG, is over `MOST_SIDE` a side or `MOST_PIXELS`
+/// in all, is cut short, or can't be decoded.
 pub fn decode(file: &[u8]) -> Result<Rgb, Error> {
     decode_with(file, Simd::On)
 }
 
 /// As `decode`, with the JPEG decoder's vector instructions on or off.
-pub fn decode_with(file: &[u8], simd: Simd) -> Result<Rgb, Error> {
+pub(crate) fn decode_with(file: &[u8], simd: Simd) -> Result<Rgb, Error> {
     decoded(file, simd, false)
 }
 
 /// As `decode`, but a picture with any pixel that isn't opaque is refused, since what lies behind it is unknown: a
 /// PNG's alpha channel, or the transparency (`tRNS`) the decoder makes one of, must be at its most everywhere. A
 /// JPEG has no alpha.
-pub fn decode_opaque(file: &[u8]) -> Result<Rgb, Error> {
+pub(crate) fn decode_opaque(file: &[u8]) -> Result<Rgb, Error> {
     decoded(file, Simd::On, true)
 }
 
@@ -99,7 +105,7 @@ fn jpeg(file: &[u8], simd: Simd) -> Result<Rgb, Error> {
             data.len()
         )));
     }
-    Ok(Rgb::new(width, height, data))
+    Ok(Rgb::of(width, height, data))
 }
 
 fn png(file: &[u8], opaque: bool) -> Result<Rgb, Error> {
@@ -118,7 +124,7 @@ fn png(file: &[u8], opaque: bool) -> Result<Rgb, Error> {
     }
     let picture = picture.into_rgb8();
     let (width, height) = picture.dimensions();
-    Ok(Rgb::new(width, height, picture.into_raw()))
+    Ok(Rgb::of(width, height, picture.into_raw()))
 }
 
 /// Whether every pixel of a decoded PNG is opaque: it has no alpha, or its alpha is at its most everywhere.

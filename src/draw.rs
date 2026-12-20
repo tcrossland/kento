@@ -79,6 +79,7 @@ pub(crate) struct Layer {
 
 /// What `drawn` made: the trace in colour, or one layer's coverage.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Picture {
     /// Every layer laid over the one below.
     Colour(Rgb),
@@ -88,6 +89,10 @@ pub enum Picture {
 
 /// Refused unless `size` has area and is at most `decode::MOST_SIDE` a side and `settings::MOST_SIZE_PIXELS` in
 /// all, as every size kento makes a picture at is.
+///
+/// # Errors
+///
+/// `Error::Asked` if it doesn't.
 pub fn size_checked(what: &str, [width, height]: [u32; 2]) -> Result<(), Error> {
     within_size(what, width, height).map_err(Error::Asked)
 }
@@ -95,13 +100,18 @@ pub fn size_checked(what: &str, [width, height]: [u32; 2]) -> Result<(), Error> 
 /// The trace whose JSON is `text` drawn at `size`, or at its own width and height in its units if none is given.
 /// With `mask`, the layer of that name alone, as its coverage from 0 to 255; without, every layer laid in turn over
 /// the one below, a channel at a time, by its coverage.
+///
+/// # Errors
+///
+/// `Error::Asked` if `size` is over its bounds, or the trace has no layer named `mask`; `Error::Trace` if the trace
+/// can't be read or isn't in form; `Error::Work` if drawing it would pass `MOST_DRAW_STEPS`.
 pub fn drawn(text: &[u8], size: Option<[u32; 2]>, mask: Option<&str>) -> Result<Picture, Error> {
     drawn_within(text, size, mask, MOST_DRAW_STEPS)
 }
 
 /// The layer named `name` alone, at `size`, as `drawn` draws it with a mask, or none if the trace has no layer of
 /// that name.
-pub fn drawn_layer(text: &[u8], size: [u32; 2], name: &str) -> Result<Option<Grey>, Error> {
+pub(crate) fn drawn_layer(text: &[u8], size: [u32; 2], name: &str) -> Result<Option<Grey>, Error> {
     match drawn_or_none(text, Some(size), Some((name, false)), MOST_DRAW_STEPS)? {
         Some(Picture::Mask(mask)) => Ok(Some(mask)),
         Some(Picture::Colour(_)) => unreachable!("a mask is drawn as one"),
@@ -156,7 +166,7 @@ fn drawn_or_none(
             }
             canvas.cover(layer)?;
             let coverage = canvas.coverage(|c| ((255 * c + FULL / 2) >> 17) as u8);
-            Ok(Some(Picture::Mask(Grey::new(size[0], size[1], coverage))))
+            Ok(Some(Picture::Mask(Grey::of(size[0], size[1], coverage))))
         }
         None => Ok(Some(Picture::Colour(
             coloured(&trace, &fills, size, most, most)?.0,
@@ -181,7 +191,7 @@ fn coloured(
         canvas.cover(layer)?;
         canvas.lay(&mut picture, fill)?;
     }
-    Ok((Rgb::new(size[0], size[1], picture), canvas.left))
+    Ok((Rgb::of(size[0], size[1], picture), canvas.left))
 }
 
 /// How far a pixel the two traces share is faded toward white in `compare`'s picture, as comic-spec's
@@ -202,6 +212,7 @@ fn faded() -> [u8; 256] {
 
 /// Two traces compared (`compare`).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Compared {
     /// The first trace, faded toward white where the second draws the same pixel, and `MARK` where it doesn't.
     pub picture: Rgb,
@@ -218,6 +229,10 @@ struct Changed {
 
 impl Compared {
     /// The pixels that differ and their share, as a line of JSON without a newline.
+    ///
+    /// # Panics
+    ///
+    /// Never: two numbers are always written as JSON, a share that isn't finite as `null`.
     pub fn line(&self) -> String {
         let pixels = u64::from(self.picture.width) * u64::from(self.picture.height);
         serde_json::to_string(&Changed {
@@ -234,6 +249,11 @@ impl Compared {
 /// anti-aliased edge's included: the same path data in the same inks draws the same pixels. Without a size, traces
 /// whose frames differ are refused, since one stretched over the other would differ everywhere. The two drawings
 /// share one run's `MOST_DRAW_STEPS`.
+///
+/// # Errors
+///
+/// `Error::Asked` if `size` is over its bounds, or none is given and the frames differ; `Error::Trace` if either trace
+/// can't be read or isn't in form; `Error::Work` if the two drawings would pass `MOST_DRAW_STEPS`.
 pub fn compare(a: &[u8], b: &[u8], size: Option<[u32; 2]>) -> Result<Compared, Error> {
     compare_within(a, b, size, MOST_DRAW_STEPS)
 }
@@ -283,7 +303,7 @@ fn compare_within(
         }
     }
     Ok(Compared {
-        picture: Rgb::new(size[0], size[1], picture),
+        picture: Rgb::of(size[0], size[1], picture),
         changed,
     })
 }
@@ -348,6 +368,10 @@ pub(crate) fn formed(text: &[u8]) -> Result<Trace, Error> {
 /// The trace whose JSON is `text` checked as `formed` checks it, and nothing kept: what `kento score` asks of each
 /// trace before it reads the original. What depends on the size it is drawn at is left for the drawing: a point
 /// too far from the canvas (`MOST_REACH`), and the drawing's steps (`MOST_DRAW_STEPS`).
+///
+/// # Errors
+///
+/// `Error::Trace` if the trace can't be read or isn't in form.
 pub fn checked(text: &[u8]) -> Result<(), Error> {
     formed(text).map(drop)
 }

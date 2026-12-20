@@ -46,7 +46,7 @@ pub fn cropped(picture: &Rgb, [x0, y0, x1, y1]: [u32; 4]) -> Result<Rgb, Error> 
         .flat_map(|y| &picture.data[y * row + left..y * row + right])
         .copied()
         .collect();
-    Ok(Rgb::new(x1 - x0, y1 - y0, data))
+    Ok(Rgb::of(x1 - x0, y1 - y0, data))
 }
 
 /// A percentage read to a hundredth: so many ten-thousandths of the whole.
@@ -69,7 +69,7 @@ pub fn levelled(picture: &Rgb, [black, white]: [f64; 2]) -> Rgb {
         })
         .collect();
     let data = picture.data.iter().map(|&v| table[v as usize]).collect();
-    Rgb::new(picture.width, picture.height, data)
+    Rgb::of(picture.width, picture.height, data)
 }
 
 /// `picture` with its colour scaled by `percent`, as ImageMagick's `-modulate 100,percent`, which works in HSL.
@@ -93,7 +93,7 @@ pub fn saturated(picture: &Rgb, percent: f64) -> Rgb {
             })
         })
         .collect();
-    Rgb::new(picture.width, picture.height, data)
+    Rgb::of(picture.width, picture.height, data)
 }
 
 /// The projective map from the unit square to a quadrilateral: `(s, t)` goes to `((a s + b t + c) / w,
@@ -197,7 +197,7 @@ pub fn squared(picture: &Rgb, corners: &Corners) -> Rgb {
             }
         }
     }
-    Rgb::new(width, height, data)
+    Rgb::of(width, height, data)
 }
 
 #[cfg(test)]
@@ -209,17 +209,17 @@ mod tests {
         let data = (0..height)
             .flat_map(|y| (0..width).flat_map(move |x| [x as u8, y as u8, (x + y) as u8]))
             .collect();
-        Rgb::new(width, height, data)
+        Rgb::of(width, height, data)
     }
 
     /// A grey picture, one value a pixel, a row at a time.
     fn grey(width: u32, values: &[u8]) -> Rgb {
         let data = values.iter().flat_map(|&v| [v, v, v]).collect();
-        Rgb::new(width, values.len() as u32 / width, data)
+        Rgb::of(width, values.len() as u32 / width, data)
     }
 
     fn one(pixel: [u8; 3]) -> Rgb {
-        Rgb::new(1, 1, pixel.to_vec())
+        Rgb::of(1, 1, pixel.to_vec())
     }
 
     fn corners(points: [[f64; 2]; 4], size: [u32; 2]) -> Corners {

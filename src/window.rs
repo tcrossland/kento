@@ -176,7 +176,7 @@ pub fn median(picture: Rgb, window: u32) -> Rgb {
             data[at * 3 + channel] = value;
         }
     }
-    Rgb::new(picture.width, picture.height, data)
+    Rgb::of(picture.width, picture.height, data)
 }
 
 /// The mode of each `window` × `window` neighbourhood of a grid of labels `0..labels`, edge labels repeated
@@ -198,7 +198,7 @@ pub fn mode(grid: &crate::raster::Grey, window: u32, labels: usize) -> crate::ra
         window as usize,
         &mut tally,
     );
-    crate::raster::Grey::new(grid.width, grid.height, data)
+    crate::raster::Grey::of(grid.width, grid.height, data)
 }
 
 /// `picture` with each channel the median of its 3 × 3 neighbourhood, edge pixels repeated beyond it: what
@@ -222,7 +222,7 @@ pub(crate) fn median3(picture: &Rgb) -> Rgb {
             }
         }
     }
-    Rgb::new(picture.width, picture.height, data)
+    Rgb::of(picture.width, picture.height, data)
 }
 
 /// The median of nine bytes, by Paeth's network of 19 exchanges.
@@ -356,9 +356,9 @@ mod tests {
     fn a_window_of_none_changes_nothing() {
         let plane = noise(20, 7, 256);
         assert_eq!(median_plane(&plane, 5, 4, 0), plane);
-        let picture = Rgb::new(2, 1, vec![1, 2, 3, 4, 5, 6]);
+        let picture = Rgb::of(2, 1, vec![1, 2, 3, 4, 5, 6]);
         assert_eq!(median(picture.clone(), 0), picture);
-        let grid = Grey::new(2, 1, vec![0, 1]);
+        let grid = Grey::of(2, 1, vec![0, 1]);
         assert_eq!(mode(&grid, 0, 2), grid);
     }
 
@@ -366,7 +366,7 @@ mod tests {
     fn each_channel_has_its_own_median() {
         // Red, green and blue each vary alone; a 3-wide window on a 3 × 1 row sees each pixel three times
         // down, so its median is of the columns {x−1, x, x+1} with the edges repeated.
-        let picture = Rgb::new(3, 1, vec![9, 0, 5, 1, 7, 5, 5, 3, 5]);
+        let picture = Rgb::of(3, 1, vec![9, 0, 5, 1, 7, 5, 5, 3, 5]);
         let got = median(picture, 3);
         // Red 9 1 5: the left sees {9, 9, 1}, the middle {9, 1, 5}, the right {1, 5, 5}; each three times.
         // Green 0 7 3: {0, 0, 7} → 0, {0, 7, 3} → 3, {7, 3, 3} → 3.
@@ -376,7 +376,7 @@ mod tests {
     #[test]
     fn the_median_of_three_is_the_windows_median() {
         for (seed, width, height) in [(1, 13, 9), (2, 1, 7), (3, 7, 1), (4, 2, 2), (5, 40, 33)] {
-            let picture = Rgb::new(
+            let picture = Rgb::of(
                 width,
                 height,
                 noise((width * height * 3) as usize, seed, 256),
@@ -389,7 +389,7 @@ mod tests {
     fn the_mode_is_the_most_frequent_label_and_the_lowest_wins_a_tie() {
         // The centre sees three each of 0, 1 and 2: a three-way tie, which the lowest, 0, wins, though the
         // centre's own label is 1.
-        let grid = Grey::new(3, 3, vec![0, 0, 0, 1, 1, 1, 2, 2, 2]);
+        let grid = Grey::of(3, 3, vec![0, 0, 0, 1, 1, 1, 2, 2, 2]);
         assert_eq!(mode(&grid, 3, 3).data[4], 0);
         // The top left sees rows {0, 0, 1} and columns {0, 0, 1}: 0 six times, 1 three times.
         assert_eq!(mode(&grid, 3, 3).data[0], 0);
@@ -400,7 +400,7 @@ mod tests {
 
     #[test]
     fn the_mode_of_a_flat_grid_is_the_grid() {
-        let grid = Grey::new(4, 3, vec![5; 12]);
+        let grid = Grey::of(4, 3, vec![5; 12]);
         assert_eq!(mode(&grid, 7, 6), grid);
     }
 
@@ -414,7 +414,7 @@ mod tests {
             (3, 2, 2),
             (2, 2, 1),
         ] {
-            let grid = Grey::new(
+            let grid = Grey::of(
                 w as u32,
                 h as u32,
                 noise(w * h, 11 + w as u32, labels as u32),

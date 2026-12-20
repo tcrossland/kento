@@ -38,6 +38,7 @@
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+#![warn(clippy::missing_errors_doc, clippy::missing_panics_doc)]
 
 pub(crate) mod blocks;
 pub mod decode;
@@ -69,6 +70,7 @@ pub type File = (String, Vec<u8>);
 
 /// What the pixel stage made of one original.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Pixels {
     /// The files a caller reads: `blocks.pgm`, each pixel's ink, and `line.pgm` and `spray.pgm` when the settings
     /// ask for them.
@@ -80,6 +82,7 @@ pub struct Pixels {
 
 /// What the curve stage made of the grids.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Curved {
     /// The trace's text.
     pub trace: String,
@@ -111,6 +114,11 @@ impl Stages {
 
 /// The pixel stage on one original, from the bytes of its file and its settings. The bytes are taken, so they are
 /// freed once decoded.
+///
+/// # Errors
+///
+/// `Error::Settings` if the settings fail [`settings::check`] or have no inks or no `blocks`; `Error::Decode` if the
+/// original can't be decoded or is over its limits ([`decode::decode`]).
 pub fn pixels(original: Vec<u8>, settings: &Settings, keep: Stages) -> Result<Pixels, Error> {
     settings::check(settings)?;
     let b = sortable(settings)?;
@@ -142,15 +150,15 @@ pub fn pixels(original: Vec<u8>, settings: &Settings, keep: Stages) -> Result<Pi
     let grid = {
         let made = blocks::sorted(blocks, b, settings);
         stages.extend(keep.file("4-median.ppm", || netpbm::ppm(&made.median)));
-        stages.extend(keep.file("5-mapped.pgm", || netpbm::pgm(&made.mapped, most)));
-        stages.extend(keep.file("6-mode.pgm", || netpbm::pgm(&made.moded, most)));
+        stages.extend(keep.file("5-mapped.pgm", || netpbm::pgm_of(&made.mapped, most)));
+        stages.extend(keep.file("6-mode.pgm", || netpbm::pgm_of(&made.moded, most)));
         if let Some((mapped, moded)) = &made.free {
-            stages.extend(keep.file("5-free-mapped.pgm", || netpbm::pgm(mapped, most)));
-            stages.extend(keep.file("6-free-mode.pgm", || netpbm::pgm(moded, most)));
+            stages.extend(keep.file("5-free-mapped.pgm", || netpbm::pgm_of(mapped, most)));
+            stages.extend(keep.file("6-free-mode.pgm", || netpbm::pgm_of(moded, most)));
         }
         made.grid
     };
-    let mut outputs = vec![("blocks.pgm".to_string(), netpbm::pgm(&grid, most))];
+    let mut outputs = vec![("blocks.pgm".to_string(), netpbm::pgm_of(&grid, most))];
     // The line and the spray, found in the key's grey: the spray is kept over the final ink grid.
     if let Some(grey) = key_grey {
         let found = key::found(grey, settings, &grid, keep);
@@ -190,6 +198,12 @@ fn grid(
 /// `timed` says whether to time the fit, for `Curved::effort`. A run that would pass one of `fit::Allowance::run`'s
 /// limits, all its layers together, is refused with `Error::Work` before it does: the points it visits fitting,
 /// the points it holds, the corners of one loop, and the bytes of path data and of stage text it writes.
+///
+/// # Errors
+///
+/// `Error::Settings` if the settings fail [`settings::check`] or lack `curves`, `names`, inks or `blocks`;
+/// `Error::Grid` if a grid can't be read or isn't the one the settings describe, or what `file` returns; `Error::Work`
+/// if the run would pass a work limit.
 pub fn curves(
     settings: &Settings,
     file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
@@ -255,6 +269,7 @@ pub const HALVINGS: usize = 7;
 
 /// What a search found: the finest trace within its budget, and how many times coarser than the settings it is.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Searched {
     /// The trace's text.
     pub trace: String,
@@ -272,6 +287,12 @@ pub struct Searched {
 /// lone `curves` run at its coarseness would be, and is refused with `Error::Work` where that run would be. Finding
 /// the loops is charged to a run's allowance too: the loop cap, the points the finest try holds and the visits
 /// of its skeletons, so the loops kept between tries hold no more points than one run may.
+///
+/// # Errors
+///
+/// `Error::Settings` if the settings fail [`settings::check`] or lack `curves`, `names`, inks or `blocks`;
+/// `Error::Budget` if `finest` is outside `FINEST` to `COARSEST`, or even the coarsest trace is over `budget`;
+/// `Error::Grid` and `Error::Work` as [`curves`] gives them.
 pub fn search(
     settings: &Settings,
     file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
@@ -603,7 +624,7 @@ fn each_layer<'a>(
 
 /// A tolerance and an area at the coarseness `by`: `tolerance * by` and `min_area * by * by`, in comic-spec's
 /// order, so each is the double its `sizes` gives. At 1 both are as given.
-pub fn coarsened(tolerance: f64, min_area: f64, by: f64) -> (f64, f64) {
+pub(crate) fn coarsened(tolerance: f64, min_area: f64, by: f64) -> (f64, f64) {
     (tolerance * by, min_area * by * by)
 }
 
@@ -622,6 +643,10 @@ fn least_in_focus(over: &settings::Over, min_area: f64, detail: f64) -> Option<f
 }
 
 /// The settings' `curves` and `names`, which tracing needs, or an `Error` if either is missing.
+///
+/// # Errors
+///
+/// `Error::Settings` if the settings have no `curves` or no `names`.
 pub fn traceable(settings: &Settings) -> Result<(&settings::Curves, &[String]), Error> {
     match (&settings.curves, &settings.names) {
         (Some(curves), Some(names)) => Ok((curves, names)),
@@ -633,6 +658,10 @@ pub fn traceable(settings: &Settings) -> Result<(&settings::Curves, &[String]), 
 
 /// The settings' `blocks`, which sorting the pixels needs with at least two `inks`, or an `Error` if either is
 /// missing. The pixel and curve stages ask for it before they read a picture or a grid.
+///
+/// # Errors
+///
+/// `Error::Settings` if the settings have no inks or no `blocks`.
 pub fn sortable(settings: &Settings) -> Result<&settings::Blocks, Error> {
     match &settings.blocks {
         Some(b) if !settings.inks.is_empty() => Ok(b),
@@ -644,6 +673,11 @@ pub fn sortable(settings: &Settings) -> Result<&settings::Blocks, Error> {
 
 /// The size `picture` makes: `size` if given, or the frame's, refused unless it has area and is at most
 /// `decode::MOST_SIDE` a side and `settings::MOST_SIZE_PIXELS` in all.
+///
+/// # Errors
+///
+/// `Error::Settings` if the settings fail [`settings::check`]; `Error::Asked` if the size has no area or is over its
+/// bounds.
 pub fn picture_size(settings: &Settings, size: Option<[u32; 2]>) -> Result<[u32; 2], Error> {
     settings::check(settings)?;
     let [width, height] = size.unwrap_or(settings.frame);
@@ -660,6 +694,11 @@ pub fn picture_size(settings: &Settings, size: Option<[u32; 2]>) -> Result<[u32;
 /// is given: the picture the pixel stage sorts, at any size, as `pixels` makes it for the blocks and the key. The
 /// settings need no inks or blocks. The size is checked before the original is decoded, and the bytes are taken,
 /// as `pixels` takes them.
+///
+/// # Errors
+///
+/// `Error::Settings` if the settings fail [`settings::check`]; `Error::Asked` if the size has no area or is over its
+/// bounds; `Error::Decode` if the original can't be decoded or is over its limits.
 pub fn picture(
     original: Vec<u8>,
     settings: &Settings,
@@ -689,9 +728,31 @@ pub struct Traced {
     line: Option<score::Line>,
 }
 
+impl Traced {
+    /// The frame's size, refused unless the drawing is that size and the focus boxes are within bounds there: a
+    /// trace drawn for one frame, then scored with settings of another, is refused rather than compared.
+    fn fits(&self, settings: &Settings) -> Result<[u32; 2], Error> {
+        let frame = picture_size(settings, None)?;
+        score::focus_checked(focus_boxes(settings), frame)?;
+        if [self.drawn.width, self.drawn.height] != frame {
+            return Err(Error::Asked(format!(
+                "the trace was drawn at {} × {}: it must be the frame's size, {} × {}",
+                self.drawn.width, self.drawn.height, frame[0], frame[1]
+            )));
+        }
+        Ok(frame)
+    }
+}
+
 /// The first half of a trace's score: the trace drawn at the frame's size, and with `line`, the original's line as a
 /// mask of 0 and 1, the trace's `line` layer drawn at its size and the two compared. It needs no original, so a
 /// trace that can't be drawn is refused before one is read.
+///
+/// # Errors
+///
+/// `Error::Settings` if the settings fail [`settings::check`], or their focus boxes cover too much
+/// ([`score::focus_checked`]); `Error::Asked` if the frame or the line's size is over its bounds; `Error::Trace` if the
+/// trace can't be read or isn't in form; `Error::Work` if drawing it would pass [`draw::MOST_DRAW_STEPS`].
 pub fn traced(
     settings: &Settings,
     trace: &[u8],
@@ -714,9 +775,9 @@ pub fn traced(
                 // a pixel is the line's where the layer covers at least half of it
                 Some(coverage) => {
                     let bits = coverage.data.iter().map(|&c| u8::from(c >= 128)).collect();
-                    raster::Grey::new(size[0], size[1], bits)
+                    raster::Grey::of(size[0], size[1], bits)
                 }
-                None => raster::Grey::new(size[0], size[1], vec![0; there.data.len()]),
+                None => raster::Grey::of(size[0], size[1], vec![0; there.data.len()]),
             };
             Some(score::line(there, &traced))
         }
@@ -729,6 +790,12 @@ pub fn traced(
 /// file, decoded as an original is, its limits included, and refused if any pixel isn't opaque
 /// (`decode::decode_opaque`) or unless it is the frame's size. It has no line layer, so it has no line score. It
 /// needs no original, so a picture that can't be scored is refused before one is read.
+///
+/// # Errors
+///
+/// `Error::Settings` if the settings fail [`settings::check`], or their focus boxes cover too much; `Error::Asked` if
+/// the frame is over its bounds; `Error::Picture` if the picture can't be decoded, isn't opaque or isn't the frame's
+/// size.
 pub fn traced_picture(settings: &Settings, picture: &[u8]) -> Result<Traced, Error> {
     settings::check(settings)?;
     let frame = picture_size(settings, None)?;
@@ -748,37 +815,54 @@ pub fn traced_picture(settings: &Settings, picture: &[u8]) -> Result<Traced, Err
 
 /// A trace scored against the original it was traced from (`score::Scores`): the trace `traced` drew against the
 /// original rectified at the frame's size, as `picture` makes it. The bytes of the original are taken.
+///
+/// # Errors
+///
+/// `Error::Settings` if the settings fail [`settings::check`], or their focus boxes cover too much; `Error::Asked` if
+/// the frame is over its bounds, or `traced` was drawn at another size; `Error::Decode` if the original can't be
+/// decoded or is over its limits.
 pub fn score(
     original: Vec<u8>,
     settings: &Settings,
     traced: Traced,
 ) -> Result<score::Scores, Error> {
     settings::check(settings)?;
-    Ok(scored(original, settings, traced, false)?.0)
+    let reference = reference(original, settings, &traced)?;
+    scored_against(&reference, settings, traced)
 }
 
 /// The trace scored as `score` scores it, and where it differs from the reference (`score::difference`), the
 /// picture `kento score --diff` writes.
+///
+/// # Errors
+///
+/// As [`score()`].
 pub fn score_and_difference(
     original: Vec<u8>,
     settings: &Settings,
     traced: Traced,
 ) -> Result<(score::Scores, raster::Grey), Error> {
     settings::check(settings)?;
-    let (scores, difference) = scored(original, settings, traced, true)?;
-    Ok((scores, difference.expect("a difference asked for is made")))
+    let reference = reference(original, settings, &traced)?;
+    let difference = score::difference(&reference, &traced.drawn);
+    Ok((scored_against(&reference, settings, traced)?, difference))
 }
 
 /// A trace scored as `score` scores it, against a reference already made: the original rectified at the frame's
 /// size, as `picture(original, settings, None)` makes it. Several traces of one original are scored against one
 /// reference this way, the original decoded and rectified once. A reference of any other size is refused.
+///
+/// # Errors
+///
+/// `Error::Settings` if the settings fail [`settings::check`], or their focus boxes cover too much; `Error::Asked` if
+/// the frame is over its bounds, or the reference or `traced` isn't the frame's size.
 pub fn scored_against(
     reference: &Rgb,
     settings: &Settings,
     traced: Traced,
 ) -> Result<score::Scores, Error> {
     settings::check(settings)?;
-    let frame = picture_size(settings, None)?;
+    let frame = traced.fits(settings)?;
     if [reference.width, reference.height] != frame {
         return Err(Error::Asked(format!(
             "the reference is {} × {}: it must be the frame's size, {} × {}",
@@ -791,21 +875,21 @@ pub fn scored_against(
     })
 }
 
-/// `score`, with the difference picture if `difference` is asked for.
-fn scored(
-    original: Vec<u8>,
-    settings: &Settings,
-    traced: Traced,
-    difference: bool,
-) -> Result<(score::Scores, Option<raster::Grey>), Error> {
-    let reference = picture(original, settings, None)?;
-    let difference = difference.then(|| score::difference(&reference, &traced.drawn));
-    Ok((scored_against(&reference, settings, traced)?, difference))
+/// The reference `traced` is scored against: the original rectified at the frame's size, as `picture` makes it,
+/// once `traced` is known to fit the frame, so the original isn't decoded for a trace that would be refused.
+fn reference(original: Vec<u8>, settings: &Settings, traced: &Traced) -> Result<Rgb, Error> {
+    traced.fits(settings)?;
+    picture(original, settings, None)
 }
 
 /// The ink grid scored against the picture it was sorted from (`score::Mapped`), as `pixels` sorts it at the
 /// blocks' size: what the inks and the smoothing cost before anything is traced. The settings need inks and
 /// blocks, and are looked at before the original is decoded.
+///
+/// # Errors
+///
+/// `Error::Settings` if the settings fail [`settings::check`], have no inks or no `blocks`, or their focus boxes cover
+/// too much; `Error::Decode` if the original can't be decoded or is over its limits.
 pub fn mapped(original: Vec<u8>, settings: &Settings) -> Result<score::Mapped, Error> {
     settings::check(settings)?;
     let b = sortable(settings)?;
@@ -821,7 +905,7 @@ pub fn mapped(original: Vec<u8>, settings: &Settings) -> Result<score::Mapped, E
         .iter()
         .flat_map(|&ink| settings.inks[usize::from(ink)].0)
         .collect();
-    let painted = raster::Rgb::new(grid.width, grid.height, painted);
+    let painted = raster::Rgb::of(grid.width, grid.height, painted);
     Ok(score::mapped(
         &sized,
         &painted,
@@ -832,6 +916,7 @@ pub fn mapped(original: Vec<u8>, settings: &Settings) -> Result<score::Mapped, E
 
 /// Which of a survey's colours are written (`survey`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Choice {
     /// Every colour found.
     All,
@@ -850,6 +935,10 @@ pub enum Choice {
 /// `score::MOST_FOCUS_FRAMES` times the picture in all, overlaps counted each time. With `focus`, the settings'
 /// focus boxes scaled from the frame to the picture's size and made whole pixels as comic-spec's `box_pixels`
 /// makes them; without it, none, for every pixel.
+///
+/// # Errors
+///
+/// `Error::Settings` if the settings fail [`settings::check`]; `Error::Asked` for the refusals above.
 pub fn survey_checked(
     settings: &Settings,
     size: Option<[u32; 2]>,
@@ -932,6 +1021,10 @@ pub fn survey_checked(
 /// nearest. With `focus`, only the pixels in the focus boxes are counted, each once. `choice` says which of the
 /// colours found are written or, for `Choice::Hues`, which colours to add to the palette for the pixels it gets
 /// wrong in hue. The settings need no inks or blocks, but for `Choice::More`. The bytes of the original are taken.
+///
+/// # Errors
+///
+/// As [`survey_checked`], and `Error::Decode` if the original can't be decoded or is over its limits.
 pub fn survey(
     original: Vec<u8>,
     settings: &Settings,
@@ -969,6 +1062,11 @@ pub fn survey(
 }
 
 /// Refused before the original is read if the size is out of bounds.
+///
+/// # Errors
+///
+/// `Error::Settings` if the settings fail [`settings::check`]; `Error::Asked` if the size has no area or is over its
+/// bounds.
 pub fn measure_checked(settings: &Settings, size: Option<[u32; 2]>) -> Result<(), Error> {
     settings::check(settings)?;
     picture_size(settings, size).map(|_| ())
@@ -976,6 +1074,10 @@ pub fn measure_checked(settings: &Settings, size: Option<[u32; 2]>) -> Result<()
 
 /// What kind of picture the original is (`measure::Measures`), measured on the picture `picture` makes at `size`.
 /// The settings need no inks or blocks. The bytes of the original are taken.
+///
+/// # Errors
+///
+/// As [`measure_checked`], and `Error::Decode` if the original can't be decoded or is over its limits.
 pub fn measure(
     original: Vec<u8>,
     settings: &Settings,
@@ -991,6 +1093,11 @@ pub fn measure(
 /// and the page's blocks and curves. The original is decoded once. Refused if `inks` is out of bounds, before the
 /// original is decoded, or if the picture has fewer than two colours. What it gives passes `settings::parse` and
 /// `traceable`.
+///
+/// # Errors
+///
+/// `Error::Asked` if `inks` is outside 2 to 256, or the picture has fewer than two colours; `Error::Decode` if the
+/// original can't be decoded or is over its limits.
 pub fn starter(original: &[u8], inks: u32) -> Result<String, Error> {
     starter::counted(inks)?;
     let decoded = decode::decode(original)?;
@@ -1009,6 +1116,11 @@ pub fn starter(original: &[u8], inks: u32) -> Result<String, Error> {
 /// A starter's inks for settings already made (`starter::Inks`), as `starter` picks them: `inks` of them from a
 /// survey of the original at `starter::survey_size` of the frame, rectified as the settings say. The page takes
 /// them when the count of inks changes. The bytes of the original are taken.
+///
+/// # Errors
+///
+/// `Error::Settings` if the settings fail [`settings::check`]; `Error::Asked` if `inks` is outside 2 to 256, or the
+/// picture has fewer than two colours; `Error::Decode` if the original can't be decoded or is over its limits.
 pub fn starter_inks(
     original: Vec<u8>,
     settings: &Settings,
@@ -1025,6 +1137,10 @@ pub fn starter_inks(
 /// memory and never written. The settings must have `curves`, and are looked at before the original is decoded.
 /// The bytes of the original are taken, as `pixels` takes them. The pixel stage makes every grid before the first is
 /// traced, so the masks are held while the ink grid is, which `curves` from a folder avoids.
+///
+/// # Errors
+///
+/// As [`pixels`] and [`curves`] give them.
 pub fn trace(original: Vec<u8>, settings: &Settings) -> Result<String, Error> {
     settings::check(settings)?;
     traceable(settings)?;
@@ -1066,14 +1182,11 @@ mod curve_tests {
 
     /// The three grids by name, as the pixel stage would write them.
     fn grids() -> Vec<File> {
-        let mask = netpbm::pgm(
-            &Grey::new(4, 3, vec![0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1]),
-            1,
-        );
+        let mask = netpbm::pgm_of(&Grey::of(4, 3, vec![0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1]), 1);
         vec![
             (
                 "blocks.pgm".into(),
-                netpbm::pgm(&Grey::new(3, 2, vec![0, 1, 2, 2, 1, 0]), 2),
+                netpbm::pgm_of(&Grey::of(3, 2, vec![0, 1, 2, 2, 1, 0]), 2),
             ),
             ("line.pgm".into(), mask.clone()),
             ("spray.pgm".into(), mask),
@@ -1207,12 +1320,12 @@ mod curve_tests {
 
     #[test]
     fn a_grid_is_the_size_the_settings_give() {
-        let turned = netpbm::pgm(&Grey::new(2, 3, vec![0, 1, 2, 2, 1, 0]), 2);
+        let turned = netpbm::pgm_of(&Grey::of(2, 3, vec![0, 1, 2, 2, 1, 0]), 2);
         assert_eq!(
             refused(&with("blocks.pgm", turned), SETTINGS),
             "blocks.pgm: it is 2 × 3, and the settings give 3 × 2"
         );
-        let small = netpbm::pgm(&Grey::new(3, 2, vec![0; 6]), 1);
+        let small = netpbm::pgm_of(&Grey::of(3, 2, vec![0; 6]), 1);
         assert_eq!(
             refused(&with("spray.pgm", small), SETTINGS),
             "spray.pgm: it is 3 × 2, and the settings give 4 × 3"
@@ -1221,13 +1334,13 @@ mod curve_tests {
 
     #[test]
     fn a_pixel_is_an_ink_or_in_a_mask_0_or_1() {
-        let fourth = netpbm::pgm(&Grey::new(3, 2, vec![0, 1, 2, 3, 1, 0]), 255);
+        let fourth = netpbm::pgm_of(&Grey::of(3, 2, vec![0, 1, 2, 3, 1, 0]), 255);
         assert_eq!(
             refused(&with("blocks.pgm", fourth), SETTINGS),
             "blocks.pgm: it holds a pixel of 3, and the last of the 3 inks is 2"
         );
-        let white = netpbm::pgm(
-            &Grey::new(4, 3, vec![0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0]),
+        let white = netpbm::pgm_of(
+            &Grey::of(4, 3, vec![0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0]),
             255,
         );
         assert_eq!(
@@ -1269,10 +1382,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_trace_drawn_for_one_frame_is_refused_when_scored_with_another() {
+        let original = include_bytes!("../tests/fixtures/great-wave-crop.png");
+        let drawn_for = settings::parse(r#"{"version": 1, "frame": [4, 3]}"#).unwrap();
+        let scored_with = settings::parse(r#"{"version": 1, "frame": [160, 120]}"#).unwrap();
+        let trace = br##"{"width":4,"height":3,"layers":[{"name":"paper","fill":"#FFFFFF","d":"M0 0h4v3h-4z"}]}"##;
+        let drawn = || traced(&drawn_for, trace, None).unwrap();
+        let refusal = Error::Asked(
+            "the trace was drawn at 4 × 3: it must be the frame's size, 160 × 120".into(),
+        );
+        assert_eq!(
+            score(original.to_vec(), &scored_with, drawn()).unwrap_err(),
+            refusal
+        );
+        assert_eq!(
+            score_and_difference(original.to_vec(), &scored_with, drawn()).unwrap_err(),
+            refusal
+        );
+        let reference = picture(original.to_vec(), &scored_with, None).unwrap();
+        assert_eq!(
+            scored_against(&reference, &scored_with, drawn()).unwrap_err(),
+            refusal
+        );
+    }
+
+    #[test]
     fn a_reference_not_at_the_frames_size_is_refused() {
         let settings = settings::parse(r#"{"version": 1, "frame": [4, 3]}"#).unwrap();
         let trace = br##"{"width":4,"height":3,"layers":[{"name":"paper","fill":"#FFFFFF","d":"M0 0h4v3h-4z"}]}"##;
-        let at = |w: u32, h: u32| Rgb::new(w, h, vec![255; (w * h * 3) as usize]);
+        let at = |w: u32, h: u32| Rgb::of(w, h, vec![255; (w * h * 3) as usize]);
         let drawn = || traced(&settings, trace, None).unwrap();
         assert!(scored_against(&at(4, 3), &settings, drawn()).is_ok());
         assert_eq!(
@@ -1379,7 +1517,7 @@ mod tests {
     fn entry_points() -> Vec<Entry> {
         let original = || include_bytes!("../tests/fixtures/great-wave-crop.png").to_vec();
         let drawn = || Traced {
-            drawn: Rgb::new(1, 1, vec![0; 3]),
+            drawn: Rgb::of(1, 1, vec![0; 3]),
             line: None,
         };
         let no_grid = |name: &str| Err(Error::Grid(format!("{name}: not asked for")));
@@ -1422,9 +1560,7 @@ mod tests {
             ),
             (
                 "scored_against",
-                Box::new(move |s| {
-                    scored_against(&Rgb::new(1, 1, vec![0; 3]), s, drawn()).map(drop)
-                }),
+                Box::new(move |s| scored_against(&Rgb::of(1, 1, vec![0; 3]), s, drawn()).map(drop)),
             ),
             ("mapped", Box::new(move |s| mapped(original(), s).map(drop))),
             (

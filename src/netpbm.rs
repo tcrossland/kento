@@ -16,8 +16,27 @@ pub fn ppm(picture: &Rgb) -> Vec<u8> {
 }
 
 /// A one-byte picture as a binary PGM (`P5`) whose largest value is `most`: 1 for a mask, the last ink's index
-/// for inks, 255 for grey. `most` must be between 1 and 255, and no pixel may exceed it.
-pub fn pgm(picture: &Grey, most: u8) -> Vec<u8> {
+/// for inks, 255 for grey.
+///
+/// # Errors
+///
+/// `Error::Asked` if `most` is 0, or a pixel is over it.
+pub fn pgm(picture: &Grey, most: u8) -> Result<Vec<u8>, Error> {
+    if most == 0 {
+        return Err(Error::Asked(
+            "a PGM's largest value must be 1 at least".into(),
+        ));
+    }
+    if let Some(over) = picture.data.iter().find(|&&v| v > most) {
+        return Err(Error::Asked(format!(
+            "a pixel is {over}, over the PGM's largest value, {most}"
+        )));
+    }
+    Ok(pgm_of(picture, most))
+}
+
+/// `pgm` for a picture the crate made, whose pixels are known to be at most `most`, from 1 to 255.
+pub(crate) fn pgm_of(picture: &Grey, most: u8) -> Vec<u8> {
     assert!(most >= 1, "a PGM's largest value is 1 at least");
     debug_assert!(
         picture.data.iter().all(|&v| v <= most),
@@ -31,6 +50,10 @@ pub fn pgm(picture: &Grey, most: u8) -> Vec<u8> {
 /// message. Refused if it is too long, isn't such a PGM, has no area, is cut short, has bytes after its pixels,
 /// or holds a pixel over the largest value it gives. The bytes are taken and become the picture's, less their
 /// header, so a grid is held once.
+///
+/// # Errors
+///
+/// `Error::Grid` for each refusal above, naming the file.
 pub fn read_pgm(name: &str, mut bytes: Vec<u8>) -> Result<(Grey, u8), Error> {
     let fail = |why: String| Err(Error::Grid(format!("{name}: {why}")));
     if bytes.len() as u64 > MOST_GRID_BYTES {
@@ -109,7 +132,7 @@ pub fn read_pgm(name: &str, mut bytes: Vec<u8>) -> Result<(Grey, u8), Error> {
         ));
     }
     bytes.drain(..header);
-    Ok((Grey::new(width, height, bytes), most))
+    Ok((Grey::of(width, height, bytes), most))
 }
 
 #[cfg(test)]
@@ -125,8 +148,8 @@ mod tests {
 
     #[test]
     fn a_pgm_written_is_read_back() {
-        let inks = Grey::new(3, 2, vec![0, 1, 2, 2, 1, 0]);
-        assert_eq!(read_pgm("grid.pgm", pgm(&inks, 2)), Ok((inks, 2)));
+        let inks = Grey::of(3, 2, vec![0, 1, 2, 2, 1, 0]);
+        assert_eq!(read_pgm("grid.pgm", pgm(&inks, 2).unwrap()), Ok((inks, 2)));
     }
 
     #[test]
@@ -135,10 +158,10 @@ mod tests {
             "grid.pgm",
             b"P5 # made elsewhere\n# twice\n2\t1\r\n255\n\x00\xff".to_vec(),
         );
-        assert_eq!(read, Ok((Grey::new(2, 1, vec![0, 255]), 255)));
+        assert_eq!(read, Ok((Grey::of(2, 1, vec![0, 255]), 255)));
         // the byte after the largest value ends the header, so a pixel that is white space is a pixel
         let read = read_pgm("grid.pgm", b"P5\n2 1\n32\n\x20\x0a".to_vec());
-        assert_eq!(read, Ok((Grey::new(2, 1, vec![32, 10]), 32)));
+        assert_eq!(read, Ok((Grey::of(2, 1, vec![32, 10]), 32)));
     }
 
     #[test]
@@ -184,13 +207,24 @@ mod tests {
 
     #[test]
     fn a_ppm_is_its_header_then_its_bytes() {
-        let picture = Rgb::new(2, 1, vec![1, 2, 3, 4, 5, 6]);
+        let picture = Rgb::of(2, 1, vec![1, 2, 3, 4, 5, 6]);
         assert_eq!(ppm(&picture), b"P6\n2 1\n255\n\x01\x02\x03\x04\x05\x06");
     }
 
     #[test]
     fn a_pgm_names_its_largest_value() {
-        let mask = Grey::new(3, 1, vec![0, 1, 0]);
-        assert_eq!(pgm(&mask, 1), b"P5\n3 1\n1\n\x00\x01\x00");
+        let mask = Grey::of(3, 1, vec![0, 1, 0]);
+        assert_eq!(pgm(&mask, 1).unwrap(), b"P5\n3 1\n1\n\x00\x01\x00");
+    }
+
+    #[test]
+    fn a_pgm_is_refused_for_a_largest_value_of_0_or_a_pixel_over_it() {
+        let mask = Grey::of(3, 1, vec![0, 2, 0]);
+        assert_eq!(
+            pgm(&mask, 1).unwrap_err(),
+            Error::Asked("a pixel is 2, over the PGM's largest value, 1".into())
+        );
+        assert!(pgm(&Grey::of(1, 1, vec![0]), 0).is_err());
+        assert!(pgm(&mask, 2).is_ok());
     }
 }

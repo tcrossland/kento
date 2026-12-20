@@ -80,6 +80,7 @@ pub(crate) struct Traced {
 /// loop taken past the area test, and their work and times summed. With the stages kept, every loop is fitted,
 /// those the trace leaves out too, and counted.
 #[derive(Debug, Clone, Copy, Default)]
+#[non_exhaustive]
 pub struct Effort {
     /// The loops fitted.
     pub loops: u64,
@@ -258,12 +259,12 @@ pub struct Layer {
 }
 
 /// The paper's path: the whole frame.
-pub fn paper(width: u64, height: u64) -> String {
+pub(crate) fn paper(width: u64, height: u64) -> String {
     format!("M0 0h{width}v{height}h-{width}z")
 }
 
 /// The length in bytes of the text `document` writes for these layers, worked out without writing it.
-pub fn document_len(width: u64, height: u64, layers: &[Layer]) -> u64 {
+pub(crate) fn document_len(width: u64, height: u64, layers: &[Layer]) -> u64 {
     let head = format!(r#"{{"width":{width},"height":{height},"layers":["#).len();
     let each: usize = layers
         .iter()
@@ -274,7 +275,7 @@ pub fn document_len(width: u64, height: u64, layers: &[Layer]) -> u64 {
 
 /// The trace's text: one line of JSON with no spaces, and a newline after it. It is written into one `String` of
 /// about its own size, so a long path is copied once.
-pub fn document(width: u64, height: u64, layers: &[Layer]) -> String {
+pub(crate) fn document(width: u64, height: u64, layers: &[Layer]) -> String {
     let length: usize = layers
         .iter()
         .map(|l| l.name.len() + l.fill.len() + l.d.len() + r#"{"name":"","fill":"","d":""},"#.len())
@@ -314,7 +315,7 @@ mod tests {
             .flat_map(|y| (0..width).map(move |x| (x, y)))
             .map(|(x, y)| u8::from(set(x, y)))
             .collect();
-        Grey::new(width, height, data)
+        Grey::of(width, height, data)
     }
 
     /// How far a pixel's middle is from the middle of a picture `size` square.

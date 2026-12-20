@@ -331,6 +331,10 @@ fn one() -> f64 {
 }
 
 /// Refuses settings of more than `MOST_SETTINGS_FILE` bytes, before they are parsed.
+///
+/// # Errors
+///
+/// `Error::Settings` if `bytes` is over `MOST_SETTINGS_FILE`.
 pub fn within_file(bytes: u64) -> Result<(), Error> {
     if bytes > MOST_SETTINGS_FILE {
         return Err(Error::Settings(format!(
@@ -341,6 +345,11 @@ pub fn within_file(bytes: u64) -> Result<(), Error> {
 }
 
 /// The settings in a JSON text, refused unless every one is valid.
+///
+/// # Errors
+///
+/// `Error::Settings` if the text is over `MOST_SETTINGS_FILE` bytes, isn't valid JSON, has a key kento doesn't know, or
+/// fails [`check`].
 pub fn parse(text: &str) -> Result<Settings, Error> {
     within_file(text.len() as u64)?;
     let settings: Settings =
@@ -351,6 +360,10 @@ pub fn parse(text: &str) -> Result<Settings, Error> {
 
 /// Refuses settings unless every one is valid: the checks `parse` makes, for settings a caller has built or changed
 /// since. Each entry point of the engine makes them again before it uses the settings.
+///
+/// # Errors
+///
+/// `Error::Settings`, naming the first setting out of bounds.
 pub fn check(s: &Settings) -> Result<(), Error> {
     let fail = |why: String| Err(Error::Settings(why));
     if s.version != VERSION {
@@ -655,12 +668,12 @@ fn sized(what: &str, width: u32, height: u32) -> Result<(), Error> {
 
 /// Why a size has no area, or is over `MOST_SIDE` a side or `MOST_SIZE_PIXELS` in all, if it is: the bounds on
 /// every size kento resizes to, whether the settings give it or the caller asks for it.
-pub fn within_size(what: &str, width: u32, height: u32) -> Result<(), String> {
+pub(crate) fn within_size(what: &str, width: u32, height: u32) -> Result<(), String> {
     within_sides(what, u64::from(width), u64::from(height))
 }
 
 /// `within_size` for sides that may be past what a `u32` holds, such as a trace's width in its units.
-pub fn within_sides(what: &str, width: u64, height: u64) -> Result<(), String> {
+pub(crate) fn within_sides(what: &str, width: u64, height: u64) -> Result<(), String> {
     if width == 0 || height == 0 {
         return Err(format!("{what} is {width} × {height}: it has no area"));
     }
