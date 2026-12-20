@@ -1230,4 +1230,47 @@ mod tests {
         let found = hues_of(&[(GREY, 900), (a, 50), (b, 50)], &[GREY], 6);
         assert_eq!(found.len(), 1, "{found:?}");
     }
+
+    #[test]
+    fn a_median_that_is_a_colour_of_the_palette_is_left_out() {
+        // three blues, each off in hue from the ink, whose median in each channel is the ink
+        let ink = [99, 122, 206];
+        let blues = [[119, 150, 206], [66, 122, 181], [99, 117, 243]];
+        let given: Vec<([u8; 3], usize)> = [(GREY, 900)]
+            .into_iter()
+            .chain(blues.map(|c| (c, 50)))
+            .collect();
+        assert_eq!(hues_of(&given, &[GREY, ink], 6), []);
+    }
+
+    #[test]
+    fn a_colour_given_already_is_left_out() {
+        // two of the colours these give are the same: it comes once, with the first one's count
+        let given = [
+            (GREY, 900),
+            ([89, 39, 58], 50),
+            ([159, 120, 135], 50),
+            ([105, 39, 58], 50),
+            ([89, 54, 60], 50),
+        ];
+        assert_eq!(
+            hues_of(&given, &[GREY], 6),
+            [("#59273A".to_string(), 100), ("#9F7887".to_string(), 50)]
+        );
+    }
+
+    #[test]
+    fn a_colour_whose_run_ends_at_the_middle_is_in_the_darker_half() {
+        // the gold's pixels end at half the group's count: it is darker, with the dark brown
+        let (dark, light) = ([96, 72, 24], [240, 200, 112]);
+        let found = hues_of(
+            &[(GREY, 900), (dark, 50), (GOLD, 100), (light, 50)],
+            &[GREY],
+            6,
+        );
+        assert_eq!(
+            found,
+            [("#C8A040".to_string(), 150), ("#F0C870".to_string(), 50)]
+        );
+    }
 }
