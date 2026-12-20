@@ -1,0 +1,120 @@
+# Plan: a hue survey, `kento survey --hues N`   (approved 2026-12-20)
+
+**Status:** in progress — Stage 1 of 3
+
+## Context
+
+`kento survey` is ruled by area. Wu's quantiser cuts where the variance is, so a small saturated subject on a
+large ground gets no colour of its own. In trial traces of ten public-domain photographs, eight left a colour that
+mattered without an ink: the Blue Marble's land, the Emir of Bukhara's green and purple, the Earth in Earthrise,
+Aldrin's gold foil and red flag, the skin shadows in Alfred Palmer's Kodachrome *Women war workers*, and colours
+in three more of Prokudin-Gorsky's pictures (the melon vendor, the Dagestani couple, the Sart man). The Tetons
+and *Migrant Mother* needed none. Neither existing option fixes it, measured on 046657a:
+
+- `--accents 16` gives only greys on Aldrin and Earthrise. On the Blue Marble and the Emir it finds a few land
+  browns and one dark green at 64 colours, and loses them at 256. A subject split over several of Wu's cells falls
+  under the 0.2% speck limit, and on these pictures Oklab distance is mostly lightness, so a grey of another
+  lightness outscores a hue.
+- `--more` chooses the same way, and added only darks.
+
+What worked was the median of the pixels clearly of one hue. A Python prototype of the method below (at a quarter
+of each frame, against a 12-colour survey) found:
+
+| Picture | Found | Measured by hand |
+|---|---|---|
+| Aldrin | `#886E4A` (tiers `#B09A75`, `#6A4D2B`); `#7C424A` | gold `#987D4F`; red `#944C53` |
+| Earthrise | `#3E6490` | the Earth's blues |
+| Blue Marble | `#B68C7F` (tiers `#CBAAA0`, `#866A62`) | the land |
+| Palmer | tiers `#B4885D`, `#7A561F` | skin shadows `#A88166`, `#7A5136` |
+| Emir | `#73743C`; `#585F8D`, `#2D3465` | green `#407131`; purple `#70337C` (only in part) |
+| Dagestani couple | the faces' and hills' duller colours | embroidery `#C34D4F`, `#C06537`, `#D8CB49`, `#80BB4C` |
+
+On the melon vendor and the Sart man the prototype's own colours were the inks added, and lowered the colour score
+from 2.95 to 2.78 and from 2.27 to 2.10; on the Dagestani couple from 2.45 to 2.29.
+
+## Goal
+
+`kento survey --hues N` suggests at most N colours to add to a palette, for the pixels the palette gets wrong in
+hue, the same bytes on every platform.
+
+## Out of scope
+
+- Where each colour lies (a box for `blocks.only`): kept on the backlog.
+- `kento init` using it: a later change, once the constants are settled.
+- Changing what `survey` writes without `--hues`: no existing stage hash moves.
+
+## The method
+
+1. **The palette** is the settings' inks if they have any, else the survey's own `--colours` colours.
+2. **The pixels off in hue:** each colour present (from the survey's tally, at the survey's size, smoothed and
+   masked by `--focus` as now) goes to its nearest palette colour in Oklab, the first among equals. It is off in
+   hue when its own chroma is at least 0.03 and its distance from that colour in the a–b plane is at least 0.04,
+   both compared squared.
+3. **Hue groups:** those pixels' counts in 72 bins of 5° (`libm::atan2`, floored to a bin), smoothed round the
+   circle by 1-2-1 in integers. Each bin climbs to the higher neighbour, the earlier on a tie, until neither is
+   higher: the bins that reach one peak are a group. A group under 0.05% of the counted pixels is dropped.
+4. **Each group's colour** is its pixels' median per channel, by count. When its lightness quartiles are more than
+   0.12 apart, it gives two colours instead: the medians of its lighter and darker halves, lighter first.
+5. **The order:** groups by count, largest first, the earlier bin on a tie; at most N colours, each with its count;
+   a colour already in the palette is left out.
+
+The constants (0.03, 0.04, 72 bins, 0.05%, 0.12) are the prototype's, to tune in Stage 2. Floats are Oklab with
+`libm`, `atan2` and comparisons; each is only compared or floored to a bin, so the same picture gives the same
+bytes everywhere, as `survey` already does. `--hues` is a third choice beside `--accents` and `--more`, one at a
+time.
+
+---
+
+## Stage 0 — record   [done]
+Suggested model: Sonnet 5.5 — copying text.
+- [x] This plan, named under Now in `docs/backlog.md`; the backlog item is already in Next under 0.6.0
+- Acceptance: the plan and the pointer are on the branch.
+
+## Stage 1 — `survey::hues` and the flag   [current]
+Suggested model: Opus 5.5 — the partition and the tie rules decide the same-bytes guarantee. (Judgement, not a
+measured run; moves down only if the design is fixed in review first.)
+- [ ] `pub(crate) fn hues(...)` in `src/survey.rs`, reusing the Oklab table and the tally `surveyed` already
+      builds, shared rather than counted twice — files: `src/survey.rs`
+- [ ] `Choice::Hues(u32)` in `src/lib.rs` (a new variant on a public enum: fine in a 0.x minor release, and named
+      in the changelog), its bounds in `survey_checked`, and `--hues N` in `src/main.rs` (parse, help, "one of
+      --accents, --more or --hues") — files: `src/lib.rs`, `src/main.rs`
+- [ ] Unit tests on synthetic pictures: a grey ground with a small gold patch gives the gold; a hue spread in
+      lightness gives two tiers, lighter first; a palette that already holds the hue gives none; ties go to the
+      earlier bin; a grey picture gives none
+- Acceptance: `cargo test`, clippy and fmt clean; stage hashes unchanged.
+
+## Stage 2 — trial and tune   [not started]
+Suggested model: Opus 5.5 — judgement on pictures; moves down only if the prototype's constants pass as they are.
+- [ ] Run `--hues 6` on the ten photographs, add the colours to each trial's inks (lightest first), trace and
+      score against the runs already made
+- [ ] Tune the constants until each picture in the table gives a colour within 0.05 Oklab of the hand-measured
+      one (the Emir's purple may fall short, recorded either way), the melon vendor, the Dagestani couple and the
+      Sart man score no worse than the prototype's inks, and *Migrant Mother* and the Tetons give none or a
+      harmless few
+- [ ] The Dagestani couple's embroidery is saturated but about 0.03% of the picture, in the same hues as the
+      faces' and hills' duller pixels, so each group's median is the dull one: try splitting each group's pixels
+      of chroma above about twice its median chroma into a colour of their own
+- Acceptance: the table of found against measured colours, and each trial's colour score with and without the
+  hue colours, recorded under Decisions.
+
+## Stage 3 — the rest of the surface   [not started]
+Suggested model: Sonnet 5.5 — each step follows `--more`'s pattern.
+- [ ] The web crate's `survey` takes `hues`, and `web/page/worker.js` passes it — files: `web/src/lib.rs`,
+      `web/page/worker.js`
+- [ ] An integration refusal test (`--hues 0`, and `--hues` with `--more`)
+- [ ] A `survey --hues` case in `tests/stages.rs`, its new hashes blessed, no existing hash moved
+- [ ] `docs/architecture.md`'s "Surveying a palette", the README's survey example, and a CHANGELOG Unreleased line
+- Acceptance: the Definition of Done; `cargo clippy` on `web/` for `wasm32-unknown-unknown` as CI runs it.
+
+**Pre-merge:** `/minnel:premerge` at thorough depth: a new survey output under the same-bytes invariant.
+
+---
+
+## Deviations
+- (none yet)
+
+## Decisions
+- (none yet)
+
+## Corrections
+- (none yet)
