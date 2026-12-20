@@ -1,6 +1,6 @@
 # Plan: starter settings   (approved 2026-12-20)
 
-**Status:** done — all four stages, reviewed; awaiting merge
+**Status:** done (2026-12-20)
 
 ## Context
 
