@@ -162,11 +162,20 @@ const HUE_BINS: usize = 72;
 /// A hue group under one in this many of the pixels counted is dropped: 0.05%.
 const FEWEST: u64 = 2000;
 
+/// A colour of a hue group whose chroma is more than this many times the group's median is vivid: the group's
+/// vivid colours are a group of their own, so a small saturated detail isn't lost in the median of a duller area
+/// of its hue.
+const VIVID: f64 = 2.0;
+
+/// A group of vivid colours under one in this many of the pixels counted is dropped: 0.01%.
+const FEWEST_VIVID: u64 = 10_000;
+
 /// The spread of lightness, between a group's quartiles, over which it gives a lighter and a darker colour.
 const MOST_SPREAD: f64 = 0.12;
 
-/// A colour off in hue: its bytes, its count and its lightness in Oklab.
+/// A colour off in hue: its bytes, its count, its lightness in Oklab and its chroma squared.
 struct Off {
+    chroma: f64,
     colour: [u8; 3],
     pixels: u64,
     lightness: f64,
@@ -177,12 +186,16 @@ struct Off {
 /// nearest colour of the palette in Oklab, the first among equals, is at least `LEAST_OFF`. The colours off in
 /// hue are counted in `HUE_BINS` bins of hue, smoothed round the circle by 1-2-1; each bin climbs to its higher
 /// neighbour, the earlier of equals, until neither is higher (across a run of equal bins, to the earliest of
-/// them), and the bins that reach one peak are a group. A
-/// group under one in `FEWEST` of the pixels counted is dropped. Each group's colour is the median by count of each
-/// channel of its pixels; where the quartiles of their lightness are more than `MOST_SPREAD` apart, it gives two,
-/// the medians of its lighter and darker halves, lighter first. Groups come largest first, the earlier peak among
-/// equals, each colour with its count; a colour of the palette, or one given already, is left out. Every float is
-/// IEEE 754's basic arithmetic, `libm` or `floor`, and is only compared or floored to a bin.
+/// them), and the bins that reach one peak are a group. A group's colours of chroma more than `VIVID` times its
+/// median by count are a group of their own. A group under one in `FEWEST` of the pixels counted is dropped, a
+/// vivid one under one in `FEWEST_VIVID`. Each group's colour is the median by count of each channel of its
+/// pixels; where the quartiles of their lightness are more than `MOST_SPREAD` apart, it gives two, the medians of
+/// its lighter and darker halves, lighter first. The colours come in the order `--accents` weighs them: by the
+/// square root of their share times their squared distance in the a–b plane from the nearest colour of the
+/// palette (from grey if it has none), greatest first; among equals, by the group's count, largest first, the
+/// earlier peak, the group before its vivid colours, and the lighter tier first. Each comes with its count; a
+/// colour of the palette, or one given already, is left out. Every float is IEEE 754's basic arithmetic, `sqrt`,
+/// `libm` or `floor`, and is only compared or floored to a bin.
 pub(crate) fn hues(counted: &Tally, palette: &[[u8; 3]], n: usize) -> Survey {
     let linear = crate::blocks::linear_table();
     let inks: Vec<[f64; 3]> = palette
@@ -217,6 +230,7 @@ pub(crate) fn hues(counted: &Tally, palette: &[[u8; 3]], n: usize) -> Survey {
         // a hue of exactly π is the bin of -π
         let bin = (turn * HUE_BINS as f64).floor() as usize % HUE_BINS;
         bins[bin].push(Off {
+            chroma: a * a + b * b,
             colour,
             pixels: u64::from(count),
             lightness,
@@ -251,31 +265,69 @@ pub(crate) fn hues(counted: &Tally, palette: &[[u8; 3]], n: usize) -> Survey {
     for (i, bin) in bins.iter().enumerate() {
         groups[peak(i)].extend(bin);
     }
-    let mut kept: Vec<(u64, usize, Vec<&Off>)> = groups
+    // each group, and its vivid colours apart: (count, peak, vivid, colours)
+    let mut kept: Vec<(u64, usize, bool, Vec<&Off>)> = Vec::new();
+    for (p, members) in groups.into_iter().enumerate() {
+        let (vivid, dull) = vivid_apart(members);
+        for (is_vivid, part) in [(false, dull), (true, vivid)] {
+            let pixels: u64 = part.iter().map(|o| o.pixels).sum();
+            let fewest = if is_vivid { FEWEST_VIVID } else { FEWEST };
+            if pixels > 0 && pixels * fewest >= counted.pixels {
+                kept.push((pixels, p, is_vivid, part));
+            }
+        }
+    }
+    kept.sort_by_key(|&(pixels, p, is_vivid, _)| (std::cmp::Reverse(pixels), p, is_vivid));
+    let found: Vec<([u8; 3], u64)> = kept
         .into_iter()
-        .enumerate()
-        .map(|(p, members)| (members.iter().map(|o| o.pixels).sum(), p, members))
-        .filter(|&(pixels, _, _)| pixels > 0 && pixels * FEWEST >= counted.pixels)
+        .flat_map(|(_, _, _, part)| tiers(part))
         .collect();
-    // largest first, the earlier peak among equals
-    kept.sort_by_key(|&(pixels, p, _)| (std::cmp::Reverse(pixels), p));
+    // as `--accents` weighs a colour, in the a–b plane: a stable sort keeps the order above among equals
+    let weight = |&(colour, pixels): &([u8; 3], u64)| {
+        let [_, a, b] = crate::blocks::in_oklab(colour, &linear);
+        let off = inks
+            .iter()
+            .map(|&[_, ia, ib]| (a - ia) * (a - ia) + (b - ib) * (b - ib))
+            .reduce(|x, y| if y < x { y } else { x })
+            .unwrap_or(a * a + b * b);
+        (pixels as f64 / counted.pixels as f64).sqrt() * off
+    };
+    let mut weighed: Vec<(f64, ([u8; 3], u64))> =
+        found.into_iter().map(|c| (weight(&c), c)).collect();
+    weighed.sort_by(|x, y| y.0.total_cmp(&x.0));
     let mut given: Vec<[u8; 3]> = Vec::new();
     let mut colours = Vec::new();
-    for (_, _, members) in kept {
-        for (colour, pixels) in tiers(members) {
-            if colours.len() < n && !palette.contains(&colour) && !given.contains(&colour) {
-                given.push(colour);
-                colours.push(Counted {
-                    colour: hex(colour),
-                    pixels,
-                });
-            }
+    for (_, (colour, pixels)) in weighed {
+        if colours.len() < n && !palette.contains(&colour) && !given.contains(&colour) {
+            given.push(colour);
+            colours.push(Counted {
+                colour: hex(colour),
+                pixels,
+            });
         }
     }
     Survey {
         pixels: counted.pixels,
         colours,
     }
+}
+
+/// A hue group's vivid colours, those of chroma more than `VIVID` times its median by count, and the rest
+/// (`hues`). Chroma is compared squared, so the median's is multiplied by `VIVID` squared.
+fn vivid_apart(members: Vec<&Off>) -> (Vec<&Off>, Vec<&Off>) {
+    let mut by: Vec<&Off> = members.clone();
+    by.sort_by(|x, y| x.chroma.total_cmp(&y.chroma));
+    let total: u64 = by.iter().map(|o| o.pixels).sum();
+    let mut seen = 0;
+    let Some(median) = by.iter().find_map(|o| {
+        seen += o.pixels;
+        (2 * seen >= total).then_some(o.chroma)
+    }) else {
+        return (Vec::new(), members);
+    };
+    members
+        .into_iter()
+        .partition(|o| o.chroma > VIVID * VIVID * median)
 }
 
 /// A hue group's colour and its count, or two, lighter first, where its lightness is spread (`hues`).
@@ -1118,20 +1170,34 @@ mod tests {
     }
 
     #[test]
-    fn groups_come_largest_first_then_the_earlier_peak() {
-        let (red, blue) = ([200, 40, 40], [40, 40, 200]);
-        let found = hues_of(&[(GREY, 800), (red, 100), (blue, 100)], &[GREY], 6);
-        // blue's hue, about -94° in Oklab, is in an earlier bin than red's, about 25°
+    fn colours_come_as_accents_weighs_them_not_by_count() {
+        // a pale tan, near grey, and a quarter as much blue far from it: the blue comes first
+        let (tan, blue) = ([170, 140, 95], [40, 40, 200]);
+        let found = hues_of(&[(GREY, 500), (tan, 400), (blue, 100)], &[GREY], 6);
         assert_eq!(
             found,
-            [("#2828C8".to_string(), 100), ("#C82828".to_string(), 100)]
+            [("#2828C8".to_string(), 100), ("#AA8C5F".to_string(), 400)]
         );
-        let found = hues_of(&[(GREY, 800), (red, 101), (blue, 100)], &[GREY], 6);
-        assert_eq!(found[0], ("#C82828".to_string(), 101));
         assert_eq!(
-            hues_of(&[(GREY, 800), (red, 100), (blue, 100)], &[GREY], 1).len(),
+            hues_of(&[(GREY, 500), (tan, 400), (blue, 100)], &[GREY], 1).len(),
             1
         );
+    }
+
+    #[test]
+    fn a_vivid_detail_is_a_colour_of_its_own() {
+        // a dull tan over a large area, and a little of a saturated orange in the same bin of hue: as one
+        // group, the orange would be lost in the tan's median
+        let (tan, orange) = ([170, 140, 95], [255, 180, 0]);
+        let found = hues_of(&[(GREY, 9580), (tan, 400), (orange, 20)], &[GREY], 6);
+        assert_eq!(
+            found,
+            [("#FFB400".to_string(), 20), ("#AA8C5F".to_string(), 400)],
+            "{found:?}"
+        );
+        // under one in 10,000 of the pixels, it is dropped
+        let found = hues_of(&[(GREY, 199_580), (tan, 400), (orange, 19)], &[GREY], 6);
+        assert_eq!(found, [("#AA8C5F".to_string(), 400)]);
     }
 
     #[test]
@@ -1145,6 +1211,7 @@ mod tests {
     #[test]
     fn the_median_of_a_channel_is_where_half_the_pixels_are_counted() {
         let o = |colour: [u8; 3], pixels: u64| Off {
+            chroma: 0.0,
             colour,
             pixels,
             lightness: 0.0,
