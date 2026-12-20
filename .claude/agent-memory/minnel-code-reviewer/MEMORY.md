@@ -24,3 +24,4 @@
 - [kento starter notes](kento-starter-notes.md) — kento init/settings-free trace review: memory 150 MP, edge shapes, one-path trace ambiguity, dated 2026-12-20
 - [kento binaries notes](kento-binaries-notes.md) — binaries.yml/attach: cargo test rebuilds the binary, attach-wasm and attach-binaries, archive checks, dated 2026-12-20
 - [kento picture notes](kento-picture-notes.md) — score --picture: alpha refused (`decode_opaque`), check order fixed, doc numbers verified, dated 2026-12-20
+- [kento engine notes](kento-engine-notes.md) — engine-api Stage 1: settings::check gaps (NaN focus box), delegating entry points, stale docs, dated 2026-12-20
