@@ -32,3 +32,7 @@ See [[kento-review-notes]], [[kento-web-notes]].
   published: merging does not deploy.
 - The plan's Deviations recorded the VTracer run but not the gallery/zensical/mismatch re-runs after the fix
   commit: the DoD wants each command's result and commit recorded in the plan or PR.
+- 2026-12-20, 54470e0..32a418f (an optional bench flag dropped from bench/run.py, README, backlog): clean. Method
+  for a feature removal: `git ls-files | xargs grep -il <name>` (only archived plan and memory notes were left, by
+  design), check each import is still used (`png` stays: gallery.py uses it), run the script once and the removed
+  flag for the argparse refusal. The ruff/pyflakes tools aren't installed here; read imports by hand.

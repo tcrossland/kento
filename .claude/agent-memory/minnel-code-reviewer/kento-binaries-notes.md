@@ -15,7 +15,9 @@ Reviewed 2026-12-20, thorough, 3268d83..dad497f. See [[kento-publish-notes]].
 - `file` says "static-pie linked" (x86_64 musl) and "statically linked" (aarch64 musl); regex
   `(statically|static-pie) linked` takes both and not "dynamically linked".
 - Archive layout checked from the run's artifacts: `kento-<target>/{kento,LICENSE,README.md}`, no `._` files,
-  `shasum -c` OK. The attach job's glob/count logic had never run on a real release (only on a release can it).
+  `shasum -c` OK. First real run, v0.6.0 (Release run 50639607978, 2026-12-20): attach-wasm attached 2 files and
+  attach-binaries 6, each `sha256sum --check` OK, and every asset's GitHub digest equals the hash its build job
+  printed (`gh release view <tag> --json assets` gives `digest`; no download needed).
 - Coupling (fixed in 58bb5d5): `attach` was split into `attach-wasm` (needs build) and `attach-binaries` (needs
   binaries); `publish` needs only `build`. binaries.yml's pull_request `paths` are the two workflow files only; ci.yml has no musl target.
 
