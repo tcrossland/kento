@@ -1,6 +1,6 @@
 # Plan: native binaries   (approved 2026-12-20)
 
-**Status:** in progress — Stage 4 of 5
+**Status:** in progress — Stage 5 of 5
 
 ## Goal
 Attach native kento binaries to each release beside `kento.wasm`, for Linux x86_64 and aarch64 (static, musl) and
@@ -38,7 +38,7 @@ Model: Sonnet 5.5 (running and reading timings).
 - [x] Time the bench's medium traces with the musl and glibc builds in a Linux container on one machine
 - Acceptance: musl within about 20% of glibc, or the figures brought back before going on.
 
-## Stage 4 — docs   [current]
+## Stage 4 — docs   [done]
 Model: Sonnet 5.5 (follows the existing pages).
 - [x] README "Try it": download, check, unpack, run; the macOS quarantine note
 - [x] `docs/architecture.md` Tests and CI: the release's binaries and their checks
@@ -46,7 +46,7 @@ Model: Sonnet 5.5 (follows the existing pages).
   item in Later
 - Acceptance: the commands in the README run as written against the hand-run workflow's archives.
 
-## Stage 5 — Definition of Done and review   [not started]
+## Stage 5 — Definition of Done and review   [current]
 Model: the reviewer's own (Sonnet, as the working agreement says).
 - [ ] Build, test, clippy, fmt recorded below; pre-merge review, thorough (it changes the release workflow)
 
@@ -95,6 +95,12 @@ Model: the reviewer's own (Sonnet, as the working agreement says).
   `kento 0.5.0`, and traced all 19 of the bench's medium settings to the hashes `bench/artworks.json` records.
   The same steps cover Stage 4's acceptance for the README's commands, all but the download from a release, which
   waits for the first release that carries the archives.
+- 2026-12-20, Stage 4 — the README's commands, against run 50628802669's archives. macOS, here: its download
+  command as written, with the release URL pointed at the archive (`curl -fLO` both files, `shasum -a 256 --check`,
+  unpack, `--help`), then its 13 `wasmtime run --dir . kento.wasm` lines with `./kento-$target/kento` in place.
+  Linux, in `ubuntu:26.04` under Colima with no network: both musl archives checked with `sha256sum --check`,
+  unpacked and ran `--help` (x86_64 through the VM's emulation), and the aarch64 binary ran the same 13 lines.
+  All passed, and the Linux and macOS runs wrote byte-identical files (trace, SVG, settings and images).
 
 ## Decisions
 - 2026-12-20 — static musl for Linux — because one file then runs on any distribution; kento's maths is pure Rust,
