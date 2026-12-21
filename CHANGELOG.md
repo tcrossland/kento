@@ -4,24 +4,26 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-21
+
 ### Added
 
-- Every entry point of the library has an example in its documentation, and `examples/` holds three longer ones: `trace`, `score` and `survey`.
-- The library's typed forms: `pixels` gives the grids as `Grids`, `curves_from` traces them, and a `Trace` writes and reads its JSON with `to_json` and `from_json`.
 - `kento score <settings.json> <original> --picture <drawn.png>` scores a tracer's rendered output, an opaque PNG or JPEG at the frame's size, as a trace is scored.
+- The library scores such a picture with `traced_picture`. One it can't score is refused with the new `Error::Picture`, whose kind is `picture` with `--errors json`.
+- The library's typed forms: `pixels` gives the grids as `Grids`, `curves_from` traces them, and a `Trace` writes and reads its JSON with `to_json` and `from_json`.
+- Every entry point of the library has an example in its documentation, and `examples/` holds three longer ones: `trace`, `score` and `survey`.
 
 ### Changed
 
-- Starter settings (`kento init`, and `kento trace` without a settings file) find each pixel's nearest ink in Oklab: they write `"space": "Oklab"`.
-- The library's `Error` has a new variant, `Picture`, for a picture `--picture` can't score, so a `match` on it needs an arm. With `--errors json` its kind is `picture`.
+- Starter settings (`kento init`, `kento trace` without a settings file, and the browser page) find each pixel's nearest ink in Oklab, not sRGB, so their traces can differ from 0.6.0's.
 - The library checks settings again at every entry point, so settings changed after `settings::parse` are refused with `Error::Settings`; `settings::check` makes the same checks.
-- `Settings` and the structs inside it are `#[non_exhaustive]` and have a `Default`, so a caller builds one by parsing, or by `Default` and assignment.
-- **Breaking:** the library's `Rgb` and `Grey` hide their fields behind accessors such as `width()` and `data()`, and their `new` returns a `Result`, as `netpbm::pgm` does.
-- **Breaking:** helpers only kento itself uses are no longer public, such as `score::scored`, `trace::document` and `decode::decode_with`.
-- **Breaking:** `Error`, `Limit`, `Choice`, `draw::Picture` and the library's result structs, such as `Pixels`, are `#[non_exhaustive]`: a `match` needs a wildcard arm.
 - **Breaking:** `trace`, `Curved::trace` and `Searched::trace` give a `Trace`, not its JSON. `trace::Layer` is `#[non_exhaustive]`.
-- **Breaking:** `Pixels::outputs` is now `Pixels::files()`, beside `grids()`.
 - **Breaking:** `svg::svg` and `draw::drawn` take a `Trace`; `svg_json` and `drawn_json` take its JSON.
+- **Breaking:** `Pixels::outputs` is now `Pixels::files()`, beside `grids()`.
+- **Breaking:** `Settings` and the structs inside it are `#[non_exhaustive]` and have a `Default`, so a caller builds one by parsing, or by `Default` and assignment.
+- **Breaking:** `Rgb` and `Grey` hide their fields behind accessors such as `width()` and `data()`. Their `new`, and `netpbm::pgm`, return a `Result`.
+- **Breaking:** `Error`, `Limit`, `Choice`, `draw::Picture` and the library's result structs, such as `Pixels`, are `#[non_exhaustive]`: a `match` needs a wildcard arm.
+- **Breaking:** helpers only kento itself uses are no longer public, such as `score::scored`, `trace::document` and `decode::decode_with`.
 
 ### Fixed
 
@@ -116,7 +118,8 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - A `curves.focus` box with no area, its left not left of its right or its top not above its bottom, is refused.
 - Each release carries `kento.wasm`, kento built for WebAssembly (`wasm32-wasip2`), and its SHA-256 in `kento.wasm.sha256`.
 
-[Unreleased]: https://github.com/tcrossland/kento/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/tcrossland/kento/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/tcrossland/kento/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/tcrossland/kento/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/tcrossland/kento/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/tcrossland/kento/compare/v0.3.0...v0.4.0
