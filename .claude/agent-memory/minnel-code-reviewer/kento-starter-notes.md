@@ -15,20 +15,16 @@ Reviewed 2026-12-20 on 2eb657b (branch worktree-starter-settings, thorough). Re-
 - The one-path `trace <x>` form takes any single path as the original, so `trace s.json -o t.json` (original
   forgotten) is now exit 1 "original: The image format could not be determined", not exit 2. Reported as Warning;
   fix is a `.json` check in the parser. Same hazard for `init s.json`.
-- `starter_inks` calls `starter::survey_size(settings.frame)` before any size check: a hand-built `Settings` with
-  frame[0] == 0 divides by zero in `scaled`. `settings::parse` refuses a zero frame, so only library users who build
-  the struct reach it; the page and CLI go through parse.
 - `kento init x -o x` overwrites the original (as other commands' `-o` would); not flagged.
 - Page: a stale `starter` request that is refused after a newer open replaced `starting` falls through to
   `say(message, true)`; harmless. A crash of the worker leaves `starting` set but the `waiting` map re-posts it.
-- Docs lag spots: CLAUDE.md's opening paragraph and Layout list do not name `init` or `starter`; CHANGELOG does not
-  list `trace -o x.svg` now writing SVG (it wrote JSON before) under Changed.
 - The stage hashes were blessed on macOS only; Linux x86_64/aarch64 agreement is proved by CI, not by the review.
 
 Re-run 2026-12-20 on 2eb657b..011b659 (thorough): the three earlier findings are fixed and hold. `is_settings`
 (`.json` in any case, in src/main.rs) makes a lone `trace s.json` / `init s.json` exit 2; the binary confirmed it, and
-`.json` alone (no extension to Rust) and `x.json y.png` still fall through to exit 1 (fine). `starter_inks` now calls
-`settings::within_size` first (also bounds the frame at MOST_SIDE, same as parse). Inks are the survey's order
+`.json` alone (no extension to Rust) and `x.json y.png` still fall through to exit 1 (fine). Since
+f6f568b `starter_inks` calls `settings::check`, which refuses a frame without area; one over MOST_SIDE is refused by
+`picture_size`, as `Error::Asked`. Inks are the survey's order
 (`survey.rs` sorts lightest first by luma, then bytes). Re-ran the old-vs-new order on the crop PNG and the wheat
 field at 4 and 8 inks (`kento init`, reorder by pixel count, `kento score`): colour and structure lower (better) in all
 four; accents worse by under 0.005 in three. `cargo test --locked` 268/24/26/6/12/1, fmt, clippy clean. No existing

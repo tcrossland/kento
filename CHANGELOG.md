@@ -8,7 +8,7 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 - Every entry point of the library has an example in its documentation, and `examples/` holds three longer ones: `trace`, `score` and `survey`.
 - The library's typed forms: `pixels` gives the grids as `Grids`, `curves_from` traces them, and a `Trace` writes and reads its JSON with `to_json` and `from_json`.
-- `kento score <settings.json> <original> --picture <drawn.png>` scores a tracer's rendered output, a PNG or JPEG at the frame's size with every pixel opaque, against the original as a trace is scored, `--diff` included.
+- `kento score <settings.json> <original> --picture <drawn.png>` scores a tracer's rendered output, an opaque PNG or JPEG at the frame's size, as a trace is scored.
 
 ### Changed
 
@@ -16,16 +16,16 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - The library's `Error` has a new variant, `Picture`, for a picture `--picture` can't score, so a `match` on it needs an arm. With `--errors json` its kind is `picture`.
 - The library checks settings again at every entry point, so settings changed after `settings::parse` are refused with `Error::Settings`; `settings::check` makes the same checks.
 - `Settings` and the structs inside it are `#[non_exhaustive]` and have a `Default`, so a caller builds one by parsing, or by `Default` and assignment.
-- **Breaking:** the library's `Rgb` and `Grey` hide their fields: read them with `width()`, `height()`, `data()` and `into_data()`. `Rgb::new` and `Grey::new` return a `Result`, refusing bytes that don't number the pixels, and so does `netpbm::pgm`, refusing a largest value of 0 or a pixel over it.
-- **Breaking:** helpers only kento itself uses are no longer public: in `score`, `scored`, `difference`, `mapped`, `line` and `Region::whole`; in `trace`, `document`, `paper` and `document_len`; `decode::decode_with` and `decode_opaque`; `starter::frame` and `survey_size`; `draw::drawn_layer`; `settings::within_size` and `within_sides`; `Error::trace` and `Error::layer`; `coarsened`; and `Rgb::at`.
-- **Breaking:** `Error`, `Limit`, `Choice`, `draw::Picture` and the library's result structs (`Pixels`, `Curved`, `Searched`, `score::Scores`, `score::Mapped`, `survey::Survey`, `measure::Measures`, `starter::Inks`, `draw::Compared` and `trace::Effort`) are `#[non_exhaustive]`: a `match` on an enum needs a wildcard arm, and the structs are made only by kento.
+- **Breaking:** the library's `Rgb` and `Grey` hide their fields behind accessors such as `width()` and `data()`, and their `new` returns a `Result`, as `netpbm::pgm` does.
+- **Breaking:** helpers only kento itself uses are no longer public, such as `score::scored`, `trace::document` and `decode::decode_with`.
+- **Breaking:** `Error`, `Limit`, `Choice`, `draw::Picture` and the library's result structs, such as `Pixels`, are `#[non_exhaustive]`: a `match` needs a wildcard arm.
 - **Breaking:** `trace`, `Curved::trace` and `Searched::trace` give a `Trace`, not its JSON. `trace::Layer` is `#[non_exhaustive]`.
 - **Breaking:** `Pixels::outputs` is now `Pixels::files()`, beside `grids()`.
 - **Breaking:** `svg::svg` and `draw::drawn` take a `Trace`; `svg_json` and `drawn_json` take its JSON.
 
 ### Fixed
 
-- The library refuses a trace drawn for one frame and then scored with settings of another, with `Error::Asked`, where it panicked. `score::focus_checked` counts focus boxes far out of reach, and frames of any size, without overflow.
+- The library refuses a trace drawn for one frame and scored with settings of another, where it panicked, and counts focus boxes without overflow.
 
 ## [0.6.0] - 2026-12-20
 

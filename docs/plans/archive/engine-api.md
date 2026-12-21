@@ -1,6 +1,6 @@
 # Plan: kento as a reusable tracing engine   (approved 2026-12-20)
 
-**Status:** in progress — all four stages done; to close once merged
+**Status:** done (2026-12-21)
 <!-- The backlog's "Now (this plan)" item names this file. -->
 
 ## Context
@@ -301,6 +301,15 @@ show.
 - 2026-12-20 — caller input never causes a panic — it is refused with an `Error`.
 
 ## Corrections
+- 2026-12-21 — the review of every stage found input that only a library caller can give, or a refusal only a caller
+  sees, which the command line's checks had hidden: boxes that are not finite (738a708), a frame bound that refused
+  settings `mapped` had scored (bce5ff2), an out-of-range grid put into `Pixels` (e17d86e), and a region outside the
+  original missing from the docs (f9222a7).
+- 2026-12-21 — the changelog entries of Stages 1, 2 and 3 ran long and listed every item, though the rule asks for one
+  short line each. The reviewer said so at each stage.
+- 2026-12-21 — the checks on the Stage 3 fix were said to be running for hours while their script waited on a bare
+  `cat`; none had run. They were run again from a script with its input closed that prints each exit code.
+- 2026-12-21 — retro: 0 escaped of 3 fixes since 6b3e62c
 
 ## Review
 

@@ -5,7 +5,7 @@ until you have checked each one and can say which command or evidence confirms i
 
 - [ ] Builds cleanly (`cargo build --release`).
 - [ ] Tests pass, including new tests for the changed behaviour (`cargo test`).
-- [ ] `minnel:code-reviewer` subagent (`code-reviewer` if you copied Appendix A) run on the
+- [ ] `minnel:code-reviewer` subagent run on the
       final branch diff before merge, with no Critical findings outstanding; skipped for a
       trivial branch if the project's working agreement names what counts. Until the branch is
       ready to merge, report this item as *pending*, not FAIL. Before it runs, record each
@@ -17,5 +17,6 @@ until you have checked each one and can say which command or evidence confirms i
 - [ ] Project invariants in CLAUDE.md still hold.
 - [ ] Active plan in `docs/plans/` updated: current stage advanced, items ticked or deviations recorded.
 - [ ] Docs/comments updated if the public surface changed.
+- [ ] Each new `CHANGELOG.md` entry is one line under 200 characters, naming a few items, not all.
 
 If any item cannot be met, stop and say so rather than working around it.

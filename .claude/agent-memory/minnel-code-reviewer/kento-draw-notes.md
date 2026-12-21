@@ -10,12 +10,12 @@ Verified 2026-12-17 on 7cb73a6, re-run on c1b4f93 (claude/draw); recheck if src/
 - Correctness: on simple (non-self-crossing) random polygons placed off the canvas on all four sides, `draw --mask` is
   within 3 levels of a supersampled even-odd reference (exact horizontally, 48 to 64 vertical samples), lines and
   cubics (cubics <= 7). So clipping at top, bottom, left and right is right. Method: random star polygons with
-  decimals <= 2, reference in pure Python (no numpy here), skip polygons whose edges cross (check proper segment
+  decimals <= 2, reference in pure Python, skip polygons whose edges cross (check proper segment
   intersection), compare per pixel. rsvg-convert is installed: fixtures differ 0.04 to 0.18 levels mean, max 21.
 - The fold is applied to a pixel's mean winding, as in FreeType/stb: where two edges of overlapping or
   self-crossing loops share a pixel the coverage is wrong, by up to 230 of 255 in random overlapping polygons (two
   triangles XORed: kento 29, truth 227). Exact for windings in {0,1,2} nested loops. Kento's own traces stay
-  within 21 on fixtures. The docs say "even-odd" with no caveat.
+  within 21 on fixtures.
 - Fuzz: 1,500 byte-mutated fixture traces: exit 0 or 1 only. Extreme numbers (30 digits, points at +-2^32 px,
   widths to 2^53): debug (overflow checks on) and release give the same exit, message and hash on 1,100 runs.
 - Mutants: removing the y-clip x interpolation, or the y of the x-edge cuts, survives the unit tests; only the

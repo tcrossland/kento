@@ -1,5 +1,5 @@
 - [kento review notes](kento-review-notes.md) — verified decoder, CLI and settings facts for kento, review habits, dated 2026-12-15
-- [kento resize notes](kento-resize-notes.md) — Stage 3 resize, libm, memory at limits, IM comparison, dated 2026-12-15
+- [kento resize notes](kento-resize-notes.md) — Stage 3 resize, libm, IM comparison, dated 2026-12-15
 - [kento blocks notes](kento-blocks-notes.md) — Stage 4 median/mode/nearest/only, cbrt fma check, timing, test gaps, dated 2026-12-15
 - [kento key notes](kento-key-notes.md) — Stage 5 line/spray/kept_over, brute-force and ImageMagick checks, memory at limit, dated 2026-12-15
 - [kento curves notes](kento-curves-notes.md) — read_pgm fuzz, loops and fit ports vs Python, surviving mutations, dated 2026-12-16
@@ -24,4 +24,4 @@
 - [kento starter notes](kento-starter-notes.md) — kento init/settings-free trace review: memory 150 MP, edge shapes, one-path trace ambiguity, dated 2026-12-20
 - [kento binaries notes](kento-binaries-notes.md) — binaries.yml/attach: cargo test rebuilds the binary, attach-wasm and attach-binaries, archive checks, dated 2026-12-20
 - [kento picture notes](kento-picture-notes.md) — score --picture: alpha refused (`decode_opaque`), check order fixed, doc numbers verified, dated 2026-12-20
-- [kento engine notes](kento-engine-notes.md) — engine-api Stage 1: settings::check gaps (NaN focus box), delegating entry points, stale docs, dated 2026-12-20
+- [kento engine notes](kento-engine-notes.md) — library API, Stages 1 to 4: what the entry-point table and fuzz target miss, shared guards, refusals after `check`, dated 2026-12-21

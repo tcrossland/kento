@@ -39,6 +39,10 @@ measures what kind of picture an original is. Its first user is comic-spec's `tr
   original is read. Bad input or settings are refused with an `Error` and a message during validation; an
   `assert!` left in the code guards only a condition validation has already ensured. The settings are untrusted
   too: a file over `settings::MOST_SETTINGS_FILE` is refused unread past it.
+- **A library caller is as untrusted as a file.** Each entry point in `src/lib.rs` that takes settings to work from
+  calls `settings::check` first, and refuses bad input with an `Error`, never a panic. No public value a caller can
+  change reaches a writer unchecked: keep its fields private, or use the writer that checks. Each `# Errors` section
+  names every refusal, including those found only after decoding.
 - **Strict settings.** Unknown keys are refused: every settings struct with named fields has
   `deny_unknown_fields`. Sizes are in pixels. A change that alters what existing settings mean raises `version`,
   and kento keeps reading the earlier version until its callers have moved to the new one.
@@ -71,9 +75,9 @@ the whole document into every turn).
   for the pixels, `loops`, `fit`, `path` and `trace` for the curves. `draw` reads and draws a trace and compares
   two, `svg` writes one as SVG, `score` scores it, `survey` surveys a palette, `starter` chooses starter settings,
   and `measure` measures a picture's kind. Integration tests are in `tests/`, their pictures and expected output
-  in `tests/fixtures/`. `web/` is the browser page's crate (ADR 0004), a workspace of its own as `fuzz/` is, and
-  `web/page/` the page. `bench/` traces public-domain artworks with comic-spec's settings, to time kento and for
-  the gallery, whose site is in `site/`.
+  in `tests/fixtures/`, and `examples/` holds example programs for the library. `web/` is the browser page's crate
+  (ADR 0004), a workspace of its own as `fuzz/` is, and `web/page/` the page. `bench/` traces public-domain artworks
+  with comic-spec's settings, to time kento and for the gallery, whose site is in `site/`.
 
 ## Active plan
 
@@ -95,9 +99,8 @@ other, so keep them consistent.
 - **One plan file, status folded in.** Each plan is a sequence of Stages worked through
   in order; status (current stage, ticked steps, deviations, decisions) lives in the
   same file. After a compaction or restart, resume from the active plan.
-- **Review before merge.** Run the `minnel:code-reviewer` subagent (`code-reviewer` if you
-  copied Appendix A instead of installing the plugin) once on the final branch diff before
-  any merge to the main branch, not after every change. Re-run it only where its
+- **Review before merge.** Run the `minnel:code-reviewer` subagent once on the final branch
+  diff before any merge to the main branch, not after every change. Re-run it only where its
   description says; check any other fix against its finding yourself, and new work after
   the last re-run against the Definition of Done. There is no second reviewer; this is it.
   Pass `model: sonnet` when you start it. Commit the reviewer's memory notes
