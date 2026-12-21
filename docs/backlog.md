@@ -11,7 +11,7 @@ outcome to CHANGELOG.md (Unreleased), then delete the line here. Now names the
 active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- (none — no active plan)
+- [ ] kento decodes JPEG with kento-jpeg — plan: docs/plans/jpeg-decoder.md — feat — value: H, effort: M — why now: kento-jpeg decodes every kind of file kento needs, and a zune-jpeg release can no longer move a trace once it is in
 
 ## Next
 
