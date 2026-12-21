@@ -40,3 +40,17 @@ Stage 2 review 2026-12-20 (80481b9..d706d06; Rgb/Grey accessors, `pub(crate)` na
 - The `entry` fuzz target and the `entry_points` table only reach `check`, `pixels` and `curves`; neither runs
   `mapped`, `traced*` or `score*`, so guards there are covered by unit tests alone.
 - CHANGELOG bullets for this plan still list every struct and helper (see the one-short-line rule).
+
+Stage 3 review 2026-12-20 (d8cfe2b..a795545; `Grids`, `curves_from`, `Trace`, `svg_json`/`drawn_json`):
+
+- `Pixels::files()` re-encodes the public, mutable `pixels.grids` with `netpbm::pgm_of(.., self.last)`, whose doc says
+  "a picture the crate made": a caller who swaps in a grid with a pixel over `last` (or a mask over 1) gets a debug
+  panic or, in release, a PGM `read_pgm` refuses. `netpbm::pgm` (Result) is the checked form. A typed value that
+  re-enters a byte writer must use the checked writer, or keep its fields private.
+- `Trace` fields are private, so "always in schema form" holds: only `draw::read` (via `formed`) and the curve stage
+  make one. The typed `drawn` skips `read` but path data is checked while drawing, so nothing is lost. `drawn`/`svg`
+  typed forms are covered only by `tests/library.rs` (not by the `draw` fuzz target, which uses the `_json` forms).
+- `curves_from` `given()` moves each grid out on first ask; `each_layer` asks for each name once, so a second ask
+  would say "none was given". Check this if `each_layer` ever reads a grid twice.
+- Long doc line in `src/svg.rs` module comment (167 columns) that rustfmt leaves; the CHANGELOG Breaking bullet lists
+  six changes in one line (the short-line rule).
