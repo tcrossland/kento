@@ -54,3 +54,10 @@ Stage 3 review 2026-12-20 (d8cfe2b..a795545; `Grids`, `curves_from`, `Trace`, `s
   would say "none was given". Check this if `each_layer` ever reads a grid twice.
 - Long doc line in `src/svg.rs` module comment (167 columns) that rustfmt leaves; the CHANGELOG Breaking bullet lists
   six changes in one line (the short-line rule).
+
+Stage 4 review 2026-12-21 (a795545..440f54f; doctests, examples, architecture table, README): `# Errors` docs on
+`lib.rs` entry points and the architecture "What it checks after the settings" table omit `Error::Settings` from
+`rectify::cropped` (region not inside the original), which `pixels`, `picture` (so `score*`, `survey*`,
+`starter_inks`, `measure`), `mapped` and `trace` can return after `settings::check` passes. Confirmed by reading
+`rectify::rectified`; `starter` uses default rectify so cannot. Docs-only commits; checks cited from the plan's
+Deviations, not rerun.
