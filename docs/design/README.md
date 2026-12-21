@@ -10,6 +10,7 @@ to be questioned later; lighter decisions stay in the plan file's decision log.
   crate
 - [0005](0005-releases-carry-static-native-binaries.md): releases carry static native binaries, named without a
   version
+- [0006](0006-kento-decodes-jpeg-with-its-own-crate.md): kento decodes JPEG with its own crate, kento-jpeg
 
 Skeleton:
 

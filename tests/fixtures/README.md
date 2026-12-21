@@ -33,7 +33,7 @@ same hashes must come out on every platform CI runs on; that is the test that ke
 
 ## great-wave-422.jpg, great-wave-cmyk.jpg and great-wave-restart.jpg
 
-JPEGs that take zune-jpeg's other upsampling, colour and entropy-decoding paths.
+JPEGs that take the decoder's other upsampling, colour and entropy-decoding paths.
 
 - **Work, source and licence:** as `great-wave.jpg`.
 - **Files:** made from `great-wave.jpg` with ImageMagick 7.1.2-38 and libjpeg-turbo 3.2.2's `jpegtran`, all
@@ -42,8 +42,8 @@ JPEGs that take zune-jpeg's other upsampling, colour and entropy-decoding paths.
     bytes, SHA-256 `862fcadae096b44029db9882bf9709b373f0464646c1568328ed2b12dec9a1d4`.
   - `magick great-wave.jpg -resize 201x -colorspace CMYK -strip great-wave-cmyk.jpg`: four channels with an Adobe
     marker that says YCCK, 18,019 bytes, SHA-256
-    `739b572e42b2dd8fbccdc82b8921f9695362f26de255ef106179b151132b1555`. Its pixels are zune-jpeg's own conversion
-    from YCCK to RGB, so a move in its hashes is a change in that decoder, not in the file.
+    `739b572e42b2dd8fbccdc82b8921f9695362f26de255ef106179b151132b1555`. libjpeg-turbo gives no RGB
+    for such a file, so its pixels follow zune-jpeg 0.5.17's conversion, as kento-jpeg's brief says.
   - `magick great-wave.jpg -resize 201x -sampling-factor 2x2 -strip w420.jpg`, then
     `jpegtran -restart 3B -copy none w420.jpg > great-wave-restart.jpg`: 4:2:0 with a restart marker every three
     MCUs, so the intervals don't line up with the rows, 11,858 bytes, SHA-256

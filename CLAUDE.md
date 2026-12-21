@@ -15,9 +15,9 @@ measures what kind of picture an original is. Its first user is comic-spec's `tr
 - **Same bytes everywhere.** The same original and settings give byte-identical output on macOS aarch64 and on
   Linux aarch64 and x86_64. `tests/fixtures/stages.sha256` holds the hash of every stage; a change that moves
   one is deliberate, re-blessed with `KENTO_BLESS=1`, and each moved hash is explained in the plan's Deviations.
-- **kento's own image operations.** Every pixel operation is code in this crate. Decoding is the one exception
-  (zune-jpeg for JPEG, `image` for PNG): a test checks zune-jpeg gives the same pixels with its SIMD off, and the
-  stage hashes check both decoders on each platform. No
+- **kento's own image operations.** Every pixel operation is code in this crate, or for JPEG in kento-jpeg, a crate
+  of kento's own under the same rules. PNG, which `image` decodes, is the one exception. A test holds kento-jpeg's
+  pixels to zune-jpeg's, and the stage hashes check both decoders on each platform. No
   image-processing crate with platform-specific vector paths (`imageproc`, `fast_image_resize` and the like).
 - **Integers per pixel, floats only where every platform agrees.** Per-pixel work is integer. Floats (resize
   weights, Oklab, the corners' map) use only what IEEE 754 defines exactly or correctly rounded (`+ − × ÷`, and

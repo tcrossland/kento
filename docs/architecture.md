@@ -615,7 +615,7 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 | `measure.rs` | The kind measures: chroma, the line's share, and the gradients' ranks and spread |
 | `main.rs` | Argument parsing, reading and writing files, messages and exit codes |
 | `settings.rs` | The settings every command reads, which `schema/settings.schema.json` describes, and `parse`, which refuses an unknown key and checks every value before any pixel work |
-| `decode.rs` | JPEG and PNG to 8-bit RGB, with the size limits |
+| `decode.rs` | JPEG, through kento-jpeg, and PNG to 8-bit RGB, with the size limits |
 | `rectify.rs` | The crop, the corners pulled square, the levels and the saturation |
 | `resize.rs` | Lanczos3 resizing in fixed point |
 | `window.rs` | The median and the mode over a square window, and a 3 × 3 median without a histogram for the accents, the survey and the measures |
@@ -675,8 +675,9 @@ know that. Settings are a few KB but for their boxes (`blocks.only`, `curves.foc
 1 MiB holds some 40,000 of them. Settings are checked in full by `settings::parse`, and again by each library entry
 point with `settings::check`, before any pixel is decoded, and the sizes they resize to are held to 16,384 pixels a
 side and 100 megapixels. An original is refused from its header
-if it is over 16,384 pixels a side or 150 megapixels, and refused when decoding finds it cut short. A file over 512
-MiB is refused too, and the command line reads no more of it than it takes to know that. Each of these ends in an
+if it is over 16,384 pixels a side or 150 megapixels, and refused when decoding finds it cut short. A JPEG that is
+damaged, or of a kind kento-jpeg doesn't read, such as one with 4:1:1 chroma, is refused with its reason. A file over
+512 MiB is refused too, and the command line reads no more of it than it takes to know that. Each of these ends in an
 `Error`. The command line adds failures to read or write a file, and prints every one as a message.
 
 The curve stage trusts its grids no more than an original. A PGM that is over 100,001,024 bytes, cut short, of
@@ -780,9 +781,11 @@ Two builds of an image library can round a few pixels differently, and along the
 those pixels change which ink wins. kento avoids this by owning each operation and choosing arithmetic that every
 platform does alike.
 
-- **Decoding** is the one step kento doesn't write. JPEG goes through zune-jpeg in strict mode, and PNG through
-  the `image` crate. zune-jpeg picks AVX2 or NEON code at run time, so a unit test decodes each JPEG fixture with
-  its vector code on and off and compares the pixels. The stage hashes then check decoding on each platform.
+- **Decoding** a JPEG is done by [kento-jpeg](https://github.com/tcrossland/kento-jpeg), a crate of kento's own
+  ([ADR 0006](design/0006-kento-decodes-jpeg-with-its-own-crate.md)). It is scalar and in integers, and gives
+  libjpeg-turbo 3.2.2's pixels or refuses the file. A unit test holds each JPEG fixture's pixels to zune-jpeg's, a
+  dev-dependency. PNG goes through the `image` crate, the one decoder kento doesn't write. The stage hashes check both
+  on each platform.
 - **Rectify** reads its float settings to a hundredth of a percent and applies the levels and the saturation in
   integers. The corners' map is worked in `f64` with IEEE 754's basic operations only, and each sampling position
   is rounded to 1/4096 of a pixel before the four pixels around it are blended in integers.
@@ -894,8 +897,8 @@ which is pure Rust.
   `rust-toolchain.toml` pins, since the README promises the same bytes from any Rust from 1.100 on and
   `cargo install` doesn't read the pin. It skips lint and format, whose new rules in a newer release don't change
   what kento writes.
-- **The Wasm job** builds kento for `wasm32-wasip2`, a machine unlike the others: a 32-bit `usize`, no vector code
-  in zune-jpeg, and no maths from a platform. `.cargo/config.toml` builds it with Wasm's fixed-width SIMD
+- **The Wasm job** builds kento for `wasm32-wasip2`, a machine unlike the others: a 32-bit `usize` and no
+  maths from a platform. `.cargo/config.toml` builds it with Wasm's fixed-width SIMD
   (`simd128`), whose results are as exact as scalar code's: the compiler's vectorised loops, `memchr` and
   `simd-adler32` use it. Never relaxed SIMD, whose results may differ between hosts. It runs the unit tests under
   Wasmtime as Cargo's runner, then the stage and curve tests natively with `KENTO_WASM` naming `kento.wasm`, so

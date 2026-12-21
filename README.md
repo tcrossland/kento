@@ -222,7 +222,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 `kento::starter` writes settings to begin from. The two stages, the coarseness search and the measures are functions too, each documented with an example at [docs.rs/kento](https://docs.rs/kento). Bad input is refused with an `Error`. [`examples/`](https://github.com/tcrossland/kento/tree/main/examples) holds three longer ones, run in a clone with `cargo run --release --example trace` (or `score`, or `survey`).
 
-kento is a tracer, not a general image library, so its image operations are not public. It pins the exact versions of `image`, `zune-jpeg` and `libm`, the crates that decide its pixels and floats, so a project that needs a newer version of one of them can't add kento until a release moves the pin.
+kento is a tracer, not a general image library, so its image operations are not public. It pins the exact versions of `image`, which decodes PNGs, and `libm`, which decides its floats, so a project that needs a newer version of either can't add kento until a release moves the pin. JPEGs are decoded by [kento-jpeg](https://github.com/tcrossland/kento-jpeg), kento's own crate, which isn't pinned.
 
 ## First user
 
@@ -231,3 +231,5 @@ kento is a tracer, not a general image library, so its image operations are not 
 ## Licence
 
 [Apache License 2.0](https://github.com/tcrossland/kento/blob/main/LICENSE).
+
+A built kento includes [kento-jpeg](https://github.com/tcrossland/kento-jpeg), whose licence is `Apache-2.0 AND IJG`: this software is based in part on the work of the Independent JPEG Group.
