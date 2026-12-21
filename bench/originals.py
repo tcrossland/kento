@@ -1,5 +1,5 @@
 """The bench's artworks and their originals: the manifest `export.py` writes, and each original fetched once from
-its museum into `target/bench/originals/`, kept under its SHA-256 and refused if it has another."""
+its museum into `target/bench/originals/`, kept under its SHA-256 and refused if it has one not accepted for it."""
 import hashlib
 import http.client
 import json
@@ -14,6 +14,21 @@ CACHE = ROOT / "target" / "bench" / "originals"
 MOST_BYTES = 512 << 20   # what kento reads of an original at most
 TRIES = 3
 AGENT = "kento-bench (https://github.com/tcrossland/kento)"
+
+# Other files a museum has served of the same picture, by the SHA-256 the manifest records. On 2026-12-21 the Met
+# served these three with metadata the recorded files lack, and great-wave encoded another way. Each decodes to the
+# recorded file's pixels and gives the same traces. They are here because `export.py` rewrites the manifest.
+SAME_PICTURE = {
+    # great-wave
+    "cbb9988f2f18b9180a1cc0cf5dbb0e3bbf8f2e85d17930cf6ca9ab36fac36303":
+        ("530cef0c7f4b516e5a0aea566cbf2616711bfde0d2e341bb94b14756094d682a",),
+    # grande-jatte-study
+    "8a29dffca27e38032e364ca47542759da3e5943be9836311e07e9a5a708c55b0":
+        ("451b2653e54c23af9e5062bea0f38abd01345b936fcaedf8649878b6bbda03e3",),
+    # madame-x
+    "ecab5a2ec286266f190149823b54cbbfb591f8fad7066c1ab86ef21f94fb9aeb":
+        ("a0f92ccd4b66a76e7f6ddab6d39fa6dc0454f523cf0d05caeef9c70fa8c6e6c5",),
+}
 
 
 def manifest() -> dict:
@@ -37,9 +52,14 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def accepted(art: dict) -> tuple[str, ...]:
+    """The SHA-256s the artwork's original may have: the manifest's, then those of the same picture's other files."""
+    return (art["sha256"], *SAME_PICTURE.get(art["sha256"], ()))
+
+
 def fetched(art: dict) -> bytes:
-    """The original's bytes from its museum, with the SHA-256 the manifest records. A dropped connection, a short
-    body, a server error or a wrong hash is tried again, up to `TRIES` times; a refusal such as a 404 is not."""
+    """The original's bytes from its museum, with a SHA-256 accepted for it. A dropped connection, a short body, a
+    server error or a wrong hash is tried again, up to `TRIES` times; a refusal such as a 404 is not."""
     request = urllib.request.Request(art["url"], headers={"User-Agent": AGENT})
     for attempt in range(1, TRIES + 1):
         try:
@@ -48,9 +68,9 @@ def fetched(art: dict) -> bytes:
             if len(data) > MOST_BYTES:
                 raise SystemExit(f"{art['name']}: {art['url']} is over {MOST_BYTES} bytes")
             digest = hashlib.sha256(data).hexdigest()
-            if digest == art["sha256"]:
+            if digest in accepted(art):
                 return data
-            failed = f"it has SHA-256 {digest}, not {art['sha256']}"
+            failed = f"it has SHA-256 {digest}, not {' or '.join(accepted(art))}"
         except urllib.error.HTTPError as e:
             if e.code < 500 and e.code not in (408, 429):
                 raise SystemExit(f"{art['name']}: {art['url']} can't be fetched: {e}")
@@ -63,12 +83,14 @@ def fetched(art: dict) -> bytes:
 
 
 def original(art: dict) -> Path:
-    """The artwork's original, fetched if the cache lacks it or holds a file with another SHA-256."""
-    path = CACHE / art["sha256"]
-    if path.is_file() and sha256(path) == art["sha256"]:
-        return path
+    """The artwork's original, fetched unless the cache holds a file accepted for it, its SHA-256 checked again."""
+    for digest in accepted(art):
+        path = CACHE / digest
+        if path.is_file() and sha256(path) == digest:
+            return path
     CACHE.mkdir(parents=True, exist_ok=True)
     data = fetched(art)
+    path = CACHE / hashlib.sha256(data).hexdigest()
     part = path.with_name(path.name + ".part")   # written whole, then moved: a stopped run leaves no half file
     part.write_bytes(data)
     part.replace(path)

@@ -5,7 +5,8 @@ settings [comic-spec](https://github.com/tcrossland/comic-spec) traces them with
 size and scores, and checks that it is byte for byte the trace comic-spec has committed.
 
 No original is kept in this repository. Each is fetched once from its museum into `target/bench/originals/`, and
-refused if its SHA-256 isn't the one `artworks.json` records.
+refused if its SHA-256 isn't the one `artworks.json` records, or one `originals.py` lists for another file of the same
+picture.
 
 ## Running it
 
