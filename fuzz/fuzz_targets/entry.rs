@@ -56,7 +56,7 @@ fuzz_target!(|data: &[u8]| {
         }
         Ok(()) if small(&s) => {
             if let Ok(made) = kento::pixels(ORIGINAL.to_vec(), &s, Stages::Skipped) {
-                let _ = kento::curves_from(&s, made.grids, Stages::Skipped, false);
+                let _ = kento::curves_from(&s, made.into_grids(), Stages::Skipped, false);
             }
         }
         Ok(()) => {}

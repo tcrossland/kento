@@ -48,8 +48,9 @@ fn the_typed_trace_is_the_trace_kento_writes_on_every_curve_case() {
                 Ok(bytes.clone())
             };
             let read = kento::curves(&settings, file, Stages::Skipped, false).unwrap();
-            let given = kento::curves_from(&settings, pixels.grids.clone(), Stages::Skipped, false)
-                .unwrap();
+            let given =
+                kento::curves_from(&settings, pixels.grids().clone(), Stages::Skipped, false)
+                    .unwrap();
             // not `assert_eq!`, which would print both traces whole
             assert!(
                 read.trace == given.trace,

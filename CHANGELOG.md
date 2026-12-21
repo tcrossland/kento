@@ -18,7 +18,9 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - **Breaking:** the library's `Rgb` and `Grey` hide their fields: read them with `width()`, `height()`, `data()` and `into_data()`. `Rgb::new` and `Grey::new` return a `Result`, refusing bytes that don't number the pixels, and so does `netpbm::pgm`, refusing a largest value of 0 or a pixel over it.
 - **Breaking:** helpers only kento itself uses are no longer public: in `score`, `scored`, `difference`, `mapped`, `line` and `Region::whole`; in `trace`, `document`, `paper` and `document_len`; `decode::decode_with` and `decode_opaque`; `starter::frame` and `survey_size`; `draw::drawn_layer`; `settings::within_size` and `within_sides`; `Error::trace` and `Error::layer`; `coarsened`; and `Rgb::at`.
 - **Breaking:** `Error`, `Limit`, `Choice`, `draw::Picture` and the library's result structs (`Pixels`, `Curved`, `Searched`, `score::Scores`, `score::Mapped`, `survey::Survey`, `measure::Measures`, `starter::Inks`, `draw::Compared` and `trace::Effort`) are `#[non_exhaustive]`: a `match` on an enum needs a wildcard arm, and the structs are made only by kento.
-- **Breaking:** `trace`, `Curved::trace` and `Searched::trace` give a `Trace`, not its JSON; `Pixels::outputs` is now `Pixels::files()`; `svg::svg` and `draw::drawn` take a `Trace`, and `svg::svg_json` and `draw::drawn_json` take its JSON. `trace::Layer` is `#[non_exhaustive]`.
+- **Breaking:** `trace`, `Curved::trace` and `Searched::trace` give a `Trace`, not its JSON. `trace::Layer` is `#[non_exhaustive]`.
+- **Breaking:** `Pixels::outputs` is now `Pixels::files()`, beside `grids()`.
+- **Breaking:** `svg::svg` and `draw::drawn` take a `Trace`; `svg_json` and `drawn_json` take its JSON.
 
 ### Fixed
 

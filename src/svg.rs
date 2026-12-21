@@ -3,9 +3,10 @@
 //! for the other.
 //!
 //! A `Trace` is always in the form `schema/trace.schema.json` defines. `svg_json` reads a trace's JSON as untrusted,
-//! to that form, its path data included, as `kento draw` reads it, and refuses it otherwise. In that form a fill is `#` and six capital hex digits and path data holds
-//! only `M`, `c`, `l`, `h`, `v`, `z`, digits, `.`, `-` and spaces, so neither needs escaping; names are not
-//! written. Nothing is drawn, so no work limit applies beyond `draw::MOST_TRACE_FILE`, which bounds the file.
+//! to that form, its path data included, as `kento draw` reads it, and refuses it otherwise. In that form a fill is
+//! `#` and six capital hex digits and path data holds only `M`, `c`, `l`, `h`, `v`, `z`, digits, `.`, `-` and
+//! spaces, so neither needs escaping; names are not written. Nothing is drawn, so no work limit applies beyond
+//! `draw::MOST_TRACE_FILE`, which bounds the file.
 
 use crate::error::Error;
 use crate::trace::Trace;

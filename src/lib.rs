@@ -96,8 +96,9 @@ impl Grids {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Pixels {
-    /// The grids, which [`curves_from`] traces.
-    pub grids: Grids,
+    /// The grids, which [`curves_from`] traces: read through `grids` and `into_grids`, so `files` writes only what
+    /// the pixel stage made.
+    grids: Grids,
     /// Every intermediate picture, numbered in the order they are made, for comparing two machines' output. Empty
     /// when the stages were skipped.
     pub stages: Vec<File>,
@@ -106,6 +107,16 @@ pub struct Pixels {
 }
 
 impl Pixels {
+    /// The grids, which [`curves_from`] traces.
+    pub fn grids(&self) -> &Grids {
+        &self.grids
+    }
+
+    /// The grids, taken.
+    pub fn into_grids(self) -> Grids {
+        self.grids
+    }
+
     /// The grids as the files `kento pixels` writes, binary PGMs: `blocks.pgm`, its largest value the last ink's
     /// place, then `line.pgm` and `spray.pgm`, whose largest value is 1, when they were made.
     pub fn files(&self) -> Vec<File> {
@@ -259,7 +270,13 @@ pub fn curves(
     timed: bool,
 ) -> Result<Curved, Error> {
     settings::check(settings)?;
-    curves_within(settings, read(file), keep, timed, fit::Allowance::run())
+    curves_within(
+        settings,
+        from_files(file),
+        keep,
+        timed,
+        fit::Allowance::run(),
+    )
 }
 
 /// The curve stage on the grids given, as [`curves`] traces the grids its files hold: each is checked as `curves`
@@ -277,12 +294,18 @@ pub fn curves_from(
     timed: bool,
 ) -> Result<Curved, Error> {
     settings::check(settings)?;
-    curves_within(settings, given(grids), keep, timed, fit::Allowance::run())
+    curves_within(
+        settings,
+        from_grids(grids),
+        keep,
+        timed,
+        fit::Allowance::run(),
+    )
 }
 
 /// Each grid the curve stage asks for, by its file's name, read from the bytes `file` gives, and named by the file
 /// in a refusal.
-fn read(
+fn from_files(
     mut file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
 ) -> impl FnMut(&str) -> Result<(Grey, String), Error> {
     move |name| Ok((netpbm::read_pgm(name, file(name)?)?.0, name.to_string()))
@@ -290,7 +313,7 @@ fn read(
 
 /// Each grid the curve stage asks for, by its file's name, moved out of `grids`, and named by its field in a
 /// refusal.
-fn given(grids: Grids) -> impl FnMut(&str) -> Result<(Grey, String), Error> {
+fn from_grids(grids: Grids) -> impl FnMut(&str) -> Result<(Grey, String), Error> {
     let (mut blocks, mut line, mut spray) = (Some(grids.blocks), grids.line, grids.spray);
     move |name| {
         let (grid, field) = match name {
@@ -393,7 +416,13 @@ pub fn search(
     finest: f64,
 ) -> Result<Searched, Error> {
     settings::check(settings)?;
-    search_within(settings, read(file), budget, finest, fit::Allowance::run())
+    search_within(
+        settings,
+        from_files(file),
+        budget,
+        finest,
+        fit::Allowance::run(),
+    )
 }
 
 /// `search` with each try, and finding the loops, within `allowed`, which the tests make small.
@@ -1244,7 +1273,7 @@ pub fn trace(original: Vec<u8>, settings: &Settings) -> Result<Trace, Error> {
     traceable(settings)?;
     // each grid is moved out when it is asked for, so it is freed once traced; `settings::check` refuses a
     // curves.line or a curves.spray the pixel stage isn't asked to make
-    let grids = pixels(original, settings, Stages::Skipped)?.grids;
+    let grids = pixels(original, settings, Stages::Skipped)?.into_grids();
     Ok(curves_from(settings, grids, Stages::Skipped, false)?.trace)
 }
 
@@ -2033,7 +2062,7 @@ mod tests {
     }
 
     fn files(grids: &[File]) -> impl FnMut(&str) -> Result<(Grey, String), Error> + '_ {
-        read(bytes(grids))
+        from_files(bytes(grids))
     }
 
     /// `settings` `by` times as coarse, as comic-spec's `coarser` makes them.
@@ -2291,7 +2320,7 @@ mod tests {
             .unwrap()
             .files();
         let file = |name: &str| Ok(grids.iter().find(|(n, _)| n == name).unwrap().1.clone());
-        let run = |keep, allowed| curves_within(&settings, read(file), keep, false, allowed);
+        let run = |keep, allowed| curves_within(&settings, from_files(file), keep, false, allowed);
         let refusal = |keep, allowed| run(keep, allowed).unwrap_err().to_string();
         let whole = run(Stages::Kept, fit::Allowance::unlimited()).unwrap();
         // what the run spends: its fit, its points, its path data (the paper's is not fitted) and its stage text
