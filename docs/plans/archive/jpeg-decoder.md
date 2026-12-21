@@ -1,6 +1,6 @@
 # Plan: kento takes up kento-jpeg   (approved 2026-12-21)
 
-**Status:** in progress — Stage 4 of 4
+**Status:** done (2026-12-21)
 
 Stage 7 of [kento-jpeg](https://github.com/tcrossland/kento-jpeg)'s own plan, its `docs/plans/decoder.md`.
 
@@ -68,10 +68,10 @@ Suggested model: Sonnet 5.5 (a judgement): text, checked by the review.
 - [x] The `decode` fuzz target run for five minutes from the fixtures.
 - Acceptance: no tracked text outside archived plans, notes and the changelog says kento decodes with zune-jpeg.
 
-## Stage 4 — Review and merge   [current]
+## Stage 4 — Review and merge   [done]
 Suggested model: Opus 5.5 (a judgement).
 
-- [ ] The pre-merge review, then the pull request, with CI started by hand on the branch too, for macOS.
+- [x] The pre-merge review, then the pull request, with CI started by hand on the branch too, for macOS.
 - Acceptance: the Definition of Done.
 
 ---
@@ -116,6 +116,8 @@ Suggested model: Opus 5.5 (a judgement).
 - 2026-12-21, Stage 4 — checks run again on `fca5d96`, which changes only comments: `cargo build --release`, `cargo
   test` (388 passed), clippy, `cargo fmt --check` and `cargo doc` with warnings refused, all clean, and `cargo publish
   --dry-run` on the commit after it, clean.
+- 2026-12-21, Stage 4 — PR 85 merged as `df610ec`, with every CI job passed on `0588f05`, macOS included. The macOS
+  job was cancelled the first time, when GitHub had no runner free, and passed when run again.
 
 ## Decisions
 - 2026-12-21 — kento-jpeg is published before kento changes — because kento's CI dry-runs a publish, which can't pass
@@ -124,3 +126,4 @@ Suggested model: Opus 5.5 (a judgement).
   exact pin would bring back the conflict this removes. The lockfile and the stage hashes still catch a change.
 
 ## Corrections
+- 2026-12-21 — the plan first proposed had kento change before kento-jpeg was published; the user put publishing first.
