@@ -100,6 +100,8 @@ Suggested model: Opus 5.5 (a judgement).
   `kento.wasm` it takes 1.95 GB and 4.1 s before, 1.89 GB and 4.1 s after. So the new decoder raises none of them.
 - 2026-12-21, Stage 3 — `kento-jpeg` carries the IJG's terms, which weren't in kento-jpeg's plan for this stage: the
   README and the browser page now have the sentence they ask for.
+- 2026-12-21, Stage 3 — the `decode` fuzz target, seeded with the fixtures, ran 409,622 inputs in 301 s on `bdddfb0`'s
+  code with no panic, timeout or input over the memory limit.
 - 2026-12-21 — checks run, on macOS aarch64. On `bdddfb0`: `cargo build --release`, `cargo test` (388 passed), `cargo
   clippy --all-targets -- -D warnings`, `cargo fmt --check`, the fuzz targets' clippy and `cargo publish --dry-run`,
   all clean. On `54f255b`, whose code is the same: `cargo test --release` (388 passed), the unit tests in Wasm under
