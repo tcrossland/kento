@@ -652,6 +652,9 @@ public function of `lib.rs` is missing from its table. Then each checks what els
 | `measure_checked`, `measure` | the size (`Error::Asked`); for `measure`, the original (`Error::Decode`) |
 | `starter`, `starter_inks` | the count of inks and that the picture has two colours (`Error::Asked`); the original (`Error::Decode`). `starter` takes no settings |
 
+One setting can be checked only against the original: every function that rectifies one refuses a `rectify.region` that
+isn't inside it with `Error::Settings`, once the original is decoded.
+
 `traceable`, `sortable` and `focus_boxes` read a part of the settings out, and check no more than that it is there.
 `Error` and the result structs are `#[non_exhaustive]`, so a new refusal or a new result doesn't break a caller.
 

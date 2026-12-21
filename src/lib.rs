@@ -192,7 +192,8 @@ impl Stages {
 /// # Errors
 ///
 /// `Error::Settings` if the settings fail [`settings::check`] or have no inks or no `blocks`; `Error::Decode` if the
-/// original can't be decoded or is over its limits ([`decode::decode`]).
+/// original can't be decoded or is over its limits ([`decode::decode`]). `Error::Settings` too if `rectify.region`
+/// isn't inside the original, which is known only once it is decoded.
 ///
 /// # Examples
 ///
@@ -932,7 +933,8 @@ pub fn picture_size(settings: &Settings, size: Option<[u32; 2]>) -> Result<[u32;
 /// # Errors
 ///
 /// `Error::Settings` if the settings fail [`settings::check`]; `Error::Asked` if the size has no area or is over its
-/// bounds; `Error::Decode` if the original can't be decoded or is over its limits.
+/// bounds; `Error::Decode` if the original can't be decoded or is over its limits. `Error::Settings` too if
+/// `rectify.region` isn't inside the original, which is known only once it is decoded.
 ///
 /// # Examples
 ///
@@ -1094,9 +1096,10 @@ pub fn traced_picture(settings: &Settings, picture: &[u8]) -> Result<Traced, Err
 ///
 /// # Errors
 ///
-/// `Error::Settings` if the settings fail [`settings::check`], or their focus boxes cover too much; `Error::Asked` if
-/// the frame is over its bounds, or `traced` was drawn at another size; `Error::Decode` if the original can't be
-/// decoded or is over its limits.
+/// `Error::Settings` if the settings fail [`settings::check`], or their focus boxes cover too much; `Error::Asked`
+/// if the frame is over its bounds, or `traced` was drawn at another size; `Error::Decode` if the original can't be
+/// decoded or is over its limits. `Error::Settings` too if `rectify.region` isn't inside the original, which is
+/// known only once it is decoded.
 ///
 /// # Examples
 ///
@@ -1210,8 +1213,9 @@ fn reference(original: Vec<u8>, settings: &Settings, traced: &Traced) -> Result<
 ///
 /// # Errors
 ///
-/// `Error::Settings` if the settings fail [`settings::check`], have no inks or no `blocks`, or their focus boxes cover
-/// too much; `Error::Decode` if the original can't be decoded or is over its limits.
+/// `Error::Settings` if the settings fail [`settings::check`], have no inks or no `blocks`, or their focus boxes
+/// cover too much; `Error::Decode` if the original can't be decoded or is over its limits. `Error::Settings` too if
+/// `rectify.region` isn't inside the original, which is known only once it is decoded.
 ///
 /// # Examples
 ///
@@ -1374,6 +1378,7 @@ pub fn survey_checked(
 /// # Errors
 ///
 /// As [`survey_checked`], and `Error::Decode` if the original can't be decoded or is over its limits.
+/// `Error::Settings` too if `rectify.region` isn't inside the original, which is known only once it is decoded.
 ///
 /// # Examples
 ///
@@ -1455,6 +1460,7 @@ pub fn measure_checked(settings: &Settings, size: Option<[u32; 2]>) -> Result<()
 /// # Errors
 ///
 /// As [`measure_checked`], and `Error::Decode` if the original can't be decoded or is over its limits.
+/// `Error::Settings` too if `rectify.region` isn't inside the original, which is known only once it is decoded.
 ///
 /// # Examples
 ///
@@ -1525,6 +1531,7 @@ pub fn starter(original: &[u8], inks: u32) -> Result<String, Error> {
 ///
 /// `Error::Settings` if the settings fail [`settings::check`]; `Error::Asked` if `inks` is outside 2 to 256, or the
 /// picture has fewer than two colours; `Error::Decode` if the original can't be decoded or is over its limits.
+/// `Error::Settings` too if `rectify.region` isn't inside the original, which is known only once it is decoded.
 ///
 /// # Examples
 ///
@@ -2079,6 +2086,43 @@ mod tests {
                     "{entry} is not refused for {name}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_region_outside_the_original_is_refused_by_every_function_that_rectifies_one() {
+        let original = || include_bytes!("../tests/fixtures/great-wave-crop.png").to_vec(); // 160 × 120
+        let mut s = settings::parse(CHECKED).unwrap();
+        s.rectify.region = Some([100, 100, 200, 200]);
+        // `check` can't know the original's size
+        assert_eq!(settings::check(&s), Ok(()));
+        let [width, height] = s.frame;
+        let drawn = || Traced {
+            drawn: Rgb::of(width, height, vec![0; width as usize * height as usize * 3]),
+            line: None,
+        };
+        let refusals = [
+            ("pixels", pixels(original(), &s, Stages::Skipped).map(drop)),
+            ("picture", picture(original(), &s, None).map(drop)),
+            ("score", score(original(), &s, drawn()).map(drop)),
+            (
+                "score_and_difference",
+                score_and_difference(original(), &s, drawn()).map(drop),
+            ),
+            ("mapped", mapped(original(), &s).map(drop)),
+            (
+                "survey",
+                survey(original(), &s, None, 8, Choice::All, false).map(drop),
+            ),
+            ("measure", measure(original(), &s, None).map(drop)),
+            ("starter_inks", starter_inks(original(), &s, 4).map(drop)),
+            ("trace", trace(original(), &s).map(drop)),
+        ];
+        for (name, refused) in refusals {
+            assert!(
+                matches!(&refused, Err(Error::Settings(why)) if why.contains("isn't inside the original")),
+                "{name}: {refused:?}"
+            );
         }
     }
 
