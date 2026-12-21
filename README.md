@@ -63,7 +63,11 @@ kento comes as a native binary for Linux and macOS, as `kento.wasm`, one WebAsse
 target=aarch64-apple-darwin && curl -fLO "https://github.com/tcrossland/kento/releases/latest/download/kento-$target.tar.gz" && curl -fLO "https://github.com/tcrossland/kento/releases/latest/download/kento-$target.tar.gz.sha256" && shasum -a 256 --check "kento-$target.tar.gz.sha256" && tar -xzf "kento-$target.tar.gz" && "./kento-$target/kento" --help
 ```
 
-On Linux, set `target` to `x86_64-unknown-linux-musl` or `aarch64-unknown-linux-musl`; `sha256sum --check` does the same as `shasum`. The macOS binary isn't signed: macOS refuses one downloaded with a browser until `xattr -d com.apple.quarantine kento-aarch64-apple-darwin/kento` clears its quarantine (`curl` sets none). The commands below run it as `./kento-$target/kento` in place of `wasmtime run --dir . kento.wasm`, and it reads and writes any file you can.
+On Linux, set `target` to `x86_64-unknown-linux-musl` or `aarch64-unknown-linux-musl`; `sha256sum --check` does the same as `shasum`. The macOS binary isn't signed: macOS refuses one downloaded with a browser until `xattr -d com.apple.quarantine kento-aarch64-apple-darwin/kento` clears its quarantine (`curl` sets none). To run it as `kento`, as the commands below do, put its folder on your `PATH`, here for this shell session:
+
+```bash
+export PATH="$PWD/kento-$target:$PATH"
+```
 
 **With Wasmtime.** Install [Wasmtime](https://wasmtime.dev), then download `kento.wasm` and its SHA-256 from the [latest release](https://github.com/tcrossland/kento/releases/latest) and check it:
 
@@ -71,11 +75,13 @@ On Linux, set `target` to `x86_64-unknown-linux-musl` or `aarch64-unknown-linux-
 curl -fLO https://github.com/tcrossland/kento/releases/latest/download/kento.wasm && curl -fLO https://github.com/tcrossland/kento/releases/latest/download/kento.wasm.sha256 && shasum -a 256 --check kento.wasm.sha256
 ```
 
-On Linux, `sha256sum --check kento.wasm.sha256` does the same. Wasmtime lets kento see only the folders you grant it with `--dir`, so run it from a folder that holds the settings, the original and the output:
+On Linux, `sha256sum --check kento.wasm.sha256` does the same. To run it as `kento`, as the commands below do, define a shell function, which lasts for this session:
 
 ```bash
-wasmtime run --dir . kento.wasm --help
+kento_wasm="$PWD/kento.wasm" && kento() { wasmtime run --dir . "$kento_wasm" "$@"; } && kento --help
 ```
+
+Wasmtime lets kento see only the folders you grant it with `--dir`, here the current one, so run it from a folder that holds the settings, the original and the output.
 
 **With Cargo.** With Rust 1.100 or later, this installs the `kento` command:
 
@@ -83,24 +89,24 @@ wasmtime run --dir . kento.wasm --help
 cargo install kento --locked
 ```
 
-`--locked` builds it with the versions of its dependencies that kento is tested with, which the same bytes are promised for. In a clone of this repository, `cargo build --release` builds `target/release/kento` the same way.
+`--locked` builds it with the versions of its dependencies that kento is tested with, which the same bytes are promised for. In a clone of this repository, `cargo build --release` builds `target/release/kento` the same way; `export PATH="$PWD/target/release:$PATH"` puts it on your `PATH` for this session.
 
-**A first trace.** In a clone of this repository, with `kento.wasm` or an unpacked `kento-<target>` folder in its root, trace *The Great Wave* as an SVG, with no settings file:
+**A first trace.** With `kento` set up as above, trace *The Great Wave* as an SVG, from the root of a clone of this repository and with no settings file:
 
 ```bash
-wasmtime run --dir . kento.wasm trace tests/fixtures/great-wave.jpg -o great-wave.svg
+kento trace tests/fixtures/great-wave.jpg -o great-wave.svg
 ```
 
 With no settings file, `trace` uses the settings `kento init` writes: the frame from the picture, at most 1600 pixels on its longest side, and four inks from a survey of it, laid lightest first, the lightest as the paper, each pixel going to its nearest ink in Oklab. `--inks N` asks for another number. To tune them, write them to a file, edit it, and trace with it:
 
 ```bash
-wasmtime run --dir . kento.wasm init tests/fixtures/great-wave.jpg -o great-wave-settings.json --inks 6 && wasmtime run --dir . kento.wasm trace great-wave-settings.json tests/fixtures/great-wave.jpg -o great-wave.svg
+kento init tests/fixtures/great-wave.jpg -o great-wave-settings.json --inks 6 && kento trace great-wave-settings.json tests/fixtures/great-wave.jpg -o great-wave.svg
 ```
 
 Then trace it with one of the test settings, which add a line and a spray:
 
 ```bash
-wasmtime run --dir . kento.wasm trace tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg -o great-wave.json
+kento trace tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg -o great-wave.json
 ```
 
 `trace` writes the trace: JSON layers of SVG path data, the same text as comic-spec's Python wrote in `tests/fixtures/curves/jpeg-line-spray/trace-0.json`. [`schema/trace.schema.json`](https://github.com/tcrossland/kento/blob/main/schema/trace.schema.json) describes the format.
@@ -108,7 +114,7 @@ wasmtime run --dir . kento.wasm trace tests/fixtures/curves/jpeg-line-spray/sett
 **The stages one at a time.** The same trace in two steps, the grids kept in between:
 
 ```bash
-wasmtime run --dir . kento.wasm pixels tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg -o out && wasmtime run --dir . kento.wasm curves tests/fixtures/curves/jpeg-line-spray/settings.json out -o great-wave.json
+kento pixels tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg -o out && kento curves tests/fixtures/curves/jpeg-line-spray/settings.json out -o great-wave.json
 ```
 
 `pixels` writes the ink grid and the masks to `out/` as netpbm files (add `--stages` to keep every picture on the way), and `curves` traces them (add `--stages <dir>` for each layer's loops, corners and cubics as text).
@@ -116,7 +122,7 @@ wasmtime run --dir . kento.wasm pixels tests/fixtures/curves/jpeg-line-spray/set
 **Within a budget.** The coarseness search: `curves` with `--budget` writes the finest trace of at most that many bytes, trying curves coarser than the settings ask for, up to 8 times as coarse, until one fits:
 
 ```bash
-wasmtime run --dir . kento.wasm curves tests/fixtures/curves/jpeg-line-spray/settings.json out -o great-wave-small.json --budget 40000
+kento curves tests/fixtures/curves/jpeg-line-spray/settings.json out -o great-wave-small.json --budget 40000
 ```
 
 It prints how many times coarser than the settings the trace is, here `{"by":1.1204377524096065}` for 38,334 bytes where the settings alone give 46,137. `--finest 0.5` lets it try curves up to twice as fine as the settings', to use a larger budget. A budget even the coarsest trace is over is refused.
@@ -124,31 +130,31 @@ It prints how many times coarser than the settings the trace is, here `{"by":1.1
 **The reference.** The original rectified as `pixels` rectifies it, and resized to 400 × 269 pixels (to the frame's size without `--size`), as a binary PPM:
 
 ```bash
-wasmtime run --dir . kento.wasm rectify tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg -o great-wave.ppm --size 400x269
+kento rectify tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg -o great-wave.ppm --size 400x269
 ```
 
 **The drawing.** The trace drawn at the same size, each layer filled over the ones below it (at the trace's own size without `--size`), and its line alone as a PGM of how much of each pixel it covers:
 
 ```bash
-wasmtime run --dir . kento.wasm draw great-wave.json -o great-wave-drawn.ppm --size 400x269 && wasmtime run --dir . kento.wasm draw great-wave.json -o great-wave-line.pgm --size 400x269 --mask line
+kento draw great-wave.json -o great-wave-drawn.ppm --size 400x269 && kento draw great-wave.json -o great-wave-line.pgm --size 400x269 --mask line
 ```
 
 **The SVG.** The trace as a standalone SVG a browser opens, each layer a path with its fill, filled even-odd:
 
 ```bash
-wasmtime run --dir . kento.wasm svg great-wave.json -o great-wave.svg
+kento svg great-wave.json -o great-wave.svg
 ```
 
 **Two traces compared.** Two of the test traces of the same picture, one with its points rounded to whole units and one to tenths, drawn at 600 × 400 and compared: the first is faded toward white where the second draws the same pixel, and marked in red where it doesn't. It prints the pixels that differ and their share of the whole, here `{"changed":18287,"share":0.07619583333333334}`. Traces of different sizes need `--size`:
 
 ```bash
-wasmtime run --dir . kento.wasm compare tests/fixtures/curves/jpeg-line-spray/trace-0.json tests/fixtures/curves/jpeg-line-spray/trace-1.json -o great-wave-compared.ppm --size 600x400
+kento compare tests/fixtures/curves/jpeg-line-spray/trace-0.json tests/fixtures/curves/jpeg-line-spray/trace-1.json -o great-wave-compared.ppm --size 600x400
 ```
 
 **The scores.** The trace from the steps above scored against its original, with its line against the line `pixels` wrote to `out/`; then, with no trace, the ink grid against the picture it was sorted from:
 
 ```bash
-wasmtime run --dir . kento.wasm score tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg great-wave.json --line out/line.pgm && wasmtime run --dir . kento.wasm score tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg
+kento score tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg great-wave.json --line out/line.pgm && kento score tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg
 ```
 
 Each prints a line of JSON, every score 0 for the same picture but `kept`, which is 1: `colour`, the root mean square difference in CIELAB times 100; `structure`, the structural dissimilarity, (1 − SSIM)/2; `accents`, `colour` over the original's most saturated hundredth; `focus`, over the settings' focus boxes, each scored on its own (the boxes together may cover at most four times the frame, each box and the frame counted with 5 pixels more every way); and `line`, how much of the original's line the trace's covers (`kept`) and how much of the trace's lies off it (`stray`). Given several traces of one original, `score` prints a line for each in the order given, and decodes and rectifies the original once.
@@ -156,19 +162,19 @@ Each prints a line of JSON, every score 0 for the same picture but `kept`, which
 **Where the trace differs.** The same score, also writing a picture at the frame's size of where the trace differs from its original: black where they are the same, and lighter as the colours grow apart in CIELAB, white from half of black from white on. The scale is the same for every picture, so two can be compared:
 
 ```bash
-wasmtime run --dir . kento.wasm score tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg great-wave.json --diff great-wave-diff.pgm
+kento score tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg great-wave.json --diff great-wave-diff.pgm
 ```
 
 **A tracer's rendered output.** `--picture` scores a tracer's rendered output against the original in place of a trace: a PNG or JPEG at the frame's size. Here `rsvg-convert` (from librsvg) renders the SVG from the steps above at the settings' frame, 600 × 400, on white. A picture with any pixel that isn't opaque is refused, since what lies behind it is unknown, so render on a background. The scores are the trace's, but for the renderer's antialiasing, and there is no `line`, since a picture has no layers. `--diff` works with it as with a trace:
 
 ```bash
-rsvg-convert -w 600 -h 400 -b white great-wave.svg -o great-wave-drawn.png && wasmtime run --dir . kento.wasm score tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg --picture great-wave-drawn.png
+rsvg-convert -w 600 -h 400 -b white great-wave.svg -o great-wave-drawn.png && kento score tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/great-wave.jpg --picture great-wave-drawn.png
 ```
 
 **A palette survey.** The original's colours at 400 pixels wide, smoothed by a 3 × 3 median and reduced to at most 8, as a first palette to choose inks from; then 8 of 64 colours chosen for being far apart as well as common, so that a small shape in a colour of its own keeps an ink; then 2 colours to add to the settings' inks, chosen the same way from 64 over its focus boxes alone; then up to 4 colours to add to the settings' inks for the pixels they get wrong in hue, so a small subject in a colour of its own gets one:
 
 ```bash
-wasmtime run --dir . kento.wasm survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 8 --size 400x267 && wasmtime run --dir . kento.wasm survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 64 --size 400x267 --accents 8 && wasmtime run --dir . kento.wasm survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 64 --size 400x267 --focus --more 2 && wasmtime run --dir . kento.wasm survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 64 --size 400x267 --hues 4
+kento survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 8 --size 400x267 && kento survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 64 --size 400x267 --accents 8 && kento survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 64 --size 400x267 --focus --more 2 && kento survey tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --colours 64 --size 400x267 --hues 4
 ```
 
 Each prints a line of JSON: `pixels`, how many were counted, and `colours`, each `#RRGGBB` with its count of the pixels nearest it, lightest first (those `--more` and `--hues` add in the order chosen). The colours come from Wu's quantiser, which cuts the colour cube where the variance left is least, worked here in integers; colours alike in the top six bits of every channel share a box of the quantiser, though each pixel is counted under the colour nearest it.
@@ -176,7 +182,7 @@ Each prints a line of JSON: `pixels`, how many were counted, and `colours`, each
 **The kind.** The original measured at 600 pixels wide, as comic-spec measures it to suggest which kind of picture it is:
 
 ```bash
-wasmtime run --dir . kento.wasm measure tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --size 600x400
+kento measure tests/fixtures/curves/jpeg-only/settings.json tests/fixtures/great-wave.jpg --size 600x400
 ```
 
 It prints a line of JSON: `colour`, the middle pixel's chroma (max − min of its channels), over 255; `line`, the share of pixels darker than the median of their 9 × 9 neighbourhood by over 9%; and from the gradients by central differences after a 3 × 3 median, `edge`, the one a tenth of pixels exceed, and `texture`, the middle one, each over 510 as comic-spec scales them, so at most about 0.71; and `spread`, the steepest tenth's share of them all. The picture is rectified as the settings say, levels and saturation included: to measure an original as comic-spec does, give settings with no `rectify.levelled` and a `rectify.saturation` of 100, its default.
