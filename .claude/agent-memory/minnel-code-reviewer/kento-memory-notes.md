@@ -19,7 +19,6 @@ See [[kento-review-notes]].
   doubling overshoot).
 - The peak at large settings is the resize's between-passes buffer, not sorting, so the `moded.clone()` in
   `blocks::sorted` with no `only` (declined at Stage 4) doesn't set the peak.
-- The settings file is still read unbounded (`read` in src/main.rs).
 - To compare with a base commit, build a scratch copy ([[kento-review-notes]], Habits). Craft PNGs with stdlib
   zlib; no PIL needed.
 - Memory ceilings written in the plan were understated at three reviews that measured (pixel Stage 3 and 7,

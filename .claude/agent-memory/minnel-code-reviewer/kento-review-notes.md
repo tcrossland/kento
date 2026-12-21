@@ -33,6 +33,10 @@ older commit or try a mutant, `git archive <sha> | tar -x` into a scratch folder
 and its own CARGO_TARGET_DIR (`cargo test --offline --lib <module>::` for a mutant); check the PR body and plan
 "Dependencies" line when a dependency is added (both went stale after zune-jpeg and png were added).
 
+Shell on this Mac: BSD sed needs `sed -i ''` and fails on edits with `&` and `|`, so write mutants with Python. zsh
+doesn't word-split an unquoted `$f`: pass flags as separate words. There is no numpy; make test PNGs with PIL's
+`Image.frombytes` or stdlib zlib. `python3 -I` can't import a sibling script.
+
 Stage 2 (rectify) facts verified 2026-12-15 on the uncommitted tree over 7f632f0; recheck if src/rectify.rs has moved:
 - `levelled` and `saturated` match ImageMagick 7.1.2-38 (Q16-HDRI) byte for byte on 65,536 random RGB pixels, for
   nine level pairs and ten saturations up to 1000%. `squared` has no half-pixel offset against `-distort
@@ -44,6 +48,5 @@ Stage 2 (rectify) facts verified 2026-12-15 on the uncommitted tree over 7f632f0
 - Peak RSS at 100 MP (10000 x 10000 PNG) with corners, levels and saturation: 1.65 GB, `{}` 1.35 GB.
 - Convexity check is a bare `> 0.0` on float cross products, so near-collinear decimal points (for example 0.1 and
   0.2 with 0.3 scaled) can pass; the map then returns flat garbage without an error.
-- sed on macOS needs `sed -i ''`.
 
 Memory at the 150 MP limit, and what bounds the file's length: [[kento-memory-notes]].

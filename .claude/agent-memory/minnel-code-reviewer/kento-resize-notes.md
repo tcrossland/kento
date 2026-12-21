@@ -1,6 +1,6 @@
 ---
 name: kento-resize-notes
-description: Verified facts about kento's Stage 3 resize (src/resize.rs, libm), memory at the limits, and review method; dated 2026-12-15
+description: Verified facts about kento's Stage 3 resize (src/resize.rs, libm), and review method; dated 2026-12-15
 metadata:
   type: project
 ---
@@ -23,10 +23,5 @@ Verified 2026-12-15 on the uncommitted Stage 3 tree over origin/main 9d1f05a; re
   300x200, 1000x700, 20x13; identical at 17x5 and 1x1. Window bounds match resize.c (start/stop, bisect).
 - Quantisation at 1/65,536 is visible only at extreme shrinks: 16384 -> 1 up to 0.4 level on a noise row;
   16384 -> 2 moves the heaviest tap by 396/65536 through the dumped remainder. 10000 -> 1600 gives 0.01.
-- Memory at the limits: pass 1 holds height x out_width x 3 x 4 bytes. 6000x16000 PNG with blocks and key both
-  16384x5859: 5.5 GB peak RSS (7.2 GB footprint), 18 s, against 1.2 GB for the same original at 300x200. The plan's
-  "1.2 to 2 GB" Decision does not hold for large output sizes. Down-first would cut the intermediate to 0.4 GB.
 - Unit tests of `taps` do not pin the support's widening: 4 -> 2 gives a four-tap window with or without it; 8 -> 2
   (8 taps widened, 5 not) would.
-- zsh does not word-split an unquoted `$spec`; split with `${spec%,*}` and `${spec#*,}`. numpy was absent: make test
-  PNGs with PIL `Image.frombytes('RGB', size, row * h)`.

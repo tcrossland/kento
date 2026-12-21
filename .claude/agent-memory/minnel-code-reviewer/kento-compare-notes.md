@@ -21,6 +21,4 @@ Verified 2026-12-17 on 6611994 / bd072d6 (claude/compare); recheck if `compare_w
   `.round()` to `.floor()` survives `cargo test --lib`; the stage hashes (`score-*/diff.pgm`) kill it (86 s debug).
   A pixel with a fraction over .5 would pin it in a unit test.
 - `faded()` is pinned both ways: 240 gives 250 (10.5 to even), killing `round` for `round_ties_even`.
-- tests/stages.rs: `compare_hashed` was inserted between `score_hashed` and its doc comment, so the score's doc
-  sits on `compare_hashed` and `score_hashed` has none. Look for this after any insert above a function.
 - `--diff`'s write happens after the whole score (the output path is not tried first), like `draw`'s write.

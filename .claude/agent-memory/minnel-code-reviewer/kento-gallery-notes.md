@@ -1,6 +1,6 @@
 ---
 name: kento-gallery-notes
-description: bench/ and gallery (claude/bench-artworks, 01e3dba then d126684): wheel check method, what the fix commit fixed, fetch-retry gaps, stale "held to comic-spec" comments, dated 2026-12-19
+description: bench/ and gallery (claude/bench-artworks, 01e3dba then d126684): wheel check method, what the fix commit fixed, fetch-retry gaps, dated 2026-12-19
 metadata:
   type: project
 ---
@@ -23,9 +23,8 @@ See [[kento-review-notes]], [[kento-web-notes]].
   socket server (scratch script, method: serve a short Content-Length body or SO_LINGER 0 reset): a short body
   returns silently and then fails the SHA-256 check with no retry; a reset mid-body is a raw
   `ConnectionResetError` traceback with no retry; a 404 is retried (sleeps 5 s, 10 s) though it can't change.
-- After d126684 no workflow runs `bench/run.py`, so nothing in CI fails on a trace that isn't comic-spec's;
-  ci.yml's `gallery` job comment and page.yml's gallery comment still say "held to comic-spec's committed
-  trace". Look for this when a check is loosened: grep comments and the plan for the old wording.
+- After d126684 no workflow runs `bench/run.py`, so nothing in CI fails on a trace that isn't comic-spec's.
+  When a check is loosened, grep comments and the plan for the old wording.
 - Python deps of the site are not Cargo deps: CLAUDE.md's licence rule names Cargo.toml/LICENSE only. Licences
   from dist-info: BSD/MIT all, but pathspec is MPL-2.0 (build tool only).
 - Links to docs/ (README, changelog, page footer) are dead until Page is started on main or a release is

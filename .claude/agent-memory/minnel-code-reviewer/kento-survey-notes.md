@@ -21,7 +21,6 @@ Verified 2026-12-17 on 542d956 (claude/survey, first review; merged in PR #27); 
 - Mutants: the blue-before-green tie is killed by a unit test since 951a171. `lo + 1..hi` to `..=hi` and
   `.filter(m.w > 0)` to `>= 0` are equivalent. Two mutants (never stop on zero variance; don't zero a failed cut)
   hang rather than fail.
-- `survey` is `pub` with an assert on colours, as `blocks::sorted` is: the project's precedent, kept honest by lib `survey_checked` running first.
 - My grep for "failed" in cargo output matches "0 failed": classify a mutant by `FAILED` or a nonzero exit.
 
 ## `--hues` (survey::hues, claude/hue-survey, reviewed 2026-12-20 on fee8ce6; recheck if `hues` has moved)
@@ -37,7 +36,6 @@ Verified 2026-12-17 on 542d956 (claude/survey, first review; merged in PR #27); 
 - Surviving mutants (unit tests): `>` to `>=` in the vivid test, `<=` to `<` in the quartile spread and in the
   darker-half test, the chroma and a-b cut-offs, the nearest-ink tie `<` to `<=`, and both dedupes in the final
   loop (`palette.contains`, `given.contains`). Killed: the equal-bin tie, the flat-top climb, `FEWEST`.
-- zsh does not word-split `$f`: pass flags as separate words when timing runs in a loop.
 
 ## `--hues` by area (claude/hues-by-area, 8a8b4a2, reviewed 2026-12-20; recheck if the final sort in `hues` has moved)
 
@@ -45,4 +43,4 @@ Verified 2026-12-17 on 542d956 (claude/survey, first review; merged in PR #27); 
   `--hues 256` on 78 random PNG/settings pairs, check new == stable partition of old by `count*2000 < pixels`, and
   new `--hues k` == its first k. 0 mismatches, 26 of 78 reordered. 1-ink settings error ("2 to 256 inks"): not a bug.
 - The new unit test kills dropping the partition; the boundary mutant `<` to `<=` in `under` survives (no test at
-  exactly one in 2,000). BSD sed fails on `&` and `|` edits: use python for mutants.
+  exactly one in 2,000).

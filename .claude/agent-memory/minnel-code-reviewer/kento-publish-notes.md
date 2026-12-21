@@ -11,15 +11,12 @@ Reviewed 2026-12-20, thorough, 69e17ef..dcf485c. See [[kento-crate-notes]].
   tag on that commit): main step masks the token with `setSecret`, the `post` step revokes it with a DELETE (so
   "revoked when the job ends" holds; a failed revoke fails the job). Runs on node24. package.json says MIT, the repo
   has LICENSE-APACHE and LICENSE-MIT.
-- The security rests on settings outside the repo: GitHub's `release` environment did not exist on 2026-12-20
-  (`gh api repos/tcrossland/kento/environments` listed only github-pages; `rulesets` was empty). A workflow that
-  names a missing environment makes it with no rules. A `release` event runs the workflow file from the TAGGED
-  commit, and crates.io checks only owner/repo/workflow filename/environment, not the ref: so crates.io's
-  Environment field set to `release`, a required reviewer and a `v*` tag rule (plus a tag ruleset) are what stop a
-  write-access user tagging a doctored release.yml. Same shape as page.yml's github-pages `v*` rule, which earlier
-  reviews left to the maintainer.
-- Check next time: whether `release` exists and has a reviewer (`gh api repos/tcrossland/kento/environments`);
-  whether the workflow header says what to set (crates.io fields, environment) as page.yml's header does.
+- The security rests on settings outside the repo: GitHub's `release` environment and tag ruleset (read back in the
+  re-run below). A workflow that names a missing environment makes it with no rules. A `release` event runs the
+  workflow file from the TAGGED commit, and crates.io checks only owner/repo/workflow filename/environment, not the
+  ref: so crates.io's Environment field set to `release`, a required reviewer and a `v*` tag rule (plus a tag ruleset)
+  are what stop a write-access user tagging a doctored release.yml. Same shape as page.yml's github-pages `v*` rule,
+  which earlier reviews left to the maintainer.
 - Build and publish both check out `tag_name`, not `github.sha`; a tag moved during the approval wait would publish
   a tree the build never tested. `github.sha` on a release event is the tagged commit at event time.
 - `cargo publish --locked --no-verify` is right for a no-build job; CI's `cargo publish --dry-run --locked` (ci.yml,

@@ -24,4 +24,3 @@ Verified 2026-12-15 on the uncommitted Stage 4 tree over b171bb7; recheck if src
   it); `y1` exclusive is pinned only by the stage hash (jpeg-only), not by a unit test; no test with one free ink;
   no mode test with a window over the picture.
 - Comment `Median`: "moves the candidate a step or two" is untrue for a sparse histogram (it scans bins).
-- sed on macOS needs `sed -i ''`; I removed scratch with `chmod -R u+w` then `rm -r`.

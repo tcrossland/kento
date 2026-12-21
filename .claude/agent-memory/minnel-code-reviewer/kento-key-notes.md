@@ -10,7 +10,7 @@ Verified 2026-12-15 on the uncommitted Stage 5 tree over 5f8c180; recheck if src
 - Brute force: a pure-Python re-implementation (luma, sorted-window median with clamped edges, difference clamped,
   threshold as `10000 d > 255 * hundredths` with Decimal half-up, `kept_over` by `y*gh//h`, `x*gw//w`) matched
   line.pgm and spray.pgm on 40 random cases (key 1 x 1 to 70 x 50, grids 1 x 1 to 140 x 100, smooth 0 to 5, window 1
-  to 11, thresholds 0, 0.01, 19.996, 99.99, 100). 0 differing pixels. No numpy on this Mac; `python3 -I`, scratch
+  to 11, thresholds 0, 0.01, 19.996, 99.99, 100). 0 differing pixels. The scratch
   script reads the `3-key-sized.ppm` stage.
 - ImageMagick 7.1.2-38 (`/opt/homebrew/bin/magick`): its `-colorspace Gray` of an sRGB picture is the same luma as
   `key::grey` to within 1 level (374 of 543,600 pixels differ, none by more than 1), so the plan's "not this luma"
@@ -22,6 +22,3 @@ Verified 2026-12-15 on the uncommitted Stage 5 tree over 5f8c180; recheck if src
 - Gaps seen: `kept_over` scans `allowed` (a Vec, up to 256) per fleck pixel, so a noisy key at 100 MP with a
   wide `over` is slow (a 256-entry lookup would fix it); `thresholded`'s clamp has no test; the `over` list is not
   checked for duplicates (harmless).
-- Wording found: usage text says "the sprays' inks" (should be "the spray's"); the lib.rs module doc line wrap is
-  ragged after the Stage 5 edit; CLAUDE.md's Invariants section is still the template placeholder text, so the
-  determinism invariant is quoted from the brief, not from CLAUDE.md.
