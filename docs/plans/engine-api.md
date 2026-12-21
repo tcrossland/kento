@@ -1,6 +1,6 @@
 # Plan: kento as a reusable tracing engine   (approved 2026-12-20)
 
-**Status:** in progress — Stage 4 of 4
+**Status:** in progress — all four stages done; to close once merged
 <!-- The backlog's "Now (this plan)" item names this file. -->
 
 ## Context
@@ -113,16 +113,16 @@ byte.
 - [x] CHANGELOG `Unreleased`, marked breaking where a return type changes.
 - Acceptance: stage hashes unchanged with `main.rs` and `web/` on the wrappers; the round-trip tests pass.
 
-## Stage 4 — contract docs and examples   [current]
+## Stage 4 — contract docs and examples   [done]
 
 Model: **Sonnet 5.5**. Prose and examples against a settled API. Move up if the review finds the API awkward to
 show.
 
-- [ ] A doctest on each entry point, run by `cargo test`.
-- [ ] `examples/trace.rs`, `examples/score.rs`, `examples/survey.rs`, each on a fixture in `tests/fixtures/`.
-- [ ] README: a short "As a library" section with the crate-level example; keep "not a general image library".
-- [ ] `docs/architecture.md`: the public API and the checks each entry point makes.
-- [ ] `docs/backlog.md`: the image-operations item stays in "Later / maybe", reworded to start from this API.
+- [x] A doctest on each entry point, run by `cargo test`.
+- [x] `examples/trace.rs`, `examples/score.rs`, `examples/survey.rs`, each on a fixture in `tests/fixtures/`.
+- [x] README: a short "As a library" section with the crate-level example; keep "not a general image library".
+- [x] `docs/architecture.md`: the public API and the checks each entry point makes.
+- [x] `docs/backlog.md`: the image-operations item stays in "Later / maybe", reworded to start from this API.
 - Acceptance: `cargo test` runs the doctests and builds the examples; `cargo doc --no-deps` gives no warnings.
 
 ---
@@ -271,6 +271,20 @@ show.
   `cargo fmt --check`; the fuzz crate's fmt and clippy; the web crate's fmt, its clippy for wasm32-unknown-unknown and
   `./web/build.sh`; `cargo doc --no-deps` with no warning; and stage hashes unchanged against `cb535b7`. The
   wasm32-wasip2 runs and the fuzz targets were not repeated after the fix, which changes no traced output.
+- 2026-12-21, Stage 4 — on the same branch and PR (#81). The doctests are on the 18 entry points that take settings,
+  on `starter` and on `settings::check`; `traceable`, `sortable` and `focus_boxes`, which only read settings out, have
+  none. All but the crate's and the README's run on a fixture, `discs.png`, rather than being compiled alone.
+- 2026-12-21, Stage 4 — beyond the plan: the README's example is compiled with the doctests, through a
+  `#[cfg(doctest)]` item in `src/lib.rs`; public docs no longer send a reader to private items
+  (`fit::Allowance::run`, `decode::decode_opaque`, `score::difference`, `starter::survey_size` and three of
+  `survey`'s); and `Trace::width` and `height` say they are the frame's times `curves.grid`, which writing an example
+  showed was missing. The examples aren't in the published crate, whose `include` leaves out the tests' pictures.
+- 2026-12-21, Stage 4 — verification on the tree committed as `aa16add`, all exit 0, but for one sentence of the README
+  reworded after them, when `cargo test --doc` was run again: `cargo build --release`; `cargo test` run a target at a
+  time (22 doctests; 292 lib tests; 24, 28, 2, 6 and 12 in the others); `cargo clippy --all-targets -- -D warnings`,
+  and for wasm32-wasip2; `cargo fmt --check`; the fuzz crate's fmt and clippy; the web crate's fmt, its clippy for
+  wasm32-unknown-unknown and `./web/build.sh`; `cargo doc --no-deps` with no warning; stage hashes unchanged against
+  `cb535b7`. The three examples ran, in release, with the output their comments describe.
 
 ## Decisions
 - 2026-12-20 — settings are re-checked at every public entry point, not held in a validated newtype — so a caller who mutates a `Settings` after `parse` is still refused.
