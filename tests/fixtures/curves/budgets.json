@@ -19,7 +19,7 @@
     "detail": 3
    }
   },
-  "budget": 16874,
+  "budget": 16955,
   "finest": 0.25,
   "by": 0.25,
   "trace": "budget-0.json"
@@ -44,9 +44,9 @@
     "detail": 3
    }
   },
-  "budget": 8970,
+  "budget": 9012,
   "finest": 0.25,
-  "by": 0.5482145409081883,
+  "by": 0.5335702003384117,
   "trace": "budget-1.json"
  },
  {
@@ -69,9 +69,9 @@
     "detail": 3
    }
   },
-  "budget": 1065,
+  "budget": 1069,
   "finest": 0.25,
-  "coarsest": 1066
+  "coarsest": 1070
  },
  {
   "case": "png-line-spray",

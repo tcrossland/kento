@@ -49,6 +49,17 @@ JPEGs that take zune-jpeg's other upsampling, colour and entropy-decoding paths.
     MCUs, so the intervals don't line up with the rows, 11,858 bytes, SHA-256
     `db8db96ff9b3cb46bfa1ae5b802b07bfc194f6c26a195289e97157efef49aac8`. `w420.jpg` isn't kept.
 
+## great-wave-411.jpg
+
+A JPEG with 4:1:1 chroma, a layout kento-jpeg doesn't read. kento read it before it took up kento-jpeg, so the test
+holds that it is now refused.
+
+- **Work, source and licence:** as `great-wave.jpg`.
+- **File:** made from `great-wave.jpg` with ImageMagick 7.1.2-38,
+  `magick great-wave.jpg -resize 201x -sampling-factor 4x1 -strip great-wave-411.jpg`: baseline, 201 × 135,
+  `identify` gives its sampling factor as `4x1,1x1,1x1`, 11,291 bytes, SHA-256
+  `4dd25daf5f64f6fa1af9a018961ba11e6a4c287e4cc33e51d61ce80718dfddeb`.
+
 ## great-wave-16.png, great-wave-alpha.png and great-wave-grey.png
 
 PNGs of the kinds `image` converts to 8-bit RGB each its own way.

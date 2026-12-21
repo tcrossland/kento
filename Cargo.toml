@@ -14,18 +14,21 @@ categories = ["multimedia::images", "graphics", "command-line-utilities"]
 include = ["/src/", "/schema/", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 
 [dependencies]
-# `image`, `libm` and `zune-jpeg` are pinned to one version each: they decide the decoded pixels and the
-# transcendental floats, and the stage hashes are checked against these versions only. A build that doesn't
-# read kento's Cargo.lock, a library user's or `cargo install` without `--locked`, still gets them.
-image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png"] }
+# `image` and `libm` are pinned to one version each: they decide the decoded PNG pixels and the transcendental
+# floats, and the stage hashes are checked against these versions only. A build that doesn't read kento's
+# Cargo.lock, a library user's or `cargo install` without `--locked`, still gets them. kento-jpeg isn't pinned: it
+# promises the same pixels from every version.
+image = { version = "=0.25.10", default-features = false, features = ["png"] }
+kento-jpeg = "0.1.0"
 libm = "=0.2.16"
 serde = { version = "1.0.230", features = ["derive"] }
 # `float_roundtrip`: without it about one float in nine written to 17 digits is read a unit in the last place off
 # (measured over 2,000,000 on 2026-12-16), and the curve fitter must start from the caller's own floats.
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
-zune-jpeg = "=0.5.15"
 
 [dev-dependencies]
 jsonschema = { version = "0.67.0", default-features = false }
 png = "0.18.1"
 sha2 = "0.11.3"
+# the decoder kento used before kento-jpeg: the tests hold kento-jpeg's pixels to its
+zune-jpeg = "=0.5.17"
