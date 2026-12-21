@@ -122,7 +122,7 @@ jobs:
 
   wasm:
     # wasm32-wasip2 fixes integer and IEEE 754 float semantics and compiles libm in, so it tests the same-bytes
-    # claim on a machine unlike the others: a 32-bit usize, no SIMD in zune-jpeg, and no maths from the platform.
+    # claim on a machine unlike the others: a 32-bit usize and no maths from the platform.
     # A NaN's bits are Wasm's one nondeterminism, so none may reach the output (docs/architecture.md says why none
     # does). The integration tests start kento with Command, which Wasm can't, so they run natively and start
     # kento.wasm under Wasmtime (KENTO_WASM), against the same stages.sha256 and expected files.

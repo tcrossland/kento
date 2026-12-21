@@ -25,3 +25,4 @@
 - [kento binaries notes](kento-binaries-notes.md) — binaries.yml/attach: cargo test rebuilds the binary, attach-wasm and attach-binaries, archive checks, dated 2026-12-20
 - [kento picture notes](kento-picture-notes.md) — score --picture: alpha refused (`decode_opaque`), check order fixed, doc numbers verified, dated 2026-12-20
 - [kento engine notes](kento-engine-notes.md) — library API, Stages 1 to 4: what the entry-point table and fuzz target miss, shared guards, refusals after `check`, dated 2026-12-21
+- [kento jpeg-swap notes](kento-jpeg-swap-notes.md) — feat/kento-jpeg review: kento-jpeg licence, 150 MP progressive memory, caret range, dated 2026-12-21

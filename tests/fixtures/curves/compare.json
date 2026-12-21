@@ -10,22 +10,22 @@
   "case": "jpeg-grey",
   "a": "trace-0.json",
   "b": "trace-1.json",
-  "sha256": "e8cd4a80e593415f5b76871b489242cdb0f9de0e536c3bd5dcd40546ad26b638",
-  "changed": 21437
+  "sha256": "905b53cc5b839bde8f14dbf72ec3906dd5bf0a6d67e50241d1070d6dc70eb4cc",
+  "changed": 21416
  },
  {
   "case": "jpeg-line-spray",
   "a": "trace-0.json",
   "b": "trace-1.json",
-  "sha256": "99d3d08c7b58bd9341c34bc3b169630cc84a10a1c7549dabe8fe577067f0535e",
-  "changed": 40649
+  "sha256": "e6e1c430491bdccf746049995c36b2c7c1e66564105dacef9cfe0293a2346389",
+  "changed": 40811
  },
  {
   "case": "jpeg-only",
   "a": "trace-0.json",
   "b": "trace-1.json",
-  "sha256": "fde65f7367583c76f926234a5c83b02576bcfdce481e75c1732c5c52e8ec3d1d",
-  "changed": 14900
+  "sha256": "9c302b06916fa8e0fdf59382a5118f4e615ec3c92b2a1bbd4c994be7cefb2624",
+  "changed": 15007
  },
  {
   "case": "png-discs",
@@ -52,7 +52,7 @@
   "case": "progressive",
   "a": "trace-0.json",
   "b": "trace-1.json",
-  "sha256": "2ec64c8a53f09e845d3acdee9cb6b8408fe507262606e57e22777aa5a8d5fa86",
-  "changed": 22279
+  "sha256": "03d41a16328974bd22858a372b4eed3b616c0129c38d686b76695b83d1610924",
+  "changed": 22340
  }
 ]

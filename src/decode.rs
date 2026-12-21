@@ -1,16 +1,10 @@
 //! The original, decoded to 8-bit sRGB. JPEG and PNG are the formats read; any other is refused.
 //!
-//! Decoding is the one step kento doesn't write itself. JPEG goes through zune-jpeg in strict mode, and a JPEG must
-//! end with its end-of-image marker, so a file cut short is refused rather than decoded from padding. zune-jpeg
-//! picks AVX2 or NEON code at run time; `Simd::Off` turns that off, so the tests can check both paths give the same
-//! bytes.
+//! JPEG goes to kento-jpeg, kento's own decoder crate: it gives libjpeg-turbo's pixels or refuses the file, and a
+//! file cut short is refused rather than decoded from padding. PNG goes through `image`, the one decoder kento
+//! doesn't write.
 
 use std::io::Cursor;
-
-use zune_jpeg::JpegDecoder;
-use zune_jpeg::zune_core::bytestream::ZCursor;
-use zune_jpeg::zune_core::colorspace::ColorSpace;
-use zune_jpeg::zune_core::options::DecoderOptions;
 
 use crate::error::Error;
 use crate::raster::Rgb;
@@ -24,16 +18,6 @@ pub const MOST_PIXELS: u64 = 150_000_000;
 /// at all, with room to spare; one with an alpha channel or 16 bits a channel that barely compresses may be refused.
 pub const MOST_BYTES: u64 = 512 * 1024 * 1024;
 
-/// Whether the JPEG decoder may use the platform's vector instructions.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Simd {
-    /// zune-jpeg may use AVX2 or NEON, as it picks at run time.
-    On,
-    /// Scalar code alone, which only the tests ask for.
-    #[cfg_attr(not(test), expect(dead_code))]
-    Off,
-}
-
 /// The original's pixels, from the bytes of its file. Grey and 16-bit pictures become 8-bit RGB, and an alpha
 /// channel is dropped. The pixels are taken as they are stored: no colour profile is applied, and an EXIF
 /// orientation is not, as ImageMagick doesn't without being asked. A file longer than `MOST_BYTES` is refused, and
@@ -44,23 +28,18 @@ pub(crate) enum Simd {
 /// `Error::Decode` if the file is over `MOST_BYTES`, isn't a JPEG or PNG, is over `MOST_SIDE` a side or `MOST_PIXELS`
 /// in all, is cut short, or can't be decoded.
 pub fn decode(file: &[u8]) -> Result<Rgb, Error> {
-    decode_with(file, Simd::On)
-}
-
-/// As `decode`, with the JPEG decoder's vector instructions on or off.
-pub(crate) fn decode_with(file: &[u8], simd: Simd) -> Result<Rgb, Error> {
-    decoded(file, simd, false)
+    decoded(file, false)
 }
 
 /// As `decode`, but a picture with any pixel that isn't opaque is refused, since what lies behind it is unknown: a
 /// PNG's alpha channel, or the transparency (`tRNS`) the decoder makes one of, must be at its most everywhere. A
 /// JPEG has no alpha.
 pub(crate) fn decode_opaque(file: &[u8]) -> Result<Rgb, Error> {
-    decoded(file, Simd::On, true)
+    decoded(file, true)
 }
 
-/// As `decode_with`, refusing a picture that isn't opaque if `opaque`.
-fn decoded(file: &[u8], simd: Simd, opaque: bool) -> Result<Rgb, Error> {
+/// As `decode`, refusing a picture that isn't opaque if `opaque`.
+fn decoded(file: &[u8], opaque: bool) -> Result<Rgb, Error> {
     if file.len() as u64 > MOST_BYTES {
         return Err(Error::Decode(format!(
             "its file is over {} MiB, the most kento reads",
@@ -68,7 +47,7 @@ fn decoded(file: &[u8], simd: Simd, opaque: bool) -> Result<Rgb, Error> {
         )));
     }
     match image::guess_format(file) {
-        Ok(image::ImageFormat::Jpeg) => jpeg(file, simd),
+        Ok(image::ImageFormat::Jpeg) => jpeg(file),
         Ok(image::ImageFormat::Png) => png(file, opaque),
         Ok(other) => Err(Error::Decode(format!(
             "{other:?} is not read: only JPEG and PNG are"
@@ -77,34 +56,16 @@ fn decoded(file: &[u8], simd: Simd, opaque: bool) -> Result<Rgb, Error> {
     }
 }
 
-fn jpeg(file: &[u8], simd: Simd) -> Result<Rgb, Error> {
-    let options = DecoderOptions::default()
-        .set_strict_mode(true)
-        .set_use_unsafe(simd == Simd::On)
-        // a JPEG's sides are 16-bit, so zune never refuses one for its size: `within` does, in kento's words
-        .set_max_width(usize::from(u16::MAX))
-        .set_max_height(usize::from(u16::MAX))
-        .jpeg_set_out_colorspace(ColorSpace::RGB);
-    let failed = |e: zune_jpeg::errors::DecodeErrors| Error::Decode(format!("JPEG: {e}"));
-    // strict mode misses a file cut by a few bytes: the last block is decoded from padding
-    if !file.ends_with(&[0xFF, 0xD9]) {
-        return Err(Error::Decode(
-            "JPEG: it doesn't end with its end-of-image marker, so it is cut short or has data after it".into(),
-        ));
-    }
-    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(file), options);
-    decoder.decode_headers().map_err(failed)?;
-    let (width, height) = decoder
-        .dimensions()
-        .ok_or_else(|| Error::Decode("JPEG: no dimensions in its headers".into()))?;
-    let (width, height) = within(width as u64, height as u64)?;
-    let data = decoder.decode().map_err(failed)?;
-    if data.len() != width as usize * height as usize * 3 {
-        return Err(Error::Decode(format!(
-            "JPEG: {} bytes decoded for {width} × {height} pixels, not three a pixel",
-            data.len()
-        )));
-    }
+fn jpeg(file: &[u8]) -> Result<Rgb, Error> {
+    let failed = |e: kento_jpeg::Error| Error::Decode(format!("JPEG: {e}"));
+    // limits wide open: `within` refuses a picture too large in kento's words, before any pixel is decoded
+    let limits = kento_jpeg::Limits {
+        most_side: u32::MAX,
+        most_pixels: u64::MAX,
+    };
+    let jpeg = kento_jpeg::open(file, limits).map_err(failed)?;
+    let (width, height) = within(u64::from(jpeg.width()), u64::from(jpeg.height()))?;
+    let data = jpeg.decode().map_err(failed)?;
     Ok(Rgb::of(width, height, data))
 }
 
@@ -225,7 +186,7 @@ mod tests {
     fn a_truncated_jpeg_is_refused() {
         let whole = fixture("great-wave.jpg");
         assert!(decode(&whole).is_ok());
-        // cut by a few bytes, strict mode alone would decode the last block from padding
+        // cut by a few bytes, the last block would otherwise be decoded from padding
         for cut in [1, 6, 12, 100_000] {
             let short = &whole[..whole.len() - cut];
             assert!(
@@ -328,10 +289,22 @@ mod tests {
         assert_eq!(picture.data, vec![0; 18]);
     }
 
+    /// The pixels zune-jpeg 0.5.17 decodes: strict mode, RGB out, its other options at their defaults.
+    fn zune_pixels(file: &[u8]) -> Vec<u8> {
+        use zune_jpeg::zune_core::{
+            bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions,
+        };
+        let options = DecoderOptions::default()
+            .set_strict_mode(true)
+            .jpeg_set_out_colorspace(ColorSpace::RGB);
+        zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(file), options)
+            .decode()
+            .unwrap()
+    }
+
     #[test]
-    fn the_jpeg_decoder_gives_the_same_pixels_with_its_vector_code_off() {
-        // 4:2:0 baseline and progressive, 4:4:4, 4:2:2, grey, Adobe YCCK, and restart markers: each takes its own
-        // upsampling, colour or entropy-decoding path
+    fn each_jpeg_fixture_decodes_to_zune_jpegs_pixels() {
+        // 4:2:0 baseline and progressive, 4:4:4, 4:2:2, grey, Adobe YCCK, restart markers, and a large picture
         for name in [
             "great-wave.jpg",
             "great-wave-progressive.jpg",
@@ -340,10 +313,19 @@ mod tests {
             "great-wave-grey.jpg",
             "great-wave-cmyk.jpg",
             "great-wave-restart.jpg",
+            "wheat-field.jpg",
         ] {
             let file = fixture(name);
-            let (on, off) = (decode_with(&file, Simd::On), decode_with(&file, Simd::Off));
-            assert!(on.unwrap() == off.unwrap(), "{name}");
+            assert!(decode(&file).unwrap().data == zune_pixels(&file), "{name}");
         }
+    }
+
+    #[test]
+    fn a_4_1_1_jpeg_is_refused_with_its_chroma_layout_named() {
+        let refused = decode(&fixture("great-wave-411.jpg"));
+        assert!(
+            matches!(&refused, Err(Error::Decode(why)) if why.starts_with("JPEG: ") && why.contains("chroma")),
+            "{refused:?}"
+        );
     }
 }

@@ -4,6 +4,12 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
+### Changed
+
+- **Every trace of a JPEG changes, once:** kento now decodes JPEGs with its own crate, kento-jpeg, to libjpeg-turbo 3.2.2's pixels. Traces of PNGs are the same bytes.
+- Some rare JPEGs are now refused, and the message says why: chroma stored at 4:1:1 and other uncommon layouts, unfinished progressive files, and files that break the format's rules.
+- kento no longer pins zune-jpeg, so a library user's project can depend on any version of it beside kento.
+
 ## [0.7.0] - 2026-12-21
 
 ### Added

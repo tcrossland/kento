@@ -33,7 +33,7 @@ same hashes must come out on every platform CI runs on; that is the test that ke
 
 ## great-wave-422.jpg, great-wave-cmyk.jpg and great-wave-restart.jpg
 
-JPEGs that take zune-jpeg's other upsampling, colour and entropy-decoding paths.
+JPEGs that take the decoder's other upsampling, colour and entropy-decoding paths.
 
 - **Work, source and licence:** as `great-wave.jpg`.
 - **Files:** made from `great-wave.jpg` with ImageMagick 7.1.2-38 and libjpeg-turbo 3.2.2's `jpegtran`, all
@@ -42,12 +42,23 @@ JPEGs that take zune-jpeg's other upsampling, colour and entropy-decoding paths.
     bytes, SHA-256 `862fcadae096b44029db9882bf9709b373f0464646c1568328ed2b12dec9a1d4`.
   - `magick great-wave.jpg -resize 201x -colorspace CMYK -strip great-wave-cmyk.jpg`: four channels with an Adobe
     marker that says YCCK, 18,019 bytes, SHA-256
-    `739b572e42b2dd8fbccdc82b8921f9695362f26de255ef106179b151132b1555`. Its pixels are zune-jpeg's own conversion
-    from YCCK to RGB, so a move in its hashes is a change in that decoder, not in the file.
+    `739b572e42b2dd8fbccdc82b8921f9695362f26de255ef106179b151132b1555`. libjpeg-turbo gives no RGB
+    for such a file, so its pixels follow zune-jpeg 0.5.17's conversion, as kento-jpeg's brief says.
   - `magick great-wave.jpg -resize 201x -sampling-factor 2x2 -strip w420.jpg`, then
     `jpegtran -restart 3B -copy none w420.jpg > great-wave-restart.jpg`: 4:2:0 with a restart marker every three
     MCUs, so the intervals don't line up with the rows, 11,858 bytes, SHA-256
     `db8db96ff9b3cb46bfa1ae5b802b07bfc194f6c26a195289e97157efef49aac8`. `w420.jpg` isn't kept.
+
+## great-wave-411.jpg
+
+A JPEG with 4:1:1 chroma, a layout kento-jpeg doesn't read. kento read it before it took up kento-jpeg, so the test
+holds that it is now refused.
+
+- **Work, source and licence:** as `great-wave.jpg`.
+- **File:** made from `great-wave.jpg` with ImageMagick 7.1.2-38,
+  `magick great-wave.jpg -resize 201x -sampling-factor 4x1 -strip great-wave-411.jpg`: baseline, 201 × 135,
+  `identify` gives its sampling factor as `4x1,1x1,1x1`, 11,291 bytes, SHA-256
+  `4dd25daf5f64f6fa1af9a018961ba11e6a4c287e4cc33e51d61ce80718dfddeb`.
 
 ## great-wave-16.png, great-wave-alpha.png and great-wave-grey.png
 
