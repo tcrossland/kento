@@ -113,6 +113,14 @@ wasmtime run --dir . kento.wasm pixels tests/fixtures/curves/jpeg-line-spray/set
 
 `pixels` writes the ink grid and the masks to `out/` as netpbm files (add `--stages` to keep every picture on the way), and `curves` traces them (add `--stages <dir>` for each layer's loops, corners and cubics as text).
 
+**Within a budget.** The coarseness search: `curves` with `--budget` writes the finest trace of at most that many bytes, trying curves coarser than the settings ask for, up to 8 times as coarse, until one fits:
+
+```bash
+wasmtime run --dir . kento.wasm curves tests/fixtures/curves/jpeg-line-spray/settings.json out -o great-wave-small.json --budget 40000
+```
+
+It prints how many times coarser than the settings the trace is, here `{"by":1.1204377524096065}` for 38,334 bytes where the settings alone give 46,137. `--finest 0.5` lets it try curves up to twice as fine as the settings', to use a larger budget. A budget even the coarsest trace is over is refused.
+
 **The reference.** The original rectified as `pixels` rectifies it, and resized to 400 × 269 pixels (to the frame's size without `--size`), as a binary PPM:
 
 ```bash

@@ -18,6 +18,8 @@ kento is also meant to stand alone as a tracer, and a tracer whose output is def
 kento owns the trace format. Its JSON Schema will live in this repository at `schema/trace.schema.json`, kento's
 tests will check every trace they make against it, and a change to the format is made here first. The schema
 isn't written yet: it comes with the last stage of the [curve-fitting plan](../plans/archive/curve-fitting.md).
+(Added 2026-12-21: written on 2026-12-16, and released in 0.2.0 as
+[`schema/trace.schema.json`](../../schema/trace.schema.json).)
 
 comic-spec reads traces. It will test its reader against a copy of the schema, taken from a named kento commit or
 release.

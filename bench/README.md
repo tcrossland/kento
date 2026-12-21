@@ -30,6 +30,19 @@ Yoshida prints from the Minneapolis Institute of Art are each about 10,000 × 13
 an artwork take about as long as each other, so most of the time goes on the work they share: decoding and the
 pixels, not the curves.
 
+## The gallery
+
+`gallery.py` writes [the gallery](https://tcrossland.github.io/kento/docs/artworks/), a page for each artwork with its
+original beside its traces, into `target/site/`, and [Zensical](https://zensical.org) builds the site into
+`target/site/build/`. The site's own pages and the pinned requirements are in [`site/`](../site/). With kento built:
+
+```bash
+cd /path/to/kento && python3 -m venv target/site-venv && target/site-venv/bin/pip install --quiet --require-hashes --only-binary :all: -r site/requirements.txt && python3 -I -B bench/gallery.py && target/site-venv/bin/zensical build --strict -f target/site/zensical.toml
+```
+
+Name artworks after `gallery.py` to write only their pages. A trace that differs from comic-spec's is reported and
+noted on its page, but doesn't fail the run.
+
 ## The artworks
 
 Each artwork's original, its source and its licence are recorded in [`artworks.json`](artworks.json), from

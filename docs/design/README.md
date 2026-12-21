@@ -3,6 +3,14 @@
 `docs/design/NNNN-<slug>.md`. Write one only when the decision is costly to reverse and likely
 to be questioned later; lighter decisions stay in the plan file's decision log.
 
+- [0001](0001-kento-owns-the-trace-format.md): kento owns the trace format
+- [0002](0002-comic-spec-runs-kento-wasm.md): comic-spec runs kento as `kento.wasm`, under the `wasmtime` package
+- [0003](0003-kento-takes-the-advisory-measures.md): kento takes the measures that guide a person's choices
+- [0004](0004-a-browser-page-runs-kento-through-wasm-bindgen.md): a browser page runs kento through a wasm-bindgen
+  crate
+- [0005](0005-releases-carry-static-native-binaries.md): releases carry static native binaries, named without a
+  version
+
 Skeleton:
 
 ```markdown

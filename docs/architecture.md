@@ -176,7 +176,7 @@ largest blocks the bounds allow: 16,384 × 6,103 blocks, 256 inks, median 7 and 
 Natively it lowers the maximum resident size from 1,103 MB to 1,003 MB, the copy's 100 MB, so the copy sits at the
 peak. `kento.wasm` needs 832–896 MiB of linear memory either way, so its peak is elsewhere. The copy stays: the
 saving is native only, and it is 9% of a peak well below the 2.53 GB that rectifying a 150-megapixel PNG takes
-(above).
+(see [Making the reference](#making-the-reference)).
 
 ### The line and the spray
 
@@ -324,10 +324,10 @@ the release binary and `kento.wasm` under Wasmtime:
 | 256 MiB of path data, segments that go nowhere | 88% | 1.7 s, 539 MB | 3.6 s, 558 MB |
 | Cubics of 1,024 lines each, off a small canvas | refused | 1.5 s, 18 MB | 4.0 s, 37 MB |
 | 250 MiB of path data on 100 megapixels | refused | 1.6 s, 926 MB | 3.9 s, 1,245 MB |
-| 7.2 million empty layers on 100 megapixels | refused | 2.3 s, 1,188 MB | 2.7 s, 1,423 MB |
+| 7.2 million empty layers on 100 megapixels | refused | 2.8 s, 1,453 MB | 3.4 s, 1,614 MB |
 
 The last row is the most memory a drawing holds: every layer is parsed and held before the first is drawn, and
-the shortest layer is 37 bytes. That is about a third of `kento.wasm`'s 4 GiB. `kento compare` holds more, as
+the shortest layer is 37 bytes. That is about 38% of `kento.wasm`'s 4 GiB. `kento compare` holds more, as
 [Comparing two traces](#comparing-two-traces) says.
 
 ### Comparing two traces
@@ -355,8 +355,8 @@ aarch64 with the release binary and `kento.wasm` under Wasmtime, the Wasm memory
 | `draw`, one such file at 10,000 × 10,000 | 1.45 GB | 1.61 GB |
 | `compare`, two such files at 10,000 × 10,000 | 2.50 GB | 2.42 GB |
 
-On the largest inputs the limits allow, that is the most memory any command that draws holds, some 56% of
-`kento.wasm`'s 4 GiB.
+On the largest inputs the limits allow, that is the most memory drawing traces takes, some 56% of `kento.wasm`'s
+4 GiB. `kento score` can hold more, since it also decodes an original: see [Scoring a trace](#scoring-a-trace).
 
 ## Scoring a trace
 
@@ -532,7 +532,8 @@ the root is taken once, at the end. `spread` adds each square's count times its 
 sums take the same steps everywhere. Each measure becomes a float at its last division.
 
 On 24 of comic-spec's artworks, each of kento's measures is within 0.005 of ImageMagick's, and 23 of the 24
-suggest the same kind. The plan's Deviations have the table.
+suggest the same kind. The Deviations of the [advisory-measures plan](plans/archive/advisory-measures.md) have the
+table.
 
 A measure's time and memory grow with its size, at most the frame's bounds. At the largest, measured as the scores
 are:
@@ -588,7 +589,16 @@ the painting and no line. Neither built folder is tracked; serve `web/page` as i
   from the tag when a release is published and from `main` when started by hand, never from a pull request. The build
   job holds a read-only token; only the deploy job may write to Pages. A release whose tag differs from the version
   in `Cargo.lock` isn't deployed. The page names its build in its footer: the release's version, or `main`'s version
-  and commit. The `github-pages` environment must let both `main` and tags `v*` deploy.
+  and commit. The `github-pages` environment must let both `main` and tags `v*` deploy. The same run builds the
+  gallery into the page, under `docs/` (see [The gallery](#the-gallery)).
+
+## The gallery
+
+The [gallery](https://tcrossland.github.io/kento/docs/artworks/) shows the bench's artworks, public-domain paintings
+and prints, beside kento's traces of them at four levels of detail. `bench/gallery.py` fetches each original from its
+museum, checks its SHA-256, traces it with the native binary and writes its page, with the hand-written pages in
+`site/`, into `target/site/`; Zensical builds the site from there. A trace that isn't byte for byte the one comic-spec
+has committed is noted on its page. [`bench/README.md`](../bench/README.md) says how to run it.
 
 ## Modules
 
@@ -845,6 +855,11 @@ which is pure Rust.
   to a `.SVG` must write what `kento svg` makes of it.
 - **The measure cases** measure each curve case's original at 600 pixels wide, as comic-spec does, and hash each
   line of JSON.
+- **The library test**, `tests/library.rs`, holds the typed forms to the byte forms on every curve case: the trace
+  `curves_from` makes of the grids is the one `curves` makes of their files, its JSON has the recorded hash, and read
+  back it is the same trace, written as SVG and drawn alike.
+- **The examples**, in `examples/`, are three programs that use the library as a caller would: `trace`, `score` and
+  `survey`. `cargo test` builds them, and runs the examples in the library's documentation.
 - **The schema test**, `tests/schema.rs`, checks both schemas against JSON Schema 2020-12. Every fixture trace
   must pass the trace's schema, and it must refuse what kento never writes. The settings' schema must take every
   settings `settings::parse` reads among the fixtures and the test's own, and name every key the parser knows and
@@ -905,6 +920,8 @@ which is pure Rust.
   ```bash
   cargo install wasm-bindgen-cli --locked --version "$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/"/, "", $3); print $3 }' web/Cargo.lock)" && cargo build --locked --release --manifest-path web/Cargo.toml --target wasm32-unknown-unknown --target-dir target && wasm-bindgen --target nodejs --out-dir web/pkg target/wasm32-unknown-unknown/release/kento_web.wasm && KENTO_WEB="$PWD/web/test/kento.mjs" cargo test --locked --release --test stages every_stage
   ```
+- **The gallery job** builds the gallery as a deploy does, with Zensical's warnings as errors. A trace that differs
+  from comic-spec's is a warning here; `bench/run.py`, run by hand, is the check that fails.
 - **A release**, once published, builds `kento.wasm` from its tag with no cache (`.github/workflows/release.yml`),
   checks that the tag names the version it reports, and runs the stage and curve tests on that file, with a
   read-only token. A second job, which runs none of kento's code, attaches the file with `kento.wasm.sha256`;
