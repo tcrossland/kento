@@ -4,6 +4,7 @@
 //! a JPEG or PNG original. [`trace()`] gives the [`Trace`]: a layer for each ink, each layer an SVG path filled
 //! even-odd, which [`Trace::to_json`] writes as one line of JSON. [`svg::svg`] writes a trace as an SVG document.
 //! The repository's `schema/settings.schema.json` and `schema/trace.schema.json` define both forms of JSON.
+//! [`starter()`] writes settings for an original, to begin from.
 //!
 //! ```no_run
 //! let settings = kento::settings::parse(&std::fs::read_to_string("settings.json")?)?;
@@ -25,6 +26,18 @@
 //! to any size, the reference a trace is measured against; [`score()`], how far a trace is from it; [`survey()`],
 //! a first palette; and [`measure()`], what kind of picture an original is. [`starter()`] makes settings to
 //! begin from: the frame from the original's size and the inks from a survey of it.
+//!
+//! # What is checked
+//!
+//! kento trusts nothing a caller passes: it refuses bad input with an [`Error`], whose variant says what was
+//! wrong, and doesn't panic on it. Every function here that takes settings checks them first with
+//! [`settings::check`], so settings changed after [`settings::parse`] are held to the same rules; only
+//! [`traceable`], [`sortable`] and [`focus_boxes`], which read a part of them out, don't. An original, a grid and a
+//! trace's JSON are each checked before they are used, and a run that would take too much work is refused with
+//! [`Error::Work`], at the same place on every machine. Each function's `Errors` section lists its refusals.
+//!
+//! The examples in these pages read a picture from the repository's `tests/fixtures/`, and its `examples/` holds
+//! three longer ones: `trace`, `score` and `survey`.
 //!
 //! # The same bytes everywhere
 //!
@@ -65,6 +78,11 @@ pub use error::Error;
 pub use raster::{Grey, Rgb};
 pub use settings::Settings;
 pub use trace::Trace;
+
+/// The README's example, compiled with the doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;
 
 /// One file the pixel stage writes: its name and its bytes.
 pub type File = (String, Vec<u8>);
@@ -175,6 +193,24 @@ impl Stages {
 ///
 /// `Error::Settings` if the settings fail [`settings::check`] or have no inks or no `blocks`; `Error::Decode` if the
 /// original can't be decoded or is over its limits ([`decode::decode`]).
+///
+/// # Examples
+///
+/// ```
+/// use kento::Stages;
+///
+/// let original = std::fs::read("tests/fixtures/discs.png")?;
+/// let settings = kento::settings::parse(&kento::starter(&original, 3)?)?;
+/// let made = kento::pixels(original, &settings, Stages::Skipped)?;
+///
+/// // each pixel of the ink grid is an ink, as its place in the settings' `inks`
+/// let blocks = &made.grids().blocks;
+/// assert_eq!([blocks.width(), blocks.height()], [200, 150]);
+/// assert!(blocks.data().iter().all(|&ink| ink < 3));
+/// // these settings ask for no line
+/// assert!(made.grids().line.is_none());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn pixels(original: Vec<u8>, settings: &Settings, keep: Stages) -> Result<Pixels, Error> {
     settings::check(settings)?;
     let b = sortable(settings)?;
@@ -254,15 +290,34 @@ fn grid(
 /// at before any grid is asked for. `file` gives a grid's bytes by its name, a binary PGM: `blocks.pgm`, then
 /// `line.pgm` and `spray.pgm` if `curves` traces them, each asked for once, when it is needed, so no two are held
 /// together. Each is checked before it is traced: its size, and that every pixel is an ink or, in a mask, 0 or 1.
-/// `timed` says whether to time the fit, for `Curved::effort`. A run that would pass one of `fit::Allowance::run`'s
-/// limits, all its layers together, is refused with `Error::Work` before it does: the points it visits fitting,
-/// the points it holds, the corners of one loop, and the bytes of path data and of stage text it writes.
+/// `timed` says whether to time the fit, for `Curved::effort`. A run that would pass a work limit, all its layers
+/// together, is refused with `Error::Work` before it does: the points it visits fitting ([`trace::MOST_VISITS`]),
+/// the points it holds and the corners of one loop ([`trace::MOST_POINTS`]), and the bytes of path data
+/// ([`trace::MOST_TRACE_BYTES`]) and of stage text ([`trace::MOST_STAGE_BYTES`]) it writes.
 ///
 /// # Errors
 ///
 /// `Error::Settings` if the settings fail [`settings::check`] or lack `curves`, `names`, inks or `blocks`;
 /// `Error::Grid` if a grid can't be read or isn't the one the settings describe, or what `file` returns; `Error::Work`
 /// if the run would pass a work limit.
+///
+/// # Examples
+///
+/// ```
+/// use kento::{Error, Stages};
+///
+/// let original = std::fs::read("tests/fixtures/discs.png")?;
+/// let settings = kento::settings::parse(&kento::starter(&original, 3)?)?;
+/// let files = kento::pixels(original, &settings, Stages::Skipped)?.files();
+/// let file = |name: &str| match files.iter().find(|(n, _)| n == name) {
+///     Some((_, bytes)) => Ok(bytes.clone()),
+///     None => Err(Error::Grid(format!("{name}: there is no such grid"))),
+/// };
+///
+/// let curved = kento::curves(&settings, file, Stages::Skipped, false)?;
+/// assert_eq!(curved.trace.layers().len(), 3);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn curves(
     settings: &Settings,
     file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
@@ -287,6 +342,24 @@ pub fn curves(
 /// `Error::Settings` if the settings fail [`settings::check`] or lack `curves`, `names`, inks or `blocks`;
 /// `Error::Grid` if a grid the settings trace isn't given, or isn't the one the settings describe; `Error::Work`
 /// if the run would pass a work limit.
+///
+/// # Examples
+///
+/// ```
+/// use kento::{Error, Grey, Grids, Stages};
+///
+/// let original = std::fs::read("tests/fixtures/discs.png")?;
+/// let settings = kento::settings::parse(&kento::starter(&original, 3)?)?;
+/// let grids = kento::pixels(original, &settings, Stages::Skipped)?.into_grids();
+/// let curved = kento::curves_from(&settings, grids, Stages::Skipped, false)?;
+/// assert_eq!(curved.trace.layers().len(), 3);
+///
+/// // a grid of another size than the settings' `blocks` is refused
+/// let small = Grids::new(Grey::new(2, 1, vec![0, 1])?);
+/// let refused = kento::curves_from(&settings, small, Stages::Skipped, false);
+/// assert!(matches!(refused, Err(Error::Grid(_))));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn curves_from(
     settings: &Settings,
     grids: Grids,
@@ -409,6 +482,27 @@ pub struct Searched {
 /// `Error::Settings` if the settings fail [`settings::check`] or lack `curves`, `names`, inks or `blocks`;
 /// `Error::Budget` if `finest` is outside `FINEST` to `COARSEST`, or even the coarsest trace is over `budget`;
 /// `Error::Grid` and `Error::Work` as [`curves`] gives them.
+///
+/// # Examples
+///
+/// ```
+/// use kento::{Error, Stages};
+///
+/// let original = std::fs::read("tests/fixtures/discs.png")?;
+/// let settings = kento::settings::parse(&kento::starter(&original, 3)?)?;
+/// let files = kento::pixels(original, &settings, Stages::Skipped)?.files();
+/// let file = |name: &str| match files.iter().find(|(n, _)| n == name) {
+///     Some((_, bytes)) => Ok(bytes.clone()),
+///     None => Err(Error::Grid(format!("{name}: there is no such grid"))),
+/// };
+///
+/// let whole = kento::curves(&settings, file, Stages::Skipped, false)?.trace.to_json();
+/// let budget = whole.len() as u64 * 3 / 4;
+/// let found = kento::search(&settings, file, budget, 1.0)?;
+/// assert!(found.trace.to_json().len() as u64 <= budget);
+/// assert!(found.by > 1.0);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn search(
     settings: &Settings,
     file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
@@ -805,6 +899,19 @@ pub fn sortable(settings: &Settings) -> Result<&settings::Blocks, Error> {
 ///
 /// `Error::Settings` if the settings fail [`settings::check`]; `Error::Asked` if the size has no area or is over its
 /// bounds.
+///
+/// # Examples
+///
+/// ```
+/// use kento::Error;
+///
+/// let original = std::fs::read("tests/fixtures/discs.png")?;
+/// let settings = kento::settings::parse(&kento::starter(&original, 3)?)?;
+/// assert_eq!(kento::picture_size(&settings, None)?, [200, 150]); // the frame's
+/// assert_eq!(kento::picture_size(&settings, Some([80, 60]))?, [80, 60]);
+/// assert!(matches!(kento::picture_size(&settings, Some([0, 60])), Err(Error::Asked(_))));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn picture_size(settings: &Settings, size: Option<[u32; 2]>) -> Result<[u32; 2], Error> {
     settings::check(settings)?;
     let [width, height] = size.unwrap_or(settings.frame);
@@ -826,6 +933,18 @@ pub fn picture_size(settings: &Settings, size: Option<[u32; 2]>) -> Result<[u32;
 ///
 /// `Error::Settings` if the settings fail [`settings::check`]; `Error::Asked` if the size has no area or is over its
 /// bounds; `Error::Decode` if the original can't be decoded or is over its limits.
+///
+/// # Examples
+///
+/// ```
+/// let original = std::fs::read("tests/fixtures/discs.png")?;
+/// let settings = kento::settings::parse(&kento::starter(&original, 3)?)?;
+/// let picture = kento::picture(original, &settings, Some([80, 60]))?;
+/// assert_eq!([picture.width(), picture.height()], [80, 60]);
+/// let ppm = kento::netpbm::ppm(&picture); // as `kento rectify` writes it
+/// assert!(ppm.starts_with(b"P6"));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn picture(
     original: Vec<u8>,
     settings: &Settings,
@@ -880,6 +999,24 @@ impl Traced {
 /// `Error::Settings` if the settings fail [`settings::check`], or their focus boxes cover too much
 /// ([`score::focus_checked`]); `Error::Asked` if the frame or the line's size is over its bounds; `Error::Trace` if the
 /// trace can't be read or isn't in form; `Error::Work` if drawing it would pass [`draw::MOST_DRAW_STEPS`].
+///
+/// # Examples
+///
+/// ```
+/// use kento::Error;
+///
+/// let original = std::fs::read("tests/fixtures/discs.png")?;
+/// let settings = kento::settings::parse(&kento::starter(&original, 3)?)?;
+/// let trace = kento::trace(original.clone(), &settings)?.to_json();
+/// let traced = kento::traced(&settings, trace.as_bytes(), None)?;
+/// let scores = kento::score(original, &settings, traced)?;
+/// assert!(scores.line.is_none()); // no line was given to compare
+///
+/// // a trace is read as untrusted
+/// let refused = kento::traced(&settings, b"not a trace", None);
+/// assert!(matches!(refused, Err(Error::Trace { .. })));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn traced(
     settings: &Settings,
     trace: &[u8],
@@ -914,15 +1051,27 @@ pub fn traced(
 }
 
 /// A tracer's rendered output, made ready to score against the original as `traced` makes a trace: a PNG or JPEG
-/// file, decoded as an original is, its limits included, and refused if any pixel isn't opaque
-/// (`decode::decode_opaque`) or unless it is the frame's size. It has no line layer, so it has no line score. It
-/// needs no original, so a picture that can't be scored is refused before one is read.
+/// file, decoded as an original is, its limits included, and refused if any pixel isn't opaque or unless it is the
+/// frame's size. It has no line layer, so it has no line score. It needs no original, so a picture that can't be
+/// scored is refused before one is read.
 ///
 /// # Errors
 ///
 /// `Error::Settings` if the settings fail [`settings::check`], or their focus boxes cover too much; `Error::Asked` if
 /// the frame is over its bounds; `Error::Picture` if the picture can't be decoded, isn't opaque or isn't the frame's
 /// size.
+///
+/// # Examples
+///
+/// ```
+/// let original = std::fs::read("tests/fixtures/discs.png")?;
+/// let settings = kento::settings::parse(&kento::starter(&original, 3)?)?;
+/// // the original itself stands in for a tracer's output here, so nothing differs
+/// let traced = kento::traced_picture(&settings, &original)?;
+/// let scores = kento::score(original, &settings, traced)?;
+/// assert_eq!(scores.colour, 0.0);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn traced_picture(settings: &Settings, picture: &[u8]) -> Result<Traced, Error> {
     settings::check(settings)?;
     let frame = picture_size(settings, None)?;
@@ -948,6 +1097,20 @@ pub fn traced_picture(settings: &Settings, picture: &[u8]) -> Result<Traced, Err
 /// `Error::Settings` if the settings fail [`settings::check`], or their focus boxes cover too much; `Error::Asked` if
 /// the frame is over its bounds, or `traced` was drawn at another size; `Error::Decode` if the original can't be
 /// decoded or is over its limits.
+///
+/// # Examples
+///
+/// ```
+/// let original = std::fs::read("tests/fixtures/discs.png")?;
+/// let settings = kento::settings::parse(&kento::starter(&original, 3)?)?;
+/// let trace = kento::trace(original.clone(), &settings)?.to_json();
+/// let traced = kento::traced(&settings, trace.as_bytes(), None)?;
+/// let scores = kento::score(original, &settings, traced)?;
+/// // 0 is no difference
+/// println!("colour {}, structure {}", scores.colour, scores.structure);
+/// assert!(scores.colour > 0.0);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn score(
     original: Vec<u8>,
     settings: &Settings,
@@ -958,12 +1121,26 @@ pub fn score(
     scored_against(&reference, settings, traced)
 }
 
-/// The trace scored as `score` scores it, and where it differs from the reference (`score::difference`), the
-/// picture `kento score --diff` writes.
+/// The trace scored as `score` scores it, and where it differs from the reference, the picture `kento score --diff`
+/// writes: black where they are the same, and lighter as the colours grow apart, white from
+/// [`score::DIFFERENCE_AT`] on.
 ///
 /// # Errors
 ///
 /// As [`score()`].
+///
+/// # Examples
+///
+/// ```
+/// let original = std::fs::read("tests/fixtures/discs.png")?;
+/// let settings = kento::settings::parse(&kento::starter(&original, 3)?)?;
+/// let trace = kento::trace(original.clone(), &settings)?.to_json();
+/// let traced = kento::traced(&settings, trace.as_bytes(), None)?;
+/// let (scores, difference) = kento::score_and_difference(original, &settings, traced)?;
+/// assert!(scores.colour > 0.0);
+/// assert_eq!([difference.width(), difference.height()], settings.frame);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn score_and_difference(
     original: Vec<u8>,
     settings: &Settings,
@@ -983,6 +1160,24 @@ pub fn score_and_difference(
 ///
 /// `Error::Settings` if the settings fail [`settings::check`], or their focus boxes cover too much; `Error::Asked` if
 /// the frame is over its bounds, or the reference or `traced` isn't the frame's size.
+///
+/// # Examples
+///
+/// ```
+/// let original = std::fs::read("tests/fixtures/discs.png")?;
+/// let mut settings = kento::settings::parse(&kento::starter(&original, 3)?)?;
+/// let reference = kento::picture(original.clone(), &settings, None)?;
+/// for tolerance in [1.0, 4.0] {
+///     if let Some(curves) = &mut settings.curves {
+///         curves.tolerance = tolerance;
+///     }
+///     let trace = kento::trace(original.clone(), &settings)?.to_json();
+///     let traced = kento::traced(&settings, trace.as_bytes(), None)?;
+///     let scores = kento::scored_against(&reference, &settings, traced)?;
+///     println!("{tolerance}: {} bytes, colour {}", trace.len(), scores.colour);
+/// }
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn scored_against(
     reference: &Rgb,
     settings: &Settings,
@@ -1017,6 +1212,17 @@ fn reference(original: Vec<u8>, settings: &Settings, traced: &Traced) -> Result<
 ///
 /// `Error::Settings` if the settings fail [`settings::check`], have no inks or no `blocks`, or their focus boxes cover
 /// too much; `Error::Decode` if the original can't be decoded or is over its limits.
+///
+/// # Examples
+///
+/// ```
+/// let original = std::fs::read("tests/fixtures/discs.png")?;
+/// let settings = kento::settings::parse(&kento::starter(&original, 3)?)?;
+/// let mapped = kento::mapped(original, &settings)?;
+/// println!("the inks alone cost {}", mapped.colour);
+/// assert!(mapped.focus.is_none()); // the settings have no focus boxes
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn mapped(original: Vec<u8>, settings: &Settings) -> Result<score::Mapped, Error> {
     settings::check(settings)?;
     let b = sortable(settings)?;
@@ -1047,12 +1253,13 @@ pub fn mapped(original: Vec<u8>, settings: &Settings) -> Result<score::Mapped, E
 pub enum Choice {
     /// Every colour found.
     All,
-    /// At most this many of them, chosen to keep the picture's accents (`survey::accents`).
+    /// At most this many of them, chosen for being far apart as well as common, which keeps
+    /// the picture's accents.
     Accents(u32),
-    /// At most this many more of them, to add to the settings' inks (`survey::more`).
+    /// At most this many more of them, to add to the settings' inks, chosen the same way.
     More(u32),
     /// At most this many colours to add to the settings' inks, or to the colours found if the settings have none,
-    /// for the pixels they get wrong in hue (`survey::hues`).
+    /// for the pixels they get wrong in hue.
     Hues(u32),
 }
 
@@ -1066,6 +1273,21 @@ pub enum Choice {
 /// # Errors
 ///
 /// `Error::Settings` if the settings fail [`settings::check`]; `Error::Asked` for the refusals above.
+///
+/// # Examples
+///
+/// ```
+/// use kento::{Choice, Error};
+///
+/// let original = std::fs::read("tests/fixtures/discs.png")?;
+/// let settings = kento::settings::parse(&kento::starter(&original, 3)?)?;
+/// // every pixel is counted, so there are no regions
+/// assert!(kento::survey_checked(&settings, None, 8, Choice::All, false)?.is_none());
+/// // these settings have no focus boxes to count in
+/// let refused = kento::survey_checked(&settings, None, 8, Choice::All, true);
+/// assert!(matches!(refused, Err(Error::Asked(_))));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn survey_checked(
     settings: &Settings,
     size: Option<[u32; 2]>,
@@ -1152,6 +1374,21 @@ pub fn survey_checked(
 /// # Errors
 ///
 /// As [`survey_checked`], and `Error::Decode` if the original can't be decoded or is over its limits.
+///
+/// # Examples
+///
+/// ```
+/// use kento::Choice;
+///
+/// let original = std::fs::read("tests/fixtures/discs.png")?;
+/// let settings = kento::settings::parse(&kento::starter(&original, 3)?)?;
+/// let survey = kento::survey(original, &settings, None, 8, Choice::All, false)?;
+/// assert_eq!(survey.pixels, 200 * 150);
+/// for found in &survey.colours {
+///     println!("{} is nearest to {} pixels", found.colour, found.pixels);
+/// }
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn survey(
     original: Vec<u8>,
     settings: &Settings,
@@ -1194,6 +1431,19 @@ pub fn survey(
 ///
 /// `Error::Settings` if the settings fail [`settings::check`]; `Error::Asked` if the size has no area or is over its
 /// bounds.
+///
+/// # Examples
+///
+/// ```
+/// use kento::Error;
+///
+/// let original = std::fs::read("tests/fixtures/discs.png")?;
+/// let settings = kento::settings::parse(&kento::starter(&original, 3)?)?;
+/// assert!(kento::measure_checked(&settings, Some([80, 60])).is_ok());
+/// let refused = kento::measure_checked(&settings, Some([0, 60]));
+/// assert!(matches!(refused, Err(Error::Asked(_))));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn measure_checked(settings: &Settings, size: Option<[u32; 2]>) -> Result<(), Error> {
     settings::check(settings)?;
     picture_size(settings, size).map(|_| ())
@@ -1205,6 +1455,16 @@ pub fn measure_checked(settings: &Settings, size: Option<[u32; 2]>) -> Result<()
 /// # Errors
 ///
 /// As [`measure_checked`], and `Error::Decode` if the original can't be decoded or is over its limits.
+///
+/// # Examples
+///
+/// ```
+/// let original = std::fs::read("tests/fixtures/discs.png")?;
+/// let settings = kento::settings::parse(&kento::starter(&original, 3)?)?;
+/// let measures = kento::measure(original, &settings, None)?;
+/// println!("colour {}, line {}", measures.colour, measures.line);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn measure(
     original: Vec<u8>,
     settings: &Settings,
@@ -1216,7 +1476,7 @@ pub fn measure(
 }
 
 /// Starter settings for an original, as JSON text (`starter`): its frame, at most `starter::LONGEST` a side;
-/// `inks` inks (2 to 256) from a survey of it at `starter::survey_size`, as `survey` makes one with no `rectify`;
+/// `inks` inks (2 to 256) from a survey of it at most 400 pixels wide, as `survey` makes one with no `rectify`;
 /// and the page's blocks and curves. The original is decoded once. Refused if `inks` is out of bounds, before the
 /// original is decoded, or if the picture has fewer than two colours. What it gives passes `settings::parse` and
 /// `traceable`.
@@ -1225,6 +1485,23 @@ pub fn measure(
 ///
 /// `Error::Asked` if `inks` is outside 2 to 256, or the picture has fewer than two colours; `Error::Decode` if the
 /// original can't be decoded or is over its limits.
+///
+/// # Examples
+///
+/// ```
+/// let original = std::fs::read("tests/fixtures/discs.png")?;
+/// let mut settings = kento::settings::parse(&kento::starter(&original, 3)?)?;
+/// assert_eq!(settings.frame, [200, 150]);
+/// assert_eq!(settings.inks.len(), 3);
+///
+/// // a starting point: change what the picture needs, then trace with it
+/// if let Some(curves) = &mut settings.curves {
+///     curves.tolerance = 0.8;
+/// }
+/// let trace = kento::trace(original, &settings)?;
+/// assert_eq!(trace.layers().len(), 3);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn starter(original: &[u8], inks: u32) -> Result<String, Error> {
     starter::counted(inks)?;
     let decoded = decode::decode(original)?;
@@ -1241,13 +1518,24 @@ pub fn starter(original: &[u8], inks: u32) -> Result<String, Error> {
 }
 
 /// A starter's inks for settings already made (`starter::Inks`), as `starter` picks them: `inks` of them from a
-/// survey of the original at `starter::survey_size` of the frame, rectified as the settings say. The page takes
+/// survey of the original at most 400 pixels wide, in the frame's shape, rectified as the settings say. The page takes
 /// them when the count of inks changes. The bytes of the original are taken.
 ///
 /// # Errors
 ///
 /// `Error::Settings` if the settings fail [`settings::check`]; `Error::Asked` if `inks` is outside 2 to 256, or the
 /// picture has fewer than two colours; `Error::Decode` if the original can't be decoded or is over its limits.
+///
+/// # Examples
+///
+/// ```
+/// let original = std::fs::read("tests/fixtures/discs.png")?;
+/// let settings = kento::settings::parse(&kento::starter(&original, 3)?)?;
+/// let two = kento::starter_inks(original, &settings, 2)?;
+/// assert_eq!(two.inks.len(), 2);
+/// assert_eq!(two.names[0], "paper");
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn starter_inks(
     original: Vec<u8>,
     settings: &Settings,
@@ -1268,6 +1556,21 @@ pub fn starter_inks(
 /// # Errors
 ///
 /// As [`pixels`] and [`curves_from`] give them.
+///
+/// # Examples
+///
+/// ```
+/// let original = std::fs::read("tests/fixtures/discs.png")?;
+/// let settings = kento::settings::parse(&kento::starter(&original, 3)?)?;
+/// let trace = kento::trace(original, &settings)?;
+/// for layer in trace.layers() {
+///     println!("{} is filled {}", layer.name, layer.fill);
+/// }
+/// // drawn at two units to a pixel of the frame, as `curves.grid` asks
+/// assert_eq!(settings.frame, [200, 150]);
+/// assert_eq!([trace.width(), trace.height()], [400, 300]);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn trace(original: Vec<u8>, settings: &Settings) -> Result<Trace, Error> {
     settings::check(settings)?;
     traceable(settings)?;

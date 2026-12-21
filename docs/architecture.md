@@ -9,7 +9,7 @@ are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larg
 [coarseness search](plans/archive/coarseness-search.md) and the
 [advisory measures](plans/archive/advisory-measures.md).
 
-Last updated 2026-12-20, with both stages, `kento trace`, the coarseness search, `kento rectify`, `kento draw`,
+Last updated 2026-12-21, with both stages, `kento trace`, the coarseness search, `kento rectify`, `kento draw`,
 `kento svg`, `kento compare`, `kento score`, `kento survey` and `kento measure` complete, hashed, and checked in
 Wasm too: the measures that guide a person's choice of settings ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md)).
 `kento init` writes starter settings, which `kento trace` uses when it is given no settings file.
@@ -620,9 +620,40 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 | `error.rs` | `Error`: bad settings, an original that can't be read, a picture to score that can't be, a trace or a grid that can't be, a run past its work limits, a size or layer asked for that isn't there, or a search with no trace within its budget |
 
 The library does no input or output of its own: `pixels` takes the original's bytes and the parsed settings, and
-returns named files, `curves` is handed a function that gives a grid's bytes by its name, and returns the trace and
-the stages, and `trace` hands `curves` the files `pixels` returned. The command line writes them. That keeps the
-library testable without a file system, and lets the hashes cover exactly what a caller gets.
+returns the grids. `curves` is handed a function that gives a grid's bytes by its name, and returns the trace and the
+stages; `curves_from` takes the grids themselves, and `trace` hands it the ones `pixels` returned. The command line
+writes the files. That keeps the library testable without a file system, and lets the hashes cover exactly what a
+caller gets.
+
+### The public API
+
+The functions of `lib.rs` are the engine's entry points. Beside them, `settings`, `svg`, `draw`, `score`, `survey`,
+`measure`, `starter`, `trace`, `decode`, `netpbm`, `raster` and `error` are public for the types those functions take
+and give, the limits they hold to, and reading and writing a trace or a picture. The image operations (`blocks`,
+`key`, `rectify`, `resize`, `window`) and the fitter (`loops`, `fit`, `path`) are private.
+
+Every entry point that takes settings calls `settings::check` first, whether or not they came from `parse`, and gives
+`Error::Settings` if they fail. A test breaks each bound after `parse` against every one of them, and fails if a new
+public function of `lib.rs` is missing from its table. Then each checks what else it is given:
+
+| Entry point | What it checks after the settings |
+|---|---|
+| `pixels` | that there are inks and `blocks` (`Error::Settings`); the original's size and form (`Error::Decode`) |
+| `curves`, `curves_from` | that there are `curves`, `names`, inks and `blocks` (`Error::Settings`); each grid's size and values (`Error::Grid`); the work limits (`Error::Work`) |
+| `search` | as `curves`, and the finest coarseness and the budget (`Error::Budget`) |
+| `trace` | as `pixels` and `curves_from`; the settings' `curves` and `names` before the original is decoded |
+| `picture_size`, `picture` | the size asked for (`Error::Asked`); for `picture`, the original (`Error::Decode`) |
+| `traced` | how much the focus boxes cover (`Error::Settings`); the frame's size and the line's (`Error::Asked`); the trace's form (`Error::Trace`); the drawing's steps (`Error::Work`) |
+| `traced_picture` | the focus boxes and the frame, as `traced`; that the picture decodes, is opaque and is the frame's size (`Error::Picture`) |
+| `score`, `score_and_difference` | the focus boxes and the frame, as `traced`; that the trace was drawn at this frame's size (`Error::Asked`); the original (`Error::Decode`) |
+| `scored_against` | as `score`, with the reference's size (`Error::Asked`) in place of the original |
+| `mapped` | that there are inks and `blocks`, and how much the focus boxes cover (`Error::Settings`); the original (`Error::Decode`) |
+| `survey_checked`, `survey` | the size, the count of colours, the choice and the focus boxes (`Error::Asked`); for `survey`, the original (`Error::Decode`) |
+| `measure_checked`, `measure` | the size (`Error::Asked`); for `measure`, the original (`Error::Decode`) |
+| `starter`, `starter_inks` | the count of inks and that the picture has two colours (`Error::Asked`); the original (`Error::Decode`). `starter` takes no settings |
+
+`traceable`, `sortable` and `focus_boxes` read a part of the settings out, and check no more than that it is there.
+`Error` and the result structs are `#[non_exhaustive]`, so a new refusal or a new result doesn't break a caller.
 
 ## Errors and exit codes
 

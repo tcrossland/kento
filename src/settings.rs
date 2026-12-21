@@ -364,6 +364,21 @@ pub fn parse(text: &str) -> Result<Settings, Error> {
 /// # Errors
 ///
 /// `Error::Settings`, naming the first setting out of bounds.
+///
+/// # Examples
+///
+/// ```
+/// use kento::{Error, Settings, settings};
+///
+/// // made by assignment: a frame is all a survey needs
+/// let mut settings = Settings::default();
+/// assert!(settings::check(&settings).is_err());
+/// settings.frame = [600, 400];
+/// assert!(settings::check(&settings).is_ok());
+///
+/// settings.version = 2;
+/// assert!(matches!(settings::check(&settings), Err(Error::Settings(_))));
+/// ```
 pub fn check(s: &Settings) -> Result<(), Error> {
     let fail = |why: String| Err(Error::Settings(why));
     if s.version != VERSION {

@@ -6,6 +6,7 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ### Added
 
+- Every entry point of the library has an example in its documentation, and `examples/` holds three longer ones: `trace`, `score` and `survey`.
 - The library's typed forms: `pixels` gives the grids as `Grids`, `curves_from` traces them, and a `Trace` writes and reads its JSON with `to_json` and `from_json`.
 - `kento score <settings.json> <original> --picture <drawn.png>` scores a tracer's rendered output, a PNG or JPEG at the frame's size with every pixel opaque, against the original as a trace is scored, `--diff` included.
 

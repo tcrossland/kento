@@ -275,12 +275,12 @@ impl Trace {
         document(self.width, self.height, &self.layers)
     }
 
-    /// Its width in its units.
+    /// Its width in its units: the frame's width times the settings' `curves.grid`.
     pub fn width(&self) -> u64 {
         self.width
     }
 
-    /// Its height in its units.
+    /// Its height in its units: the frame's height times the settings' `curves.grid`.
     pub fn height(&self) -> u64 {
         self.height
     }
