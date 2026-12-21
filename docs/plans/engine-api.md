@@ -273,7 +273,8 @@ show.
   wasm32-wasip2 runs and the fuzz targets were not repeated after the fix, which changes no traced output.
 - 2026-12-21, Stage 4 — on the same branch and PR (#81). The doctests are on the 18 entry points that take settings,
   on `starter` and on `settings::check`; `traceable`, `sortable` and `focus_boxes`, which only read settings out, have
-  none. All but the crate's and the README's run on a fixture, `discs.png`, rather than being compiled alone.
+  none. All run rather than being compiled alone, on the fixture `discs.png` where they need a picture, but for the
+  crate's and the README's.
 - 2026-12-21, Stage 4 — beyond the plan: the README's example is compiled with the doctests, through a
   `#[cfg(doctest)]` item in `src/lib.rs`; public docs no longer send a reader to private items
   (`fit::Allowance::run`, `decode::decode_opaque`, `score::difference`, `starter::survey_size` and three of
@@ -285,6 +286,14 @@ show.
   and for wasm32-wasip2; `cargo fmt --check`; the fuzz crate's fmt and clippy; the web crate's fmt, its clippy for
   wasm32-unknown-unknown and `./web/build.sh`; `cargo doc --no-deps` with no warning; stage hashes unchanged against
   `cb535b7`. The three examples ran, in release, with the output their comments describe.
+- 2026-12-21, Stage 4 — `/minnel:premerge` on `a795545..440f54f`, standard, which takes in the Stage 3 fix.
+  `/code-review medium` found one important issue, and `code-reviewer` (Sonnet, about 45 s, 45k tokens) confirmed it
+  as its one Warning, with nothing Critical and no suggestion: the docs left out that a `rectify.region` outside the
+  original is refused with `Error::Settings` after `settings::check` has passed. Fixed in `f9222a7`, with a test over the
+  nine functions that can refuse it. No re-run, since the branch's one re-run was used after Stage 1; the fix was
+  checked against its finding.
+- 2026-12-21, Stage 4 — verification on `f9222a7`: the list above again, all exit 0, with 293 lib tests, but for the
+  examples, which it doesn't change.
 
 ## Decisions
 - 2026-12-20 — settings are re-checked at every public entry point, not held in a validated newtype — so a caller who mutates a `Settings` after `parse` is still refused.
