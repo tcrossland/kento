@@ -26,6 +26,6 @@ serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 zune-jpeg = "=0.5.15"
 
 [dev-dependencies]
-jsonschema = { version = "0.66.1", default-features = false }
+jsonschema = { version = "0.67.0", default-features = false }
 png = "0.18.1"
 sha2 = "0.11.3"
