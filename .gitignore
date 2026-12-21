@@ -1,2 +1,4 @@
 /docs/local/
 /target/
+__pycache__/
+/.claude/launch.json
