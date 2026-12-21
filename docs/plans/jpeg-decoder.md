@@ -96,10 +96,16 @@ Suggested model: Opus 5.5 (a judgement).
   apart and a few small patches come or go. Times, best of three at medium on 15 of them, are 0.999 to 1.020 of the old
   build's.
 - 2026-12-21, Stage 3 — the large JPEG's figures in `docs/architecture.md` are left as they are. `kento rectify` on a
-  new 100-megapixel JPEG of noise takes 1.87 GB with either build, 3.1 s before and 2.8 s after, and in `kento.wasm` 1.95 GB
-  and 4.1 s before, 1.89 GB and 4.1 s after. The change is no more than two runs differ by.
+  new 100-megapixel JPEG of noise, one run each, takes 1.87 GB with either build, 3.1 s before and 2.8 s after. In
+  `kento.wasm` it takes 1.95 GB and 4.1 s before, 1.89 GB and 4.1 s after. So the new decoder raises none of them.
 - 2026-12-21, Stage 3 — `kento-jpeg` carries the IJG's terms, which weren't in kento-jpeg's plan for this stage: the
   README and the browser page now have the sentence they ask for.
+- 2026-12-21 — checks run, on macOS aarch64. On `bdddfb0`: `cargo build --release`, `cargo test` (388 passed), `cargo
+  clippy --all-targets -- -D warnings`, `cargo fmt --check`, the fuzz targets' clippy and `cargo publish --dry-run`,
+  all clean. On `54f255b`, whose code is the same: `cargo test --release` (388 passed), the unit tests in Wasm under
+  Wasmtime 51.0.2 (316 passed), and the stage and curve tests on `kento.wasm` (40 passed) and on the browser page's
+  build under Node (22 passed, with CI's 18 skips), clean, with clippy for both Wasm targets. `cargo tree -e normal -i
+  zune-jpeg` finds nothing.
 
 ## Decisions
 - 2026-12-21 — kento-jpeg is published before kento changes — because kento's CI dry-runs a publish, which can't pass
