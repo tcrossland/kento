@@ -1,6 +1,6 @@
 name: Install Wasmtime
 description: >-
-  Wasmtime 51.0.1 for Linux x86_64, from its release, checked against the SHA-256 GitHub records for the asset,
+  Wasmtime 52.0.0 for Linux x86_64, from its release, checked against the SHA-256 GitHub records for the asset,
   and put on the PATH. Shared by CI's Wasm job and the release, so both run kento.wasm under the same Wasmtime.
 runs:
   using: composite
@@ -12,7 +12,7 @@ runs:
           exit 1
         fi
         curl --fail --silent --show-error --location --output "$RUNNER_TEMP/wasmtime.tar.xz" \
-          https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.1/wasmtime-v51.0.1-x86_64-linux.tar.xz
-        echo "8c811009ab8a6eb455848db88de26b4f907fda6369327eb8f836e2c1c05f48f8  $RUNNER_TEMP/wasmtime.tar.xz" | sha256sum --check
+          https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.0/wasmtime-v52.0.0-x86_64-linux.tar.xz
+        echo "40b9eea23f28010d0de957433dd90bb55e00f985a130b96eb4c4255c8328dab7  $RUNNER_TEMP/wasmtime.tar.xz" | sha256sum --check
         tar -xJf "$RUNNER_TEMP/wasmtime.tar.xz" -C "$RUNNER_TEMP"
-        echo "$RUNNER_TEMP/wasmtime-v51.0.1-x86_64-linux" >> "$GITHUB_PATH"
+        echo "$RUNNER_TEMP/wasmtime-v52.0.0-x86_64-linux" >> "$GITHUB_PATH"
