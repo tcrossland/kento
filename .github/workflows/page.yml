@@ -56,7 +56,7 @@ jobs:
           else
             echo "PAGE_VERSION=kento $version, main at $(git rev-parse --short=12 HEAD)" >> "$GITHUB_ENV"
           fi
-      # No cache: the page is built from nothing but the commit and the locked dependencies.
+      # No cache of anything built: the page comes from nothing but the commit and the locked dependencies.
       - name: Install wasm-bindgen-cli at the version web/Cargo.lock pins
         run: |
           bindgen=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/"/, "", $3); print $3 }' web/Cargo.lock)
@@ -73,6 +73,14 @@ jobs:
         run: |
           python3 -m venv target/site-venv
           target/site-venv/bin/pip install --quiet --require-hashes --only-binary :all: -r site/requirements.txt
+      # Restored from CI's cache on main, never saved: a museum that is down, or serves a file anew, then doesn't
+      # stop a release. It can't change what is built, since each file's SHA-256 is checked when it is read.
+      - name: Restore the artworks' originals from CI's cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: target/bench/originals/
+          key: originals-${{ hashFiles('bench/artworks.json') }}
+          restore-keys: originals-
       - name: Build the gallery into the page, under docs/
         run: |
           python3 -I -B bench/gallery.py
