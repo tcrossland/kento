@@ -17,7 +17,7 @@ include = ["/src/", "/schema/", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 # `image` and `libm` are pinned to one version each: they decide the decoded PNG pixels and the transcendental
 # floats, and the stage hashes are checked against these versions only. A build that doesn't read kento's
 # Cargo.lock, a library user's or `cargo install` without `--locked`, still gets them. kento-jpeg isn't pinned: it
-# promises the same pixels from every version.
+# is written to give libjpeg-turbo 3.2.2's pixels, so a version that moved one would have a bug.
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
 kento-jpeg = "0.1.0"
 libm = "=0.2.16"

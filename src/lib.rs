@@ -43,10 +43,11 @@
 //!
 //! Every image operation after decoding is kento's own code: integer arithmetic per pixel, and floats only where
 //! IEEE 754 fixes the result, with `libm` in place of the platform's maths, in the same order on every machine.
-//! JPEGs are decoded by `kento-jpeg`, kento's own crate, every version of which gives the same pixels. The crates
-//! that decide a PNG's pixels and the floats, `image` and `libm`, are each pinned to one version, so a build outside
-//! kento's lockfile decodes and computes with the versions its hashes were checked against; `cargo install kento
-//! --locked` holds every other dependency too. The pins mean a project that needs a newer version of either can't add
+//! JPEGs are decoded by `kento-jpeg`, kento's own crate. It isn't pinned to one version: it is written to give
+//! libjpeg-turbo 3.2.2's pixels, and a version that gave others would have a bug. The crates that decide a PNG's
+//! pixels and the floats, `image` and `libm`, are each pinned to one version, so a build outside kento's lockfile
+//! computes with the versions its hashes were checked against; `cargo install kento --locked` holds every other
+//! dependency too, `kento-jpeg` among them. The pins mean a project that needs a newer version of either can't add
 //! kento until a kento release moves it. The promise holds within one release of kento: a later release may trace the
 //! same original differently.
 
