@@ -53,7 +53,7 @@ jobs:
           persist-credentials: false
       - name: Install the toolchain rust-toolchain.toml names, with the wasm32-wasip2 target
         run: rustup toolchain install --no-self-update && rustup target add wasm32-wasip2
-      - name: Install Wasmtime 51.0.1, checked against the SHA-256 GitHub records for its release asset
+      - name: Install Wasmtime 52.0.0, checked against the SHA-256 GitHub records for its release asset
         uses: ./.github/actions/wasmtime
       # No cache: a release is built from nothing but the tag and the locked dependencies.
       - name: Build kento.wasm

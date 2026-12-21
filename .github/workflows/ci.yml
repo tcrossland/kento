@@ -136,7 +136,7 @@ jobs:
           persist-credentials: false
       - name: Install the toolchain rust-toolchain.toml names, with the wasm32-wasip2 target
         run: rustup toolchain install --no-self-update && rustup target add wasm32-wasip2
-      - name: Install Wasmtime 51.0.1, checked against the SHA-256 GitHub records for its release asset
+      - name: Install Wasmtime 52.0.0, checked against the SHA-256 GitHub records for its release asset
         uses: ./.github/actions/wasmtime
       - name: Cache Cargo's downloads and the dependencies' builds
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
