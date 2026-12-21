@@ -234,8 +234,10 @@ show.
   byte forms are named `svg::svg_json` and `draw::drawn_json`; `main.rs`, `web/` and the `draw` fuzz target use
   them, so each reads its untrusted trace exactly as before. `trace::Layer` is `#[non_exhaustive]`, and `Grey` and
   `Trace` are re-exported at the crate root beside `Rgb`.
-- 2026-12-20, Stage 3 — `Pixels::outputs` is gone rather than kept beside `grids`, so the grids aren't held twice;
-  `Pixels::files()` writes them, with the largest value of `blocks.pgm` from a private field. `Grids` is
+- 2026-12-20, Stage 3 — `Pixels::outputs` is gone rather than kept beside the grids, so the grids aren't held twice;
+  `Pixels::files()` writes them, with the largest value of `blocks.pgm` from a private field. The grids are private
+  too, read through `grids()` and `into_grids()`, so `files()` writes only grids the pixel stage made (the review's
+  Warning, below). `Grids` is
   `#[non_exhaustive]` with `Grids::new(blocks)`, and a caller sets `line` and `spray`. `src/netpbm.rs` needed no
   change.
 - 2026-12-20, Stage 3 — both curve forms go through one `each_layer`, handed each grid by its file's name with the
@@ -257,6 +259,18 @@ show.
   `cargo test --test library`, clippy and fmt for the crate, the fuzz crate and the web crate, `./web/build.sh` and
   the stage hashes. Five minutes each of the `entry` and `draw` fuzz targets, as `fuzz.yml` runs them: 796,359 and
   3,341,687 runs, peak memory 633 and 569 MB, no crash.
+- 2026-12-20, Stage 3 — `/minnel:premerge` on `d8cfe2b..a795545`, thorough: `/code-review high` found no important
+  issue. `code-reviewer` (Sonnet, about 103 s, 78k tokens) found nothing Critical and one Warning: a caller could put
+  an out-of-range grid into the public `Pixels::grids`, and `files()` would then panic in a debug build or write a
+  PGM kento refuses. Fixed in `e17d86e` by making the grids private. Three suggestions were taken in the same commit
+  (a long doc line, the changelog's line split, clearer adapter names); fuzzing the typed `drawn` and `svg` was not,
+  since `tests/library.rs` checks them against the byte forms the `draw` target fuzzes. No re-run, since the
+  branch's one re-run was used after Stage 1; the fix was checked against its finding.
+- 2026-12-21, Stage 3 — verification on `e17d86e`, all exit 0: `cargo build --release`; `cargo test` run a target at a
+  time (292 lib tests; 24, 28, 2, 6, 12 and 1 in the others); `cargo clippy --all-targets -- -D warnings`;
+  `cargo fmt --check`; the fuzz crate's fmt and clippy; the web crate's fmt, its clippy for wasm32-unknown-unknown and
+  `./web/build.sh`; `cargo doc --no-deps` with no warning; and stage hashes unchanged against `cb535b7`. The
+  wasm32-wasip2 runs and the fuzz targets were not repeated after the fix, which changes no traced output.
 
 ## Decisions
 - 2026-12-20 — settings are re-checked at every public entry point, not held in a validated newtype — so a caller who mutates a `Settings` after `parse` is still refused.
