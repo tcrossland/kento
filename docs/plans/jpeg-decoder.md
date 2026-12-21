@@ -108,6 +108,14 @@ Suggested model: Opus 5.5 (a judgement).
   Wasmtime 51.0.2 (316 passed), and the stage and curve tests on `kento.wasm` (40 passed) and on the browser page's
   build under Node (22 passed, with CI's 18 skips), clean, with clippy for both Wasm targets. `cargo tree -e normal -i
   zune-jpeg` finds nothing.
+- 2026-12-21, Stage 4 — pre-merge review of `2dfe361..31da484`, thorough: `/code-review high` found no important
+  issues, then `minnel:code-reviewer` on Sonnet (61k tokens, about 12 minutes from start to report) found nothing
+  Critical, no Warnings and two Suggestions. Its 150-megapixel progressive JPEG took `kento rectify` 1.46 GB.
+  Taken: `src/lib.rs` and `Cargo.toml` said every version of kento-jpeg gives the same pixels, which it doesn't
+  promise. The other, that CMYK follows zune-jpeg's arithmetic, asked for no change. No re-run is due.
+- 2026-12-21, Stage 4 — checks run again on `fca5d96`, which changes only comments: `cargo build --release`, `cargo
+  test` (388 passed), clippy, `cargo fmt --check` and `cargo doc` with warnings refused, all clean, and `cargo publish
+  --dry-run` on the commit after it, clean.
 
 ## Decisions
 - 2026-12-21 — kento-jpeg is published before kento changes — because kento's CI dry-runs a publish, which can't pass
