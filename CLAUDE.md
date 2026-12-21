@@ -99,13 +99,13 @@ other, so keep them consistent.
 - **One plan file, status folded in.** Each plan is a sequence of Stages worked through
   in order; status (current stage, ticked steps, deviations, decisions) lives in the
   same file. After a compaction or restart, resume from the active plan.
-- **Review before merge.** Run the `minnel:code-reviewer` subagent once on the final branch
-  diff before any merge to the main branch, not after every change. Re-run it only where its
-  description says; check any other fix against its finding yourself, and new work after
-  the last re-run against the Definition of Done. There is no second reviewer; this is it.
-  Pass `model: sonnet` when you start it. Commit the reviewer's memory notes
-  (`.claude/agent-memory/`) on the branch: in a worktree, uncommitted notes are lost when
-  the worktree is removed.
+- **Review before merge.** Run `/minnel:premerge`, which starts the `minnel:code-reviewer`
+  subagent, once on the final branch diff before any merge to the main branch, not after every
+  change. Re-run it only where that skill says; check any other fix against its finding yourself,
+  and new work after the last re-run against the Definition of Done. There is no second reviewer;
+  this is it. Run the reviewer on Sonnet (`model: sonnet`). Commit the reviewer's memory notes
+  (`.claude/agent-memory/`) on the branch: in a worktree, uncommitted notes are lost when the
+  worktree is removed.
 - **Reviewer: bounds are derived, not probed.** When a risk depends on a bound, derive the bound from the
   validated limits or report it as an open question. Don't search for an input that triggers it.
 - **Verify, don't assume.** Run the commands in `CLAUDE.md` to confirm a change works,
