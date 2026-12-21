@@ -16,6 +16,7 @@ pub const MOST_COLOURS: u32 = 256;
 
 /// A survey: how many pixels were counted, and the colours they were given to, lightest first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
 pub struct Survey {
     /// The pixels counted.
     pub pixels: u64,
@@ -776,7 +777,7 @@ mod tests {
             .iter()
             .flat_map(|&(c, n)| std::iter::repeat_n(c, n).flatten())
             .collect();
-        Rgb::new((data.len() / 3) as u32, 1, data)
+        Rgb::of((data.len() / 3) as u32, 1, data)
     }
 
     fn survey(colours: &[(&str, u64)], pixels: u64) -> Survey {
@@ -1040,7 +1041,7 @@ mod tests {
         let mask = within(&[r(0, 0, 3, 2), r(1, 1, 3, 2), r(4, 3, 1, 1)], 5, 4);
         assert_eq!(mask.iter().filter(|&&m| m).count(), 6 + 6 - 2 + 1);
         assert!(mask[5 + 1] && mask[5 * 2 + 3] && mask[5 * 3 + 4] && !mask[4] && !mask[5 * 3]);
-        let p = Rgb::new(5, 4, vec![9; 60]);
+        let p = Rgb::of(5, 4, vec![9; 60]);
         assert_eq!(surveyed(&p, Some(&mask), 4), survey(&[("#090909", 11)], 11));
     }
 

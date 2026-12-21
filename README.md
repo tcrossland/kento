@@ -85,8 +85,6 @@ cargo install kento --locked
 
 `--locked` builds it with the versions of its dependencies that kento is tested with, which the same bytes are promised for. In a clone of this repository, `cargo build --release` builds `target/release/kento` the same way.
 
-**As a library.** `cargo add kento` adds it to a Rust project; [docs.rs/kento](https://docs.rs/kento) documents it. kento pins the exact versions of `image`, `zune-jpeg` and `libm`, the crates that decide its pixels and floats, so a project that needs a newer version of one of them can't add it until a kento release moves the pin.
-
 **A first trace.** In a clone of this repository, with `kento.wasm` or an unpacked `kento-<target>` folder in its root, trace *The Great Wave* as an SVG, with no settings file:
 
 ```bash
@@ -194,6 +192,23 @@ It prints a line of JSON: `colour`, the middle pixel's chroma (max − min of it
 ```
 
 The kinds and their fields are listed in [the architecture page](https://github.com/tcrossland/kento/blob/main/docs/architecture.md#refusals-as-json).
+
+## As a library
+
+`cargo add kento` adds the tracing engine to a Rust project. This traces an original and writes it as an SVG:
+
+```rust,no_run
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let settings = kento::settings::parse(&std::fs::read_to_string("settings.json")?)?;
+    let trace = kento::trace(std::fs::read("original.jpg")?, &settings)?;
+    std::fs::write("trace.svg", kento::svg::svg(&trace))?;
+    Ok(())
+}
+```
+
+`kento::starter` writes settings to begin from. The two stages, the coarseness search and the measures are functions too, each documented with an example at [docs.rs/kento](https://docs.rs/kento). Bad input is refused with an `Error`. [`examples/`](https://github.com/tcrossland/kento/tree/main/examples) holds three longer ones, run in a clone with `cargo run --release --example trace` (or `score`, or `survey`).
+
+kento is a tracer, not a general image library, so its image operations are not public. It pins the exact versions of `image`, `zune-jpeg` and `libm`, the crates that decide its pixels and floats, so a project that needs a newer version of one of them can't add kento until a release moves the pin.
 
 ## First user
 

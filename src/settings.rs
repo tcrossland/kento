@@ -29,9 +29,11 @@ pub const MOST_SETTINGS_FILE: u64 = 1 << 20;
 pub const MOST_SIZE_PIXELS: u64 = 100_000_000;
 
 /// The settings for tracing one artwork, as `schema/settings.schema.json` defines their JSON. Read them with
-/// [`parse`], which checks them.
+/// [`parse`], which checks them. A caller outside the crate can change them afterwards, so every entry point of the
+/// engine checks them again ([`check`]).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Settings {
     /// Must be `VERSION`.
     pub version: u32,
@@ -67,8 +69,28 @@ pub struct Settings {
     pub curves: Option<Curves>,
 }
 
+impl Default for Settings {
+    /// Settings at `VERSION` with a frame of no area and nothing else: every key that has a default has it, and
+    /// `check` refuses them until the frame is given.
+    fn default() -> Settings {
+        Settings {
+            version: VERSION,
+            frame: [0, 0],
+            inks: Vec::new(),
+            space: Space::default(),
+            rectify: Rectify::default(),
+            blocks: None,
+            key: None,
+            line: None,
+            spray: None,
+            names: None,
+            curves: None,
+        }
+    }
+}
+
 /// An ink's colour.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "String")]
 pub struct Ink(pub [u8; 3]);
 
@@ -108,6 +130,7 @@ pub enum Space {
 /// How the original becomes the flat picture: cropped, pulled square and levelled, each only if asked.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Rectify {
     /// The part of the original that is the artwork, `[x0, y0, x1, y1]` in its pixels: one sheet of three.
     #[serde(default)]
@@ -139,8 +162,9 @@ impl Default for Rectify {
 }
 
 /// A photograph taken at an angle, pulled square.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Corners {
     /// The picture's corners in the original (in its region, if it has one), clockwise from the top left.
     pub points: [[f64; 2]; 4],
@@ -149,8 +173,9 @@ pub struct Corners {
 }
 
 /// How the picture is sorted into inks: the ink grid's size and its smoothing.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Blocks {
     /// The width the inks are sorted at.
     pub width: u32,
@@ -167,8 +192,9 @@ pub struct Blocks {
 }
 
 /// An ink kept to boxes.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Only {
     /// The ink, by its index in `inks`.
     pub ink: usize,
@@ -177,8 +203,9 @@ pub struct Only {
 }
 
 /// How the picture is read for the line and the spray: the key grid's size and its windows.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Key {
     /// The width the line and the spray are found at.
     pub width: u32,
@@ -192,16 +219,18 @@ pub struct Key {
 }
 
 /// The line: the pixels darker than their neighbourhood.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Line {
     /// How much darker than its neighbourhood a pixel of the line is, in percent of full scale.
     pub threshold: f64,
 }
 
 /// The spray: the pixels lighter than their neighbourhood, on some inks only.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Spray {
     /// How much lighter than its neighbourhood a fleck is, in percent of full scale.
     pub threshold: f64,
@@ -214,6 +243,7 @@ pub struct Spray {
 /// the coarseness, an area times it twice.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Curves {
     /// How many of the trace's units one of the frame's is drawn as: the trace is the frame times this.
     pub grid: u32,
@@ -240,11 +270,29 @@ pub struct Curves {
     pub spray: Option<Over>,
 }
 
+impl Default for Curves {
+    /// Every key that has a default has it, and the others are zero: `check` refuses the grid, which has none, until it
+    /// is given.
+    fn default() -> Curves {
+        Curves {
+            grid: 0,
+            decimals: 0,
+            tolerance: 0.0,
+            min_area: 0.0,
+            coarseness: one(),
+            focus: None,
+            line: None,
+            spray: None,
+        }
+    }
+}
+
 /// Boxes traced finer than the rest. A run of an edge with a point in one is fitted `detail` times as closely,
 /// and a patch with a point in one is kept from a smaller area: an ink's from `min_area` over `detail` squared,
 /// the line's and the spray's from their `least`.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Focus {
     /// `[x0, y0, x1, y1]` in the frame. `kento score` scores each on its own, and refuses boxes that cover more
     /// than `score::MOST_FOCUS_FRAMES` times the frame in all, each box and the frame with SSIM's window margin
@@ -256,8 +304,9 @@ pub struct Focus {
 }
 
 /// A layer laid over the inks, traced from a mask.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Over {
     /// The colour it is drawn in.
     pub fill: Ink,
@@ -282,6 +331,10 @@ fn one() -> f64 {
 }
 
 /// Refuses settings of more than `MOST_SETTINGS_FILE` bytes, before they are parsed.
+///
+/// # Errors
+///
+/// `Error::Settings` if `bytes` is over `MOST_SETTINGS_FILE`.
 pub fn within_file(bytes: u64) -> Result<(), Error> {
     if bytes > MOST_SETTINGS_FILE {
         return Err(Error::Settings(format!(
@@ -292,14 +345,41 @@ pub fn within_file(bytes: u64) -> Result<(), Error> {
 }
 
 /// The settings in a JSON text, refused unless every one is valid.
+///
+/// # Errors
+///
+/// `Error::Settings` if the text is over `MOST_SETTINGS_FILE` bytes, isn't valid JSON, has a key kento doesn't know, or
+/// fails [`check`].
 pub fn parse(text: &str) -> Result<Settings, Error> {
     within_file(text.len() as u64)?;
     let settings: Settings =
         serde_json::from_str(text).map_err(|e| Error::Settings(e.to_string()))?;
-    checked(settings)
+    check(&settings)?;
+    Ok(settings)
 }
 
-fn checked(s: Settings) -> Result<Settings, Error> {
+/// Refuses settings unless every one is valid: the checks `parse` makes, for settings a caller has built or changed
+/// since. Each entry point of the engine makes them again before it uses the settings.
+///
+/// # Errors
+///
+/// `Error::Settings`, naming the first setting out of bounds.
+///
+/// # Examples
+///
+/// ```
+/// use kento::{Error, Settings, settings};
+///
+/// // made by assignment: a frame is all a survey needs
+/// let mut settings = Settings::default();
+/// assert!(settings::check(&settings).is_err());
+/// settings.frame = [600, 400];
+/// assert!(settings::check(&settings).is_ok());
+///
+/// settings.version = 2;
+/// assert!(matches!(settings::check(&settings), Err(Error::Settings(_))));
+/// ```
+pub fn check(s: &Settings) -> Result<(), Error> {
     let fail = |why: String| Err(Error::Settings(why));
     if s.version != VERSION {
         return fail(format!(
@@ -366,6 +446,13 @@ fn checked(s: Settings) -> Result<Settings, Error> {
             if only.ink == 0 {
                 return fail("blocks.only names the paper, ink 0".into());
             }
+            // the JSON can't hold a value that is not finite, so only a caller who changed the settings can
+            if only.boxes.iter().flatten().any(|v| !v.is_finite()) {
+                return fail(format!(
+                    "blocks.only has a box for ink {} with a value that is not finite",
+                    only.ink
+                ));
+            }
         }
     }
     match &s.key {
@@ -401,9 +488,9 @@ fn checked(s: Settings) -> Result<Settings, Error> {
         if s.names.is_none() {
             return fail("curves needs names, one for each ink".into());
         }
-        curves(c, &s)?;
+        curves(c, s)?;
     }
-    Ok(s)
+    Ok(())
 }
 
 /// The most of the trace's units to one of the frame's.
@@ -503,7 +590,13 @@ fn curves(c: &Curves, s: &Settings) -> Result<(), Error> {
                 focus.detail
             ));
         }
-        if focus.boxes.iter().flatten().any(|v| v.abs() > MOST_REACH) {
+        // `abs() > MOST_REACH` is false for NaN, so a value that is not finite is refused first
+        if focus
+            .boxes
+            .iter()
+            .flatten()
+            .any(|v| !v.is_finite() || v.abs() > MOST_REACH)
+        {
             return fail(format!(
                 "curves.focus.boxes reach more than {MOST_REACH} from the origin"
             ));
@@ -590,12 +683,12 @@ fn sized(what: &str, width: u32, height: u32) -> Result<(), Error> {
 
 /// Why a size has no area, or is over `MOST_SIDE` a side or `MOST_SIZE_PIXELS` in all, if it is: the bounds on
 /// every size kento resizes to, whether the settings give it or the caller asks for it.
-pub fn within_size(what: &str, width: u32, height: u32) -> Result<(), String> {
+pub(crate) fn within_size(what: &str, width: u32, height: u32) -> Result<(), String> {
     within_sides(what, u64::from(width), u64::from(height))
 }
 
 /// `within_size` for sides that may be past what a `u32` holds, such as a trace's width in its units.
-pub fn within_sides(what: &str, width: u64, height: u64) -> Result<(), String> {
+pub(crate) fn within_sides(what: &str, width: u64, height: u64) -> Result<(), String> {
     if width == 0 || height == 0 {
         return Err(format!("{what} is {width} × {height}: it has no area"));
     }

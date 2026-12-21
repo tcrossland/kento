@@ -124,7 +124,7 @@ fn resized_with(picture: &Rgb, width: u32, height: u32, first: First) -> Rgb {
         }
     };
     debug_assert_eq!(data.len(), width as usize * height as usize * 3);
-    Rgb::new(width, height, data)
+    Rgb::of(width, height, data)
 }
 
 /// Rows of `width` three-channel pixels, each resized across by `taps`, every weighted sum given to `finish`.
@@ -180,11 +180,11 @@ mod tests {
 
     fn grey(width: u32, values: &[u8]) -> Rgb {
         let data = values.iter().flat_map(|&v| [v, v, v]).collect();
-        Rgb::new(width, values.len() as u32 / width, data)
+        Rgb::of(width, values.len() as u32 / width, data)
     }
 
     fn flat(width: u32, height: u32, value: u8) -> Rgb {
-        Rgb::new(
+        Rgb::of(
             width,
             height,
             vec![value; width as usize * height as usize * 3],
@@ -196,7 +196,7 @@ mod tests {
         let data = (0..width as usize * height as usize * 3)
             .map(|i| (i * 37 % 251) as u8)
             .collect();
-        Rgb::new(width, height, data)
+        Rgb::of(width, height, data)
     }
 
     #[test]
@@ -338,7 +338,7 @@ mod tests {
             let data = (0..w)
                 .flat_map(|x| (0..h).flat_map(move |y| p.at(x as u32, y as u32)))
                 .collect();
-            Rgb::new(h as u32, w as u32, data)
+            Rgb::of(h as u32, w as u32, data)
         };
         assert_eq!(
             turned(&resized(&picture, 3, 5)),

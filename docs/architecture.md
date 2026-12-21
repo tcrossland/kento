@@ -9,7 +9,7 @@ are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larg
 [coarseness search](plans/archive/coarseness-search.md) and the
 [advisory measures](plans/archive/advisory-measures.md).
 
-Last updated 2026-12-20, with both stages, `kento trace`, the coarseness search, `kento rectify`, `kento draw`,
+Last updated 2026-12-21, with both stages, `kento trace`, the coarseness search, `kento rectify`, `kento draw`,
 `kento svg`, `kento compare`, `kento score`, `kento survey` and `kento measure` complete, hashed, and checked in
 Wasm too: the measures that guide a person's choice of settings ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md)).
 `kento init` writes starter settings, which `kento trace` uses when it is given no settings file.
@@ -30,7 +30,7 @@ original, and keeps no stages: run the two commands for those. Given only an ori
 <out>` traces it with the settings `kento init` would write (see [Starter settings](#starter-settings)), and with
 `-o` ending in `.svg`, in any case, it writes the trace as `kento svg` would; otherwise it writes the trace's JSON.
 
-Every command reads one settings file, version 1, which `settings::parse` reads and checks before any pixel work.
+Every command reads one settings file, version 1, which `settings::parse` reads and checks before any pixel work. Each library entry point checks its settings again with `settings::check`, for a caller who changed them after `parse`.
 [`schema/settings.schema.json`](../schema/settings.schema.json) describes it, so a caller can check a file before
 running kento. The schema says what JSON Schema can: each key, its type and bounds, and what one key needs of
 another. Its description lists what only the parser checks, such as an index naming an ink that isn't there or
@@ -214,7 +214,8 @@ pixels lighter than it by more than `spray.threshold`, kept only where the ink g
 ### The outputs
 
 `blocks.pgm` holds one byte a pixel, each the ink's index in the settings' `inks`, the first being the paper.
-`line.pgm` and `spray.pgm`, when asked for, are masks at the key's size, each pixel 0 or 1.
+`line.pgm` and `spray.pgm`, when asked for, are masks at the key's size, each pixel 0 or 1. The library gives
+the three as `Grids`, pictures in memory, and `Pixels::files` writes them as these files.
 
 ## The curve stage
 
@@ -595,9 +596,9 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 
 | Module | What it holds |
 |---|---|
-| `lib.rs` | `pixels`, which runs the steps in order and returns the outputs, and the stages if asked, as named bytes; `curves`, which asks for each grid by name, checks it against the settings and traces each layer and returns the trace's text, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; `picture`, the original rectified and resized, which `rectify` writes; `traced`, `score` and `mapped`, which draw a trace and score it, or score the ink grid, and `score_and_difference`, which also makes the difference picture; `survey`, a first palette; `measure`, the kind measures; and `starter` and `starter_inks`, starter settings and their inks |
-| `draw.rs` | A trace read and drawn: its path data parsed, flattened and filled even-odd by coverage, and its layers laid, or one layer's mask; and two traces drawn and compared |
-| `svg.rs` | A trace, read as `draw` reads it, written as a standalone SVG |
+| `lib.rs` | `pixels`, which runs the steps in order and returns the grids, and the stages if asked as named bytes; `curves`, which asks for each grid's file by name, and `curves_from`, which takes the grids, each checking a grid against the settings and tracing each layer, and returning the `Trace`, and the loops, corners and cubics as stages if asked; `search`, the coarseness search over the loops found once; `trace`, the two stages in turn; `picture`, the original rectified and resized, which `rectify` writes; `traced`, `score` and `mapped`, which draw a trace and score it, or score the ink grid, and `score_and_difference`, which also makes the difference picture; `survey`, a first palette; `measure`, the kind measures; and `starter` and `starter_inks`, starter settings and their inks |
+| `draw.rs` | A trace, or its JSON read as untrusted, drawn: its path data parsed, flattened and filled even-odd by coverage, and its layers laid, or one layer's mask; and two traces drawn and compared |
+| `svg.rs` | A trace, or its JSON read as `draw` reads it, written as a standalone SVG |
 | `score.rs` | The scores: colour in Lab, structure by SSIM, the accents, the focus boxes and the line; and the difference picture |
 | `starter.rs` | Starter settings: the frame, the survey's size, the inks in the order they are laid and their names, and the JSON text |
 | `survey.rs` | A palette survey: Wu's quantiser in integers, each pixel counted to its nearest colour, and the accents or more inks chosen from it |
@@ -615,20 +616,55 @@ The crate is a library, `src/lib.rs`, with a thin command line in front, `src/ma
 | `raster.rs` | The two picture types: `Rgb`, three bytes a pixel, and `Grey`, one byte a pixel |
 | `netpbm.rs` | Writing pictures as binary PPM and PGM, and reading a PGM back as a grid |
 | `path.rs` | A loop's cubics as SVG path data, in integers once rounded |
-| `trace.rs` | One grid traced, a subpath for each loop kept; a grid's loops found once and traced again at a coarser tracing, for the search; and the trace's layers written as compact JSON |
+| `trace.rs` | One grid traced, a subpath for each loop kept; a grid's loops found once and traced again at a coarser tracing, for the search; and the `Trace`, which only the curve stage makes or `Trace::from_json` reads in form, written as compact JSON |
 | `error.rs` | `Error`: bad settings, an original that can't be read, a picture to score that can't be, a trace or a grid that can't be, a run past its work limits, a size or layer asked for that isn't there, or a search with no trace within its budget |
 
 The library does no input or output of its own: `pixels` takes the original's bytes and the parsed settings, and
-returns named files, `curves` is handed a function that gives a grid's bytes by its name, and returns the trace and
-the stages, and `trace` hands `curves` the files `pixels` returned. The command line writes them. That keeps the
-library testable without a file system, and lets the hashes cover exactly what a caller gets.
+returns the grids. `curves` is handed a function that gives a grid's bytes by its name, and returns the trace and the
+stages; `curves_from` takes the grids themselves, and `trace` hands it the ones `pixels` returned. The command line
+writes the files. That keeps the library testable without a file system, and lets the hashes cover exactly what a
+caller gets.
+
+### The public API
+
+The functions of `lib.rs` are the engine's entry points. Beside them, `settings`, `svg`, `draw`, `score`, `survey`,
+`measure`, `starter`, `trace`, `decode`, `netpbm`, `raster` and `error` are public for the types those functions take
+and give, the limits they hold to, and reading and writing a trace or a picture. The image operations (`blocks`,
+`key`, `rectify`, `resize`, `window`) and the fitter (`loops`, `fit`, `path`) are private.
+
+Every entry point that takes settings calls `settings::check` first, whether or not they came from `parse`, and gives
+`Error::Settings` if they fail. A test breaks each bound after `parse` against every one of them, and fails if a new
+public function of `lib.rs` is missing from its table. Then each checks what else it is given:
+
+| Entry point | What it checks after the settings |
+|---|---|
+| `pixels` | that there are inks and `blocks` (`Error::Settings`); the original's size and form (`Error::Decode`) |
+| `curves`, `curves_from` | that there are `curves`, `names`, inks and `blocks` (`Error::Settings`); each grid's size and values (`Error::Grid`); the work limits (`Error::Work`) |
+| `search` | as `curves`, and the finest coarseness and the budget (`Error::Budget`) |
+| `trace` | as `pixels` and `curves_from`; the settings' `curves` and `names` before the original is decoded |
+| `picture_size`, `picture` | the size asked for (`Error::Asked`); for `picture`, the original (`Error::Decode`) |
+| `traced` | how much the focus boxes cover (`Error::Settings`); the frame's size and the line's (`Error::Asked`); the trace's form (`Error::Trace`); the drawing's steps (`Error::Work`) |
+| `traced_picture` | the focus boxes and the frame, as `traced`; that the picture decodes, is opaque and is the frame's size (`Error::Picture`) |
+| `score`, `score_and_difference` | the focus boxes and the frame, as `traced`; that the trace was drawn at this frame's size (`Error::Asked`); the original (`Error::Decode`) |
+| `scored_against` | as `score`, with the reference's size (`Error::Asked`) in place of the original |
+| `mapped` | that there are inks and `blocks`, and how much the focus boxes cover (`Error::Settings`); the original (`Error::Decode`) |
+| `survey_checked`, `survey` | the size, the count of colours, the choice and the focus boxes (`Error::Asked`); for `survey`, the original (`Error::Decode`) |
+| `measure_checked`, `measure` | the size (`Error::Asked`); for `measure`, the original (`Error::Decode`) |
+| `starter`, `starter_inks` | the count of inks and that the picture has two colours (`Error::Asked`); the original (`Error::Decode`). `starter` takes no settings |
+
+One setting can be checked only against the original: every function that rectifies one refuses a `rectify.region` that
+isn't inside it with `Error::Settings`, once the original is decoded.
+
+`traceable`, `sortable` and `focus_boxes` read a part of the settings out, and check no more than that it is there.
+`Error` and the result structs are `#[non_exhaustive]`, so a new refusal or a new result doesn't break a caller.
 
 ## Errors and exit codes
 
 A settings file over 1 MiB (`settings::MOST_SETTINGS_FILE`) is refused, and no more of it is read than it takes to
 know that. Settings are a few KB but for their boxes (`blocks.only`, `curves.focus`), which have no count limit, and
-1 MiB holds some 40,000 of them. Settings are checked in full by `settings::parse` before any pixel is decoded, and
-the sizes they resize to are held to 16,384 pixels a side and 100 megapixels. An original is refused from its header
+1 MiB holds some 40,000 of them. Settings are checked in full by `settings::parse`, and again by each library entry
+point with `settings::check`, before any pixel is decoded, and the sizes they resize to are held to 16,384 pixels a
+side and 100 megapixels. An original is refused from its header
 if it is over 16,384 pixels a side or 150 megapixels, and refused when decoding finds it cut short. A file over 512
 MiB is refused too, and the command line reads no more of it than it takes to know that. Each of these ends in an
 `Error`. The command line adds failures to read or write a file, and prints every one as a message.
@@ -816,8 +852,11 @@ which is pure Rust.
   refuses, which the schema must pass.
 - **The fuzz targets**, in `fuzz/`, feed arbitrary bytes to the three readers of untrusted input: `decode`
   (an original, JPEG or PNG), `draw` (a trace, drawn at 64 × 48, so the time goes to the parser and the
-  drawing's steps, and written as an SVG) and `read_pgm` (a grid). Each ignores the reader's `Result`, so only a
-  panic, an input that takes over 10 seconds, or memory over 4 GiB fails. cargo-fuzz builds them optimised, with overflow checks and
+  drawing's steps, and written as an SVG) and `read_pgm` (a grid). A fourth, `entry`, parses settings, changes
+  fields as a library caller might, and runs `pixels` and `curves` on a small fixture: settings
+  `settings::check` refuses must be refused with `Error::Settings`, and the rest are traced when their grids are
+  small. Each target ignores any other `Result`, so only a panic, a broken assertion, an input that takes over
+  10 seconds, or memory over 4 GiB fails. cargo-fuzz builds them optimised, with overflow checks and
   debug assertions on and AddressSanitizer. They are a crate of their own, so `libfuzzer-sys` stays out of
   kento's dependencies; CI checks that its `Cargo.lock` pins kento's own versions of the crates they share, and
   says how to remake it after a release or a dependency update. `.github/workflows/fuzz.yml` pins the nightly

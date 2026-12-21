@@ -21,6 +21,7 @@ use crate::window::median3;
 
 /// A trace's scores, in the order they are written.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[non_exhaustive]
 pub struct Scores {
     /// The root mean square difference in CIELAB, times 100.
     pub colour: f64,
@@ -57,6 +58,7 @@ pub struct Line {
 /// The ink grid painted in its inks, scored against the picture it was sorted from: what the inks and the
 /// smoothing cost before anything is traced.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[non_exhaustive]
 pub struct Mapped {
     /// As `Scores::colour`.
     pub colour: f64,
@@ -87,7 +89,7 @@ pub struct Region {
 
 impl Region {
     /// All of a picture `width` × `height`.
-    pub fn whole(width: u32, height: u32) -> Region {
+    pub(crate) fn whole(width: u32, height: u32) -> Region {
         Region {
             x: 0,
             y: 0,
@@ -105,7 +107,7 @@ impl Region {
 const ACCENTS_IN: u64 = 100;
 
 /// A trace drawn at the reference's size, scored against it. `boxes` are the focus boxes in the reference's pixels.
-pub fn scored(reference: &Rgb, drawn: &Rgb, boxes: &[[f64; 4]]) -> Scores {
+pub(crate) fn scored(reference: &Rgb, drawn: &Rgb, boxes: &[[f64; 4]]) -> Scores {
     assert_eq!(
         (reference.width, reference.height),
         (drawn.width, drawn.height)
@@ -152,7 +154,7 @@ pub const DIFFERENCE_AT: f64 = 0.5;
 /// Where a trace drawn at the reference's size differs from it: each pixel the distance in Lab between the two,
 /// `round(255 × d / DIFFERENCE_AT)`, and 255 from `DIFFERENCE_AT` on, so black is the same colour. The scale is
 /// fixed, not stretched to each picture, so two differences can be compared.
-pub fn difference(reference: &Rgb, drawn: &Rgb) -> Grey {
+pub(crate) fn difference(reference: &Rgb, drawn: &Rgb) -> Grey {
     assert_eq!(
         (reference.width, reference.height),
         (drawn.width, drawn.height)
@@ -180,12 +182,12 @@ pub fn difference(reference: &Rgb, drawn: &Rgb) -> Grey {
             }
         })
         .collect();
-    Grey::new(reference.width, reference.height, data)
+    Grey::of(reference.width, reference.height, data)
 }
 
 /// The ink grid's picture, `mapped`, scored against `picture`, the two the same size. `boxes` are the focus
 /// boxes in the frame, `frame` its size: they are scaled to the picture's.
-pub fn mapped(picture: &Rgb, mapped: &Rgb, boxes: &[[f64; 4]], frame: [u32; 2]) -> Mapped {
+pub(crate) fn mapped(picture: &Rgb, mapped: &Rgb, boxes: &[[f64; 4]], frame: [u32; 2]) -> Mapped {
     assert_eq!(
         (picture.width, picture.height),
         (mapped.width, mapped.height)
@@ -230,15 +232,20 @@ pub const MOST_FOCUS_FRAMES: u64 = 4;
 /// them, cover more than `MOST_FOCUS_FRAMES` times the frame's area in all, overlaps counted each time. Each is
 /// scored as a picture of its own, and its windows reach `REACH` beyond it every way, so a box and the frame are
 /// each counted with that margin: a thin box costs SSIM a row's margin whatever its width.
+///
+/// # Errors
+///
+/// `Error::Settings` if the boxes cover too much.
 pub fn focus_checked(boxes: &[[f64; 4]], frame: [u32; 2]) -> Result<(), Error> {
     let regions = regions(boxes, frame).unwrap_or_default();
+    // counted in a u128, which holds any frame's area with its margin, times any count of boxes a caller can hold
     let margined = |width: u32, height: u32| {
-        let reach = 2 * REACH as u64;
-        (u64::from(width) + reach) * (u64::from(height) + reach)
+        let reach = 2 * REACH as u128;
+        (u128::from(width) + reach) * (u128::from(height) + reach)
     };
-    let covered: u64 = regions.iter().map(|r| margined(r.width, r.height)).sum();
+    let covered: u128 = regions.iter().map(|r| margined(r.width, r.height)).sum();
     let area = margined(frame[0], frame[1]);
-    if covered > MOST_FOCUS_FRAMES * area {
+    if covered > u128::from(MOST_FOCUS_FRAMES) * area {
         return Err(Error::Settings(format!(
             "curves.focus.boxes cover {covered} pixels in all, each with {REACH} more every way for SSIM's \
              windows, more than {MOST_FOCUS_FRAMES} times the frame's {area} counted the same way: each box is \
@@ -258,10 +265,12 @@ fn focused(picture: &Rgb, boxes: &[[f64; 4]]) -> Option<Vec<Region>> {
 /// `focused` for a picture of `size`.
 pub(crate) fn regions(boxes: &[[f64; 4]], size: [u32; 2]) -> Option<Vec<Region>> {
     let cut = |start: f64, end: f64, side: u32| -> Option<(u32, u32)> {
-        // boxes are within settings::MOST_REACH, scaled at most 16,384 times from the frame to a picture, so each
-        // end is a whole number well within an i64
-        let from = start.round_ties_even() as i64;
-        let to = from + (end.round_ties_even() as i64 - from).max(1);
+        // boxes from checked settings are within settings::MOST_REACH, scaled at most 16,384 times from the frame
+        // to a picture, so each end is a whole number well within an i64; boxes given to `focus_checked` directly
+        // may not be: each end saturates at an i64's (a cast does, and NaN casts to 0), and the sum is made in an
+        // i128, which holds it
+        let from = i128::from(start.round_ties_even() as i64);
+        let to = from + (i128::from(end.round_ties_even() as i64) - from).max(1);
         let (from, to) = (from.clamp(0, side.into()), to.clamp(0, side.into()));
         (from < to).then(|| (from as u32, (to - from) as u32))
     };
@@ -530,7 +539,7 @@ fn most_saturated(picture: &Rgb, linear: &[f64; 256]) -> Grey {
             _ => 0,
         })
         .collect();
-    Grey::new(picture.width, picture.height, data)
+    Grey::of(picture.width, picture.height, data)
 }
 
 /// The line's reach in whole hundredths of a pixel for a mask `width` wide, as comic-spec writes it for
@@ -559,7 +568,7 @@ fn reach_hundredths(width: u32) -> u64 {
 /// it isn't 0. A pixel is near a line within r pixels of one of its pixels, r being 1.5 thousandths of the width,
 /// at least 1, rounded to hundredths as comic-spec gives it to ImageMagick (`reach_hundredths`), and tested in
 /// integers.
-pub fn line(original: &Grey, traced: &Grey) -> Line {
+pub(crate) fn line(original: &Grey, traced: &Grey) -> Line {
     assert_eq!(
         (original.width, original.height),
         (traced.width, traced.height)
@@ -659,7 +668,22 @@ mod tests {
     use super::*;
 
     fn flat(width: u32, height: u32, rgb: [u8; 3]) -> Rgb {
-        Rgb::new(width, height, rgb.repeat((width * height) as usize))
+        Rgb::of(width, height, rgb.repeat((width * height) as usize))
+    }
+
+    #[test]
+    fn focus_boxes_at_any_reach_and_any_frame_are_refused_or_counted_without_overflow() {
+        let far = [
+            [-1e300, -1e300, 1e300, 1e300],
+            [f64::NAN, 0.0, f64::INFINITY, 1.0],
+        ];
+        // a box past the reach of checked settings is cut to the frame, so it covers the frame once
+        assert!(focus_checked(&far, [100, 100]).is_ok());
+        assert!(focus_checked(&[[-1e300, -1e300, 1e300, 1e300]; 5], [100, 100]).is_err());
+        // a frame past the size bounds, which `mapped` may be given, is counted without overflow
+        assert!(focus_checked(&far, [u32::MAX, u32::MAX]).is_ok());
+        assert!(focus_checked(&[[-1e300, -1e300, 1e300, 1e300]; 5], [u32::MAX, u32::MAX]).is_err());
+        assert!(focus_checked(&[], [0, 1]).is_ok());
     }
 
     #[test]
@@ -709,7 +733,7 @@ mod tests {
 
     #[test]
     fn a_picture_scored_against_itself_scores_nothing() {
-        let picture = Rgb::new(23, 17, noise(7, 23 * 17 * 3));
+        let picture = Rgb::of(23, 17, noise(7, 23 * 17 * 3));
         let scores = scored(&picture, &picture, &[[2.0, 3.0, 9.0, 12.0]]);
         assert_eq!(
             scores,
@@ -724,7 +748,7 @@ mod tests {
                 line: None,
             }
         );
-        let mask = Grey::new(23, 17, noise(8, 23 * 17).iter().map(|v| v & 1).collect());
+        let mask = Grey::of(23, 17, noise(8, 23 * 17).iter().map(|v| v & 1).collect());
         assert_eq!(
             line(&mask, &mask),
             Line {
@@ -778,8 +802,8 @@ mod tests {
         // its accents score is that one pixel's colour
         let mut drawn = picture.clone();
         drawn.data[3 * 45..3 * 45 + 3].copy_from_slice(&[128, 128, 128]);
-        let one = Rgb::new(1, 1, vec![220, 30, 30]);
-        let grey = Rgb::new(1, 1, vec![128, 128, 128]);
+        let one = Rgb::of(1, 1, vec![220, 30, 30]);
+        let grey = Rgb::of(1, 1, vec![128, 128, 128]);
         let linear = linear_table();
         assert_eq!(
             accents(&picture, &drawn, &linear),
@@ -876,7 +900,7 @@ mod tests {
                 }
             }
         }
-        Grey::new(width, height, data)
+        Grey::of(width, height, data)
     }
 
     #[test]
@@ -999,7 +1023,7 @@ mod tests {
                     .iter()
                     .map(|&v| u8::from(v < 24))
                     .collect();
-                Grey::new(width as u32, height as u32, data)
+                Grey::of(width as u32, height as u32, data)
             };
             let (of, to) = (sparse(seed), sparse(seed + 100));
             let near = |d2: u64| d2 <= r2;

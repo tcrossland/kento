@@ -1117,7 +1117,7 @@ fn pixels(settings: &Path, original: &Path, out: &Path, stages: bool) -> Result<
         Stages::Skipped
     };
     let made = kento::pixels(original, &settings, keep)?;
-    written(out, made.outputs.iter().chain(&made.stages))
+    written(out, made.files().iter().chain(&made.stages))
 }
 
 /// Writes each file into `dir`, which is made if there is none.
@@ -1153,7 +1153,7 @@ fn curves(
     if let Some(stages) = stages {
         written(stages, made.stages.iter())?;
     }
-    std::fs::write(out, made.trace).map_err(|e| Failed::file(out, e))?;
+    std::fs::write(out, made.trace.to_json()).map_err(|e| Failed::file(out, e))?;
     // once the trace is written, so a run that fails reports no work
     if work {
         for (name, effort) in &made.effort {
@@ -1171,7 +1171,7 @@ fn searched(settings: &Path, dir: &Path, out: &Path, search: Search) -> Result<(
         read_at_most(&dir.join(name), MOST_GRID_BYTES).map_err(|f| Error::Grid(f.to_string()))
     };
     let found = kento::search(&settings, grid, search.budget, search.finest)?;
-    std::fs::write(out, found.trace).map_err(|e| Failed::file(out, e))?;
+    std::fs::write(out, found.trace.to_json()).map_err(|e| Failed::file(out, e))?;
     // serde_json writes the shortest digits that read back as the same double
     println!("{}", serde_json::json!({ "by": found.by }));
     Ok(())
@@ -1207,9 +1207,9 @@ fn trace(settings: &Given, original: &Path, out: &Path) -> Result<(), Failed> {
     };
     let made = kento::trace(original, &settings)?;
     let bytes = if is_svg(out) {
-        kento::svg::svg(made.as_bytes())?
+        kento::svg::svg(&made)
     } else {
-        made
+        made.to_json()
     };
     std::fs::write(out, bytes).map_err(|e| Failed::file(out, e))
 }
@@ -1249,15 +1249,18 @@ fn draw(
     size: Option<[u32; 2]>,
     mask: Option<&str>,
 ) -> Result<(), Failed> {
-    use kento::draw::{MOST_TRACE_FILE, Picture, drawn, size_checked};
+    use kento::draw::{MOST_TRACE_FILE, Picture, drawn_json, size_checked};
     // before the trace is read, which may be large
     if let Some(size) = size {
         size_checked("the size", size)?;
     }
     let text = read_at_most(trace, MOST_TRACE_FILE)?;
-    let bytes = match drawn(&text, size, mask)? {
+    let bytes = match drawn_json(&text, size, mask)? {
         Picture::Colour(rgb) => kento::netpbm::ppm(&rgb),
-        Picture::Mask(grey) => kento::netpbm::pgm(&grey, 255),
+        Picture::Mask(grey) => kento::netpbm::pgm(&grey, 255)?,
+        _ => Err(Error::Asked(
+            "the trace was drawn as a kind of picture this command can't write".into(),
+        ))?,
     };
     std::fs::write(out, bytes).map_err(|e| Failed::file(out, e))
 }
@@ -1283,7 +1286,7 @@ fn compare(a: &Path, b: &Path, out: &Path, size: Option<[u32; 2]>) -> Result<(),
 /// The trace written as an SVG.
 fn svg(trace: &Path, out: &Path) -> Result<(), Failed> {
     let text = read_at_most(trace, kento::draw::MOST_TRACE_FILE)?;
-    let written = kento::svg::svg(&text)?;
+    let written = kento::svg::svg_json(&text)?;
     std::fs::write(out, written).map_err(|e| Failed::file(out, e))
 }
 
@@ -1335,20 +1338,20 @@ fn score(
                     let name = path.display().to_string();
                     let (mask, most) = kento::netpbm::read_pgm(&name, bytes)?;
                     let bits = mask
-                        .data
+                        .data()
                         .iter()
                         .map(|&v| u8::from(2 * u16::from(v) > u16::from(most)));
                     Some(kento::raster::Grey::new(
-                        mask.width,
-                        mask.height,
+                        mask.width(),
+                        mask.height(),
                         bits.collect(),
-                    ))
+                    )?)
                 }
                 None => None,
             };
             // the line's own size, before any trace is read, so a refusal of it names no trace
             if let Some(there) = &line {
-                kento::draw::size_checked("the line's size", [there.width, there.height])?;
+                kento::draw::size_checked("the line's size", [there.width(), there.height()])?;
             }
             // with several traces, a refusal about one names it
             let about = |trace: &Path, error: kento::Error| match rest.is_empty() {
@@ -1406,7 +1409,7 @@ fn scored_with_difference(
     out: &Path,
 ) -> Result<Vec<serde_json::Result<String>>, Failed> {
     let (scores, difference) = kento::score_and_difference(original, settings, drawn)?;
-    let bytes = kento::netpbm::pgm(&difference, 255);
+    let bytes = kento::netpbm::pgm(&difference, 255)?;
     std::fs::write(out, bytes).map_err(|e| Failed::file(out, e))?;
     Ok(vec![serde_json::to_string(&scores)])
 }
@@ -1882,18 +1885,18 @@ mod tests {
 
     #[test]
     fn a_layers_work_is_a_line_of_json() {
-        let effort = kento::trace::Effort {
-            loops: 3,
-            longest: 120,
-            points: 200,
-            work: kento::trace::Work {
-                skeleton: 400,
-                fit: 9000,
-            },
-            times: kento::trace::Times {
-                corners: std::time::Duration::from_micros(1500),
-                fit: std::time::Duration::from_millis(25),
-            },
+        // `Effort` is non-exhaustive, so it is made from its default
+        let mut effort = kento::trace::Effort::default();
+        effort.loops = 3;
+        effort.longest = 120;
+        effort.points = 200;
+        effort.work = kento::trace::Work {
+            skeleton: 400,
+            fit: 9000,
+        };
+        effort.times = kento::trace::Times {
+            corners: std::time::Duration::from_micros(1500),
+            fit: std::time::Duration::from_millis(25),
         };
         assert_eq!(
             effort_line("sea", &effort),

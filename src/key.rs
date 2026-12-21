@@ -11,7 +11,14 @@ use crate::raster::{Grey, Rgb};
 use crate::rectify::hundredths;
 use crate::settings::Settings;
 use crate::window;
-use crate::{File, Pixels, Stages};
+use crate::{File, Stages};
+
+/// What `found` made: the line and the spray asked for, each 0 or 1 a pixel, and the stages if they are kept.
+pub(crate) struct Found {
+    pub(crate) line: Option<Grey>,
+    pub(crate) spray: Option<Grey>,
+    pub(crate) stages: Vec<File>,
+}
 
 /// The picture as grey: Rec. 709 luma on the encoded values, `0.2126 R + 0.7152 G + 0.0722 B`, rounded half up. The
 /// weights are whole in ten-thousandths and sum to 10,000, so white stays 255 and a grey pixel keeps its value.
@@ -26,13 +33,13 @@ pub fn grey(picture: &Rgb) -> Grey {
             ((sum + 5000) / 10_000) as u8
         })
         .collect();
-    Grey::new(picture.width, picture.height, data)
+    Grey::of(picture.width, picture.height, data)
 }
 
 /// The median of each `window` × `window` neighbourhood of `picture`, its edge pixels repeated beyond it; a window
 /// of 0 leaves it as it is.
 pub fn medianed(picture: &Grey, window: u32) -> Grey {
-    Grey::new(
+    Grey::of(
         picture.width,
         picture.height,
         window::median_plane(
@@ -57,7 +64,7 @@ fn exceeding(from: &Grey, by: &Grey) -> Grey {
         .zip(&by.data)
         .map(|(&a, &b)| a.saturating_sub(b))
         .collect();
-    Grey::new(from.width, from.height, data)
+    Grey::of(from.width, from.height, data)
 }
 
 /// How much darker each pixel is than its neighbourhood `around`, and 0 where it is lighter or the same.
@@ -80,7 +87,7 @@ pub fn thresholded(difference: &Grey, percent: f64) -> Grey {
         .iter()
         .map(|&d| u8::from(10_000 * u32::from(d) > t))
         .collect();
-    Grey::new(difference.width, difference.height, data)
+    Grey::of(difference.width, difference.height, data)
 }
 
 /// `mask` where the ink under it in `grid`, which may be coarser or finer, is one of `allowed`, and 0 elsewhere.
@@ -100,16 +107,15 @@ pub fn kept_over(mask: &Grey, grid: &Grey, allowed: &[usize]) -> Grey {
             data.push(u8::from(kept));
         }
     }
-    Grey::new(mask.width, mask.height, data)
+    Grey::of(mask.width, mask.height, data)
 }
 
 /// The line and the spray the settings ask for, from the key's grey and the ink grid, with every intermediate
 /// picture as a stage if they are kept. Stages are numbered in the order they are made, and two made from the same
 /// pictures share a number. The settings must have `key`, and `line` or `spray`.
-pub fn found(key_grey: Grey, settings: &Settings, grid: &Grey, keep: Stages) -> Pixels {
+pub fn found(key_grey: Grey, settings: &Settings, grid: &Grey, keep: Stages) -> Found {
     let key = settings.key.as_ref().expect("a key to find them in");
-    let mask = |name: &str, picture: &Grey| (name.to_string(), netpbm::pgm(picture, 1));
-    let tone = |name: &str, picture: &Grey| keep.file(name, || netpbm::pgm(picture, 255));
+    let tone = |name: &str, picture: &Grey| keep.file(name, || netpbm::pgm_of(picture, 255));
     let mut stages: Vec<File> = Vec::new();
     stages.extend(tone("4-key-grey.pgm", &key_grey));
     let smoothed = medianed(&key_grey, key.smooth);
@@ -117,20 +123,23 @@ pub fn found(key_grey: Grey, settings: &Settings, grid: &Grey, keep: Stages) -> 
     stages.extend(tone("5-key-smoothed.pgm", &smoothed));
     let around = medianed(&smoothed, key.window);
     stages.extend(tone("6-key-around.pgm", &around));
-    let mut outputs = Vec::new();
-    if let Some(line) = &settings.line {
+    let line = settings.line.as_ref().map(|line| {
         let dark = darker(&smoothed, &around);
         stages.extend(tone("7-key-dark.pgm", &dark));
-        outputs.push(mask("line.pgm", &thresholded(&dark, line.threshold)));
-    }
-    if let Some(spray) = &settings.spray {
+        thresholded(&dark, line.threshold)
+    });
+    let spray = settings.spray.as_ref().map(|spray| {
         let light = lighter(&smoothed, &around);
         stages.extend(tone("7-key-light.pgm", &light));
         let flecks = thresholded(&light, spray.threshold);
-        stages.extend(keep.file("8-key-flecks.pgm", || netpbm::pgm(&flecks, 1)));
-        outputs.push(mask("spray.pgm", &kept_over(&flecks, grid, &spray.over)));
+        stages.extend(keep.file("8-key-flecks.pgm", || netpbm::pgm_of(&flecks, 1)));
+        kept_over(&flecks, grid, &spray.over)
+    });
+    Found {
+        line,
+        spray,
+        stages,
     }
-    Pixels { outputs, stages }
 }
 
 #[cfg(test)]
@@ -138,20 +147,20 @@ mod tests {
     use super::*;
 
     fn picture(width: u32, height: u32, data: &[u8]) -> Grey {
-        Grey::new(width, height, data.to_vec())
+        Grey::of(width, height, data.to_vec())
     }
 
     #[test]
     fn luma_keeps_black_white_and_every_grey() {
         let all: Vec<u8> = (0..=255).flat_map(|v| [v, v, v]).collect();
-        let g = grey(&Rgb::new(256, 1, all));
+        let g = grey(&Rgb::of(256, 1, all));
         assert_eq!(g.data, (0..=255).collect::<Vec<u8>>());
     }
 
     #[test]
     fn luma_weights_the_channels_as_rec_709() {
         // 255 of a channel alone: 0.2126 × 255 = 54.2 → 54, 0.7152 × 255 = 182.4 → 182, 0.0722 × 255 = 18.4 → 18.
-        let g = grey(&Rgb::new(3, 1, vec![255, 0, 0, 0, 255, 0, 0, 0, 255]));
+        let g = grey(&Rgb::of(3, 1, vec![255, 0, 0, 0, 255, 0, 0, 0, 255]));
         assert_eq!(g.data, [54, 182, 18]);
     }
 
@@ -160,7 +169,7 @@ mod tests {
         // (44, 3, 0): 2126 × 44 + 7152 × 3 = 93,544 + 21,456 = 115,000, so exactly 11.5, which rounds to 12.
         // (5, 9, 0): 10,630 + 64,368 = 74,998, just under 7.5, which rounds down to 7; (5, 9, 1) adds 722 for
         // 75,720 → 7.572 → 8.
-        let g = grey(&Rgb::new(3, 1, vec![44, 3, 0, 5, 9, 0, 5, 9, 1]));
+        let g = grey(&Rgb::of(3, 1, vec![44, 3, 0, 5, 9, 0, 5, 9, 1]));
         assert_eq!(g.data, [12, 7, 8]);
     }
 
@@ -260,6 +269,15 @@ mod tests {
         .unwrap()
     }
 
+    /// The line or the spray `found` made, by its file's name.
+    fn mask<'a>(made: &'a Found, name: &str) -> &'a [u8] {
+        let grey = match name {
+            "line.pgm" => &made.line,
+            _ => &made.spray,
+        };
+        &grey.as_ref().unwrap().data
+    }
+
     fn named<'a>(files: &'a [File], name: &str) -> &'a [u8] {
         let (_, bytes) = files.iter().find(|(n, _)| n == name).unwrap();
         // A PGM's header is three lines, and the pixels follow.
@@ -279,7 +297,7 @@ mod tests {
         let mut data = vec![200; 25];
         data[12] = 20;
         data[0] = 250;
-        Grey::new(5, 5, data)
+        Grey::of(5, 5, data)
     }
 
     #[test]
@@ -288,16 +306,16 @@ mod tests {
             r#"{"width": 5, "height": 5, "window": 3}"#,
             r#""line": {"threshold": 10}, "spray": {"threshold": 10, "over": [0]}"#,
         );
-        let ink_grid = Grey::new(2, 2, vec![0, 0, 0, 0]);
+        let ink_grid = Grey::of(2, 2, vec![0, 0, 0, 0]);
         let made = found(dotted(), &s, &ink_grid, Stages::Kept);
         // The 3 × 3 median about the dot is 200, so the dot is 180 darker. The corner's window, its edge pixels
         // repeated, holds the fleck four times and 200 five times, so its median is 200 and the fleck is 50
         // lighter, over 10% of 255.
-        let line = named(&made.outputs, "line.pgm");
+        let line = mask(&made, "line.pgm");
         let mut want = vec![0; 25];
         want[12] = 1;
         assert_eq!(line, want);
-        let spray = named(&made.outputs, "spray.pgm");
+        let spray = mask(&made, "spray.pgm");
         let mut want = vec![0; 25];
         want[0] = 1;
         assert_eq!(spray, want);
@@ -311,13 +329,13 @@ mod tests {
             r#"{"width": 5, "height": 5, "window": 3}"#,
             r#""spray": {"threshold": 10, "over": [1]}"#,
         );
-        let ink_grid = Grey::new(2, 2, vec![0, 0, 0, 0]);
+        let ink_grid = Grey::of(2, 2, vec![0, 0, 0, 0]);
         let made = found(dotted(), &s, &ink_grid, Stages::Kept);
-        assert_eq!(named(&made.outputs, "spray.pgm"), vec![0; 25]);
+        assert_eq!(mask(&made, "spray.pgm"), vec![0; 25]);
         // The fleck stage is before `kept_over`, so it still holds the fleck.
         assert_eq!(named(&made.stages, "8-key-flecks.pgm")[0], 1);
         // No line was asked for, so there is no line output or dark stage.
-        assert!(made.outputs.iter().all(|(n, _)| n == "spray.pgm"));
+        assert!(made.line.is_none());
         assert!(made.stages.iter().all(|(n, _)| n != "7-key-dark.pgm"));
     }
 
@@ -328,9 +346,9 @@ mod tests {
             r#"{"width": 5, "height": 5, "smooth": 3, "window": 3}"#,
             r#""line": {"threshold": 10}"#,
         );
-        let ink_grid = Grey::new(2, 2, vec![0; 4]);
+        let ink_grid = Grey::of(2, 2, vec![0; 4]);
         let made = found(dotted(), &s, &ink_grid, Stages::Kept);
-        assert_eq!(named(&made.outputs, "line.pgm"), vec![0; 25]);
+        assert_eq!(mask(&made, "line.pgm"), vec![0; 25]);
         assert_eq!(named(&made.stages, "5-key-smoothed.pgm")[12], 200);
         // Without it, the dot is the line.
         let s = settings(
@@ -338,7 +356,7 @@ mod tests {
             r#""line": {"threshold": 10}"#,
         );
         let made = found(dotted(), &s, &ink_grid, Stages::Kept);
-        assert_eq!(named(&made.outputs, "line.pgm")[12], 1);
+        assert_eq!(mask(&made, "line.pgm")[12], 1);
         assert_eq!(named(&made.stages, "5-key-smoothed.pgm")[12], 20);
     }
 }

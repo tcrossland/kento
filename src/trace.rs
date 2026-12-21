@@ -7,10 +7,12 @@
 
 use std::fmt::Write as _;
 
+use crate::error::Error;
 use crate::fit::{self, FocusBox};
 use crate::loops::{self, HalfPixels};
 use crate::path::write_path;
 use crate::raster::Grey;
+use crate::settings::Ink;
 
 /// The curve stage's work limits, for one run across all its layers.
 pub use crate::fit::{MOST_POINTS, MOST_STAGE_BYTES, MOST_TRACE_BYTES, MOST_VISITS};
@@ -80,6 +82,7 @@ pub(crate) struct Traced {
 /// loop taken past the area test, and their work and times summed. With the stages kept, every loop is fitted,
 /// those the trace leaves out too, and counted.
 #[derive(Debug, Clone, Copy, Default)]
+#[non_exhaustive]
 pub struct Effort {
     /// The loops fitted.
     pub loops: u64,
@@ -246,8 +249,59 @@ pub(crate) fn refitted(
     Ok(d)
 }
 
+/// A trace: its frame, `width` by `height` in its units, and its layers from the bottom up. It is made only by the
+/// curve stage or read from JSON by [`Trace::from_json`], so it is always in the form `schema/trace.schema.json`
+/// defines, and [`Trace::to_json`] writes it as kento writes a trace file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Trace {
+    pub(crate) width: u64,
+    pub(crate) height: u64,
+    pub(crate) layers: Vec<Layer>,
+}
+
+impl Trace {
+    /// The trace whose JSON is `text`, read as untrusted and checked to the schema's form, its path data included,
+    /// as `kento draw` and `kento svg` read a trace.
+    ///
+    /// # Errors
+    ///
+    /// `Error::Trace` if the text is over `draw::MOST_TRACE_FILE` bytes, can't be read, or isn't in form.
+    pub fn from_json(text: &[u8]) -> Result<Trace, Error> {
+        crate::draw::formed(text)
+    }
+
+    /// The trace as kento writes a trace file: one line of JSON with no spaces, and a newline after it.
+    pub fn to_json(&self) -> String {
+        document(self.width, self.height, &self.layers)
+    }
+
+    /// Its width in its units: the frame's width times the settings' `curves.grid`.
+    pub fn width(&self) -> u64 {
+        self.width
+    }
+
+    /// Its height in its units: the frame's height times the settings' `curves.grid`.
+    pub fn height(&self) -> u64 {
+        self.height
+    }
+
+    /// Its layers, from the bottom up.
+    pub fn layers(&self) -> &[Layer] {
+        &self.layers
+    }
+
+    /// Each layer's fill as an ink.
+    pub(crate) fn inks(&self) -> Vec<Ink> {
+        self.layers
+            .iter()
+            .map(|l| Ink::try_from(l.fill.clone()).expect("a trace's fills are #RRGGBB"))
+            .collect()
+    }
+}
+
 /// One layer of a trace.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Layer {
     /// Its name: plain letters, digits, `-` and `_`, as the settings check, so it is written as it stands.
     pub name: String,
@@ -258,12 +312,12 @@ pub struct Layer {
 }
 
 /// The paper's path: the whole frame.
-pub fn paper(width: u64, height: u64) -> String {
+pub(crate) fn paper(width: u64, height: u64) -> String {
     format!("M0 0h{width}v{height}h-{width}z")
 }
 
 /// The length in bytes of the text `document` writes for these layers, worked out without writing it.
-pub fn document_len(width: u64, height: u64, layers: &[Layer]) -> u64 {
+pub(crate) fn document_len(width: u64, height: u64, layers: &[Layer]) -> u64 {
     let head = format!(r#"{{"width":{width},"height":{height},"layers":["#).len();
     let each: usize = layers
         .iter()
@@ -274,7 +328,7 @@ pub fn document_len(width: u64, height: u64, layers: &[Layer]) -> u64 {
 
 /// The trace's text: one line of JSON with no spaces, and a newline after it. It is written into one `String` of
 /// about its own size, so a long path is copied once.
-pub fn document(width: u64, height: u64, layers: &[Layer]) -> String {
+pub(crate) fn document(width: u64, height: u64, layers: &[Layer]) -> String {
     let length: usize = layers
         .iter()
         .map(|l| l.name.len() + l.fill.len() + l.d.len() + r#"{"name":"","fill":"","d":""},"#.len())
@@ -314,7 +368,7 @@ mod tests {
             .flat_map(|y| (0..width).map(move |x| (x, y)))
             .map(|(x, y)| u8::from(set(x, y)))
             .collect();
-        Grey::new(width, height, data)
+        Grey::of(width, height, data)
     }
 
     /// How far a pixel's middle is from the middle of a picture `size` square.

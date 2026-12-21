@@ -275,7 +275,7 @@ mod tests {
             .iter()
             .flat_map(|row| row.chars().map(|c| u8::from(c == '#')))
             .collect();
-        Grey::new(rows[0].len() as u32, rows.len() as u32, data)
+        Grey::of(rows[0].len() as u32, rows.len() as u32, data)
     }
 
     fn found(grid: &Grey, level: u8) -> Vec<Vec<Corner>> {
@@ -352,7 +352,7 @@ mod tests {
 
     #[test]
     fn loops_take_the_pixels_at_or_over_the_level() {
-        let grid = Grey::new(3, 2, vec![0, 1, 2, 0, 1, 2]);
+        let grid = Grey::of(3, 2, vec![0, 1, 2, 0, 1, 2]);
         assert_eq!(areas(&grid, 1), [8]);
         assert_eq!(areas(&grid, 2), [4]);
         assert!(found(&grid, 3).is_empty());
@@ -480,7 +480,7 @@ mod tests {
         for round in 0..2000 {
             let (w, h) = (1 + random() % 9, 1 + random() % 9);
             let data = (0..w * h).map(|_| (random() % 3) as u8).collect();
-            let grid = Grey::new(w as u32, h as u32, data);
+            let grid = Grey::of(w as u32, h as u32, data);
             let level = 1 + (round % 2) as u8;
             let mut turned: Vec<_> = loops(&grid, level).map(least_turn).collect();
             turned.sort();

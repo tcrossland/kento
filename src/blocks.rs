@@ -47,7 +47,7 @@ pub fn sorted(blocks_sized: Rgb, b: &Blocks, settings: &Settings) -> Sorted {
     let free_mapped = nearest(&median, &free_inks, settings.space);
     let free_moded = window::mode(&free_mapped, b.mode, free_inks.len());
     let to_inks = |g: &Grey| {
-        Grey::new(
+        Grey::of(
             g.width,
             g.height,
             g.data.iter().map(|&i| back[i as usize]).collect(),
@@ -84,7 +84,7 @@ pub fn nearest(picture: &Rgb, inks: &[Ink], space: Space) -> Grey {
             })
         })
         .collect();
-    Grey::new(picture.width, picture.height, data)
+    Grey::of(picture.width, picture.height, data)
 }
 
 fn nearest_srgb(pixel: [u8; 3], inks: &[Ink]) -> u8 {
@@ -184,7 +184,7 @@ pub fn kept_to_boxes(grid: &Grey, free: &Grey, only: &[Only], frame: [u32; 2]) -
             }
         }
     }
-    Grey::new(grid.width, grid.height, data)
+    Grey::of(grid.width, grid.height, data)
 }
 
 #[cfg(test)]
@@ -196,7 +196,7 @@ mod tests {
     }
 
     fn one(pixel: [u8; 3], inks: &[Ink], space: Space) -> u8 {
-        nearest(&Rgb::new(1, 1, pixel.to_vec()), inks, space).data[0]
+        nearest(&Rgb::of(1, 1, pixel.to_vec()), inks, space).data[0]
     }
 
     #[test]
@@ -280,7 +280,7 @@ mod tests {
     fn an_ink_is_its_own_nearest_in_either_space() {
         let set = inks(&[[247, 232, 208], [27, 42, 74], [200, 60, 50]]);
         for space in [Space::Srgb, Space::Oklab] {
-            let picture = Rgb::new(3, 1, set.iter().flat_map(|ink| ink.0).collect::<Vec<u8>>());
+            let picture = Rgb::of(3, 1, set.iter().flat_map(|ink| ink.0).collect::<Vec<u8>>());
             assert_eq!(nearest(&picture, &set, space).data, [0, 1, 2], "{space:?}");
         }
     }
@@ -296,8 +296,8 @@ mod tests {
     fn a_box_holds_its_left_and_top_edge_and_not_its_right_and_bottom() {
         // Four columns over a frame 10 wide have corners 0, 2.5, 5 and 7.5; the box runs from 2.5 to 7.5, so
         // it holds the second and third and not the fourth, whose corner is on its right edge.
-        let grid = Grey::new(4, 1, vec![1, 1, 1, 1]);
-        let free = Grey::new(4, 1, vec![0, 0, 0, 0]);
+        let grid = Grey::of(4, 1, vec![1, 1, 1, 1]);
+        let free = Grey::of(4, 1, vec![0, 0, 0, 0]);
         let kept = kept_to_boxes(&grid, &free, &[only(1, &[[2.5, 0.0, 7.5, 5.0]])], [10, 5]);
         assert_eq!(kept.data, [0, 1, 1, 0]);
     }
@@ -305,14 +305,14 @@ mod tests {
     #[test]
     fn a_box_on_the_whole_pixels_edge_is_exact() {
         // Three columns over 9 have corners 0, 3 and 6, exactly: a box from 3 to 6 holds only the second.
-        let grid = Grey::new(3, 1, vec![1, 1, 1]);
-        let free = Grey::new(3, 1, vec![0, 0, 0]);
+        let grid = Grey::of(3, 1, vec![1, 1, 1]);
+        let free = Grey::of(3, 1, vec![0, 0, 0]);
         let kept = kept_to_boxes(&grid, &free, &[only(1, &[[3.0, 0.0, 6.0, 4.0]])], [9, 4]);
         assert_eq!(kept.data, [0, 1, 0]);
         // A frame of 600 over 7 columns: the corners are 600 i / 7, so column 4's is 342.857… and column 5's is
         // 428.571…; a box ending at 428.5 holds column 4 and not column 5.
-        let grid = Grey::new(7, 1, vec![1; 7]);
-        let free = Grey::new(7, 1, vec![0; 7]);
+        let grid = Grey::of(7, 1, vec![1; 7]);
+        let free = Grey::of(7, 1, vec![0; 7]);
         let kept = kept_to_boxes(
             &grid,
             &free,
@@ -326,8 +326,8 @@ mod tests {
     fn a_corner_that_is_a_whole_number_is_exactly_so() {
         // 98 columns over a frame 2 wide: column 49's corner is 49 × 2 / 98 = 1 exactly, where 49 × (2 / 98) is
         // 0.9999999999999999, so a box from 1 holds it only if the corner is rounded once.
-        let grid = Grey::new(98, 1, vec![1; 98]);
-        let free = Grey::new(98, 1, vec![0; 98]);
+        let grid = Grey::of(98, 1, vec![1; 98]);
+        let free = Grey::of(98, 1, vec![0; 98]);
         let kept = kept_to_boxes(&grid, &free, &[only(1, &[[1.0, 0.0, 2.0, 1.0]])], [2, 1]);
         assert_eq!(kept.data[48], 0);
         assert_eq!(kept.data[49], 1);
@@ -337,8 +337,8 @@ mod tests {
     #[test]
     fn a_box_does_not_hold_the_row_at_its_bottom_edge() {
         // Two rows over a frame 2 high have corners 0 and 1: a box to 1 holds the first only.
-        let grid = Grey::new(1, 2, vec![1, 1]);
-        let free = Grey::new(1, 2, vec![0, 0]);
+        let grid = Grey::of(1, 2, vec![1, 1]);
+        let free = Grey::of(1, 2, vec![0, 0]);
         let kept = kept_to_boxes(&grid, &free, &[only(1, &[[0.0, 0.0, 1.0, 1.0]])], [1, 2]);
         assert_eq!(kept.data, [1, 0]);
         let kept = kept_to_boxes(&grid, &free, &[only(1, &[[0.0, 1.0, 1.0, 2.0]])], [1, 2]);
@@ -350,16 +350,16 @@ mod tests {
         // 2 × 2 over a frame 4 × 4: the corners are 0 and 2 each way. Ink 1 is kept to the box [0, 2, 4, 4], the
         // bottom row: its pixel in the top row goes to the free run's ink, 0, and its pixel in the bottom row
         // stays. Ink 2 isn't kept to boxes, so it is left wherever it is.
-        let grid = Grey::new(2, 2, vec![1, 2, 1, 2]);
-        let free = Grey::new(2, 2, vec![0, 0, 0, 0]);
+        let grid = Grey::of(2, 2, vec![1, 2, 1, 2]);
+        let free = Grey::of(2, 2, vec![0, 0, 0, 0]);
         let kept = kept_to_boxes(&grid, &free, &[only(1, &[[0.0, 2.0, 4.0, 4.0]])], [4, 4]);
         assert_eq!(kept.data, [0, 2, 1, 2]);
     }
 
     #[test]
     fn a_pixel_in_any_of_its_inks_boxes_stays() {
-        let grid = Grey::new(4, 1, vec![1, 1, 1, 1]);
-        let free = Grey::new(4, 1, vec![0; 4]);
+        let grid = Grey::of(4, 1, vec![1, 1, 1, 1]);
+        let free = Grey::of(4, 1, vec![0; 4]);
         let two = only(1, &[[0.0, 0.0, 1.0, 1.0], [3.0, 0.0, 4.0, 1.0]]);
         assert_eq!(
             kept_to_boxes(&grid, &free, &[two], [4, 1]).data,
@@ -376,7 +376,7 @@ mod tests {
             "blocks": {"width": 3, "height": 1, "median": 0, "mode": 0,
                        "only": [{"ink": 1, "boxes": []}, {"ink": 2, "boxes": []}]}}"##;
         let settings = crate::settings::parse(json).unwrap();
-        let picture = Rgb::new(3, 1, vec![255, 255, 255, 250, 0, 0, 10, 10, 10]);
+        let picture = Rgb::of(3, 1, vec![255, 255, 255, 250, 0, 0, 10, 10, 10]);
         let made = sorted(picture, settings.blocks.as_ref().unwrap(), &settings);
         assert_eq!(made.mapped.data, [1, 2, 0]);
         // Black is the only free ink, so it is every pixel's free ink, and each kept ink has no boxes.
@@ -392,7 +392,7 @@ mod tests {
             "blocks": {"width": 4, "height": 1, "median": 0, "mode": 0,
                        "only": [{"ink": 2, "boxes": [[0, 0, 2, 1]]}]}}"##;
         let settings = crate::settings::parse(json).unwrap();
-        let picture = Rgb::new(
+        let picture = Rgb::of(
             4,
             1,
             vec![128, 128, 128, 128, 128, 128, 120, 120, 120, 200, 200, 200],

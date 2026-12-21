@@ -9,6 +9,7 @@ use serde::Serialize;
 /// Each refusal's message is the text it has always had; some carry particulars beside it, which `--errors json`
 /// writes as fields so a caller need not read them out of the words (`Error::json`).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Error {
     /// The settings file isn't valid JSON, or doesn't hold valid settings.
     Settings(String),
@@ -55,6 +56,7 @@ pub enum Error {
 
 /// A work limit a run would pass.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Limit {
     /// Points visited fitting ([`trace::MOST_VISITS`](crate::trace::MOST_VISITS)).
     Visits,
@@ -95,7 +97,7 @@ pub struct Over {
 
 impl Error {
     /// A refusal about the trace as a whole.
-    pub fn trace(why: impl Into<String>) -> Error {
+    pub(crate) fn trace(why: impl Into<String>) -> Error {
         Error::Trace {
             why: why.into(),
             layer: None,
@@ -103,7 +105,7 @@ impl Error {
     }
 
     /// A refusal about the trace's layer `layer`, a valid name, which the message begins with.
-    pub fn layer(layer: &str, why: impl fmt::Display) -> Error {
+    pub(crate) fn layer(layer: &str, why: impl fmt::Display) -> Error {
         Error::Trace {
             why: format!("layer {layer}: {why}"),
             layer: Some(layer.to_string()),
@@ -188,6 +190,10 @@ impl Refusal<'_> {
     }
 
     /// As one line of JSON, without a newline.
+    ///
+    /// # Panics
+    ///
+    /// Never: a refusal is strings and numbers, which are always written as JSON.
     pub fn line(&self) -> String {
         serde_json::to_string(self).expect("a refusal is strings and numbers")
     }

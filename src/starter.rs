@@ -17,8 +17,8 @@ const SURVEY_WIDTH: u32 = 400;
 /// The widest the ink grid is.
 const BLOCKS_WIDTH: u32 = 300;
 
-/// `side` × `to` / `from`, rounded half up, and at least 1. Every value is at most `decode::MOST_SIDE`, so the
-/// product fits a `u64` many times over.
+/// `side` × `to` / `from`, rounded half up, and at least 1. `side` is at most `u32::MAX` and `to` at most `LONGEST`, so
+/// the product fits a `u64` many times over.
 fn scaled(side: u32, to: u32, from: u32) -> u32 {
     let (side, to, from) = (u64::from(side), u64::from(to), u64::from(from));
     let rounded = (2 * side * to + from) / (2 * from);
@@ -27,7 +27,7 @@ fn scaled(side: u32, to: u32, from: u32) -> u32 {
 
 /// The frame of an original `width` × `height`: its own size, or with its longest side `LONGEST` and the other
 /// scaled to keep its shape.
-pub fn frame(width: u32, height: u32) -> [u32; 2] {
+pub(crate) fn frame(width: u32, height: u32) -> [u32; 2] {
     let longest = width.max(height);
     if longest <= LONGEST {
         return [width, height];
@@ -45,11 +45,15 @@ fn shaped(frame: [u32; 2], most: u32) -> [u32; 2] {
 }
 
 /// The size the survey that picks a starter's inks is made at: at most 400 pixels wide, in the frame's shape.
-pub fn survey_size(frame: [u32; 2]) -> [u32; 2] {
+pub(crate) fn survey_size(frame: [u32; 2]) -> [u32; 2] {
     shaped(frame, SURVEY_WIDTH)
 }
 
 /// Refuses a count of inks outside 2 to `survey::MOST_COLOURS`, before any picture is read.
+///
+/// # Errors
+///
+/// `Error::Asked` if it is.
 pub fn counted(inks: u32) -> Result<(), Error> {
     if !(2..=MOST_COLOURS).contains(&inks) {
         return Err(Error::Asked(format!(
@@ -61,6 +65,7 @@ pub fn counted(inks: u32) -> Result<(), Error> {
 
 /// A starter's inks and their names, in the order they are laid.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
 pub struct Inks {
     /// The inks, `#RRGGBB`: the survey's colours, lightest first, the first the paper.
     pub inks: Vec<String>,

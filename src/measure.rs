@@ -13,6 +13,7 @@ use crate::window;
 
 /// A picture's measures, in comic-spec's order.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[non_exhaustive]
 pub struct Measures {
     /// The middle pixel's chroma, max − min of its channels, over full scale: next to none in a woodcut.
     pub colour: f64,
@@ -134,7 +135,7 @@ mod tests {
             .flat_map(|y| (0..width).map(move |x| (x, y)))
             .flat_map(|(x, y)| [at(x, y); 3])
             .collect();
-        Rgb::new(width, height, data)
+        Rgb::of(width, height, data)
     }
 
     fn plane(width: u32, height: u32, at: impl Fn(u32, u32) -> u8) -> Grey {
@@ -143,7 +144,7 @@ mod tests {
 
     fn chromas(values: &[u8]) -> Rgb {
         let data = values.iter().flat_map(|&c| [100, 100 + c, 100]).collect();
-        Rgb::new(values.len() as u32, 1, data)
+        Rgb::of(values.len() as u32, 1, data)
     }
 
     #[test]
@@ -153,7 +154,7 @@ mod tests {
         // sorted 1, 5, 9: rank 1 is 5
         assert_eq!(chroma(&chromas(&[9, 1, 5])), 5.0 / 255.0);
         // max − min, whichever channels they are
-        let one = Rgb::new(1, 1, vec![200, 40, 90]);
+        let one = Rgb::of(1, 1, vec![200, 40, 90]);
         assert_eq!(chroma(&one), 160.0 / 255.0);
     }
 
@@ -229,7 +230,7 @@ mod tests {
         };
         for (w, h) in [(37, 23), (3, 3), (200, 9)] {
             let values: Vec<u8> = (0..w * h).map(|_| noise()).collect();
-            let grey = Grey::new(w, h, values);
+            let grey = Grey::of(w, h, values);
             let (w, h) = (w as usize, h as usize);
             let g = |i: usize| f64::from(grey.data[i]);
             let mut mags: Vec<f64> = (1..h - 1)
