@@ -1,6 +1,6 @@
 # Plan: kento as a reusable tracing engine   (approved 2026-12-20)
 
-**Status:** in progress — all four stages done; to close once merged
+**Status:** done (2026-12-21)
 <!-- The backlog's "Now (this plan)" item names this file. -->
 
 ## Context
