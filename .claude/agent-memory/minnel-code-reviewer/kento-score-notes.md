@@ -19,7 +19,7 @@ Verified 2026-12-17 on 82e613f, re-reviewed on d9937ea (merged in PR #26); reche
   RSS / 4.1 GB footprint, Wasm passes at 3.5 GiB, fails at 3.25. Ink-grid score of the same at 10,000 x 10,000
   blocks: native 4.0 GB, Wasm passes at 3.5 GiB. `kento rectify` alone is 3.4 GB there; score adds the held drawing
   (300 MB). Corners/levels/saturation lower the peak (2.7 GB). A noise PNG 150 MP: 3.35 GB, 27 s native, 64 s Wasm.
-  Worst input for the pixel path is the 16-bit RGBA decode, so build that one, not a JPEG of noise.
+  The pixel path's ceiling comes from the 16-bit RGBA decode, not a JPEG of noise: derive a bound from that.
 - A draw costs 2 steps per pixel per layer plus the path, so at 100 MP (frame max) a trace of 22 layers is refused
   ("drawing would take more than 4294967296 steps"), 21 pass. `--line` parses and draws the trace twice (two step budgets).
 - Fixed in e147ecc (re-review 2026-12-17, d9937ea): `score::reach_hundredths` equals Python's
