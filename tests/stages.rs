@@ -1014,6 +1014,12 @@ fn decode_gives_the_same_bytes_however_the_pixels_are_stored() {
         given("commented.jpg", &commented) == ppm,
         "a comment changed the pixels"
     );
+    // the same coefficients coded another way, which no metadata stripped from both files would show
+    let fixture = |name: &str| decoded(&Path::new(FIXTURES).join(name), &dir);
+    assert!(
+        fixture("great-wave-444-progressive.jpg") == fixture("great-wave-444.jpg"),
+        "a lossless re-code changed the pixels"
+    );
     // the same pixels stored as a PNG
     let header = b"P6\n1200 806\n255\n";
     assert!(ppm.starts_with(header));
