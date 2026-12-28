@@ -152,9 +152,9 @@ dependencies = [
 
 [[package]]
 name = "kento-jpeg"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "35b98965e7d66c467c7cbf1a06eecdca89011227ddd30fd721ce3d2a8b9dc067"
+checksum = "5eb357ba6721a84d3bb644165d8d91da1bbb22fd512d0317558b83631f607f52"
 
 [[package]]
 name = "libc"

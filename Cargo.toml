@@ -19,7 +19,7 @@ include = ["/src/", "/schema/", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 # Cargo.lock, a library user's or `cargo install` without `--locked`, still gets them. kento-jpeg isn't pinned: it
 # is written to give libjpeg-turbo 3.2.2's pixels, so a version that moved one would have a bug.
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
-kento-jpeg = "0.1.0"
+kento-jpeg = "0.1.1"
 libm = "=0.2.16"
 serde = { version = "1.0.230", features = ["derive"] }
 # `float_roundtrip`: without it about one float in nine written to 17 digits is read a unit in the last place off
