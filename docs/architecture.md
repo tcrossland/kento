@@ -12,7 +12,8 @@ are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larg
 Last updated 2026-12-28, with both stages, `kento trace`, the coarseness search, `kento rectify`, `kento draw`,
 `kento svg`, `kento compare`, `kento score`, `kento survey` and `kento measure` complete, hashed, and checked in
 Wasm too: the measures that guide a person's choice of settings ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md)).
-`kento init` writes starter settings, which `kento trace` uses when it is given no settings file.
+`kento init` writes starter settings, which `kento trace` uses when it is given no settings file, and `kento decode`
+writes an original's own pixels.
 
 ## Two stages
 
@@ -71,6 +72,26 @@ every machine. What `init` writes passes the checks `trace` makes. The original 
 
 The page's control for the number of inks asks the library for the same choice, `kento::starter_inks`, at the
 frame it has and its `rectify`.
+
+## The original's pixels
+
+`kento decode <original> -o <picture.ppm>` writes the original as kento decodes it, before any setting is applied:
+8-bit RGB at its own size, as a binary PPM. These are the bytes of `1-decoded.ppm`, which `pixels --stages` writes, and
+the stage test checks that on every pixel case. It takes no settings, and holds the original to the same limits as
+every other command.
+
+It is for telling whether two files are the same picture. A server may send a picture with other metadata, or with the
+same data coded another way (a baseline JPEG made progressive, say), and the files' hashes then differ where the PPMs'
+don't. Everything kento makes from an original it makes from these pixels, so two files with one PPM give the same
+trace from the same settings. The PPM's header holds the size, so a hash of the whole file covers that too.
+
+What kento ignores, the PPM leaves out: a colour profile, an EXIF orientation and a PNG's alpha channel. Two files that
+differ only in those give one PPM, though a viewer may show them differently. A picture compressed again, resized or
+converted by a lossy encoder has other pixels, and another PPM.
+
+A JPEG's pixels are fixed by kento-jpeg's reference, so for a grey, YCbCr or RGB file the PPM is the one libjpeg-turbo
+3.2.2's `djpeg -rgb -ppm` writes. kento writes no hash itself: a caller has a program or a library for that, and the
+PPM can also be compared or looked at.
 
 ## The measures
 
@@ -842,6 +863,8 @@ which is pure Rust.
   wrote at 1 decimal. Their stage files and traces must also equal the ones comic-spec's Python
   made from the same grids, kept beside the case, and that is checked while blessing too, so the hashes can't
   drift from Python unnoticed. `tests/curves.rs` adds each case without and with a focus, and the refusals.
+- **The decode cases:** each pixel case's `1-decoded.ppm` must equal what `kento decode` writes. A JPEG with a comment
+  added and a PNG of the same pixels must give the same PPM, and a PNG a pixel apart another.
 - **The rectify cases** rectify the Great Wave with no inks or blocks, at the frame's size, larger and smaller,
   then with a photograph's settings and from a crop with corners, and hash each picture. Each pixel case's
   `3-blocks-sized.ppm` must also equal what `kento rectify` writes at the blocks' size.

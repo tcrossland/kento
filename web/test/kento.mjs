@@ -142,6 +142,11 @@ const run = {
     traced.free();
     written(kento.svg(trace), out);
   },
+  decode() {
+    const { paths, options } = parsed(rest, ["-o"], []);
+    if (paths.length !== 1 || !options["-o"]) usage("decode takes an original, and -o <picture.ppm>");
+    written(kento.decode(bytes(paths[0])), options["-o"]);
+  },
   rectify() {
     const { paths, options } = parsed(rest, ["-o", "--size"], []);
     if (paths.length !== 2 || !options["-o"]) usage("rectify takes a settings file and an original, and -o <picture.ppm>");

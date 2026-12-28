@@ -4,11 +4,12 @@ A command-line tracer that turns a scanned artwork into flat vector shapes, byte
 takes the tracing settings as JSON and the original image, and works in two stages: pixel work (`kento pixels`:
 the ink grid and masks, written as netpbm files) and curve fitting (`kento curves`: SVG path data, as a trace whose
 format `schema/trace.schema.json` defines). `kento trace` runs both in one process, and `kento init` writes
-starter settings for an original, which `trace` uses when it is given none. Beside them it makes the
-measures that guide a choice of settings (ADR 0003): `kento rectify` writes the rectified original at any size,
-`kento draw` draws a trace, `kento svg` writes it as an SVG, `kento compare` shows where two traces differ,
-`kento score` scores a trace against its original, `kento survey` suggests a first palette, and `kento measure`
-measures what kind of picture an original is. Its first user is comic-spec's `trace_art.py`.
+starter settings for an original, which `trace` uses when it is given none. `kento decode` writes an original's own
+pixels, to tell whether two files are the same picture. Beside them it makes the measures that guide a choice of
+settings (ADR 0003): `kento rectify` writes the rectified original at any size, `kento draw` draws a trace, `kento
+svg` writes it as an SVG, `kento compare` shows where two traces differ, `kento score` scores a trace against its
+original, `kento survey` suggests a first palette, and `kento measure` measures what kind of picture an original
+is. Its first user is comic-spec's `trace_art.py`.
 
 ## Invariants
 

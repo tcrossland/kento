@@ -67,6 +67,7 @@ It is not a general image library, and it does not use the GPU: floating-point r
 | `kento pixels` | an original's ink grid and masks, as [netpbm](https://netpbm.sourceforge.net/doc/) files: uncompressed pictures, PGM for grey and PPM for colour |
 | `kento curves` | the grids `pixels` wrote, traced as JSON layers of SVG path data |
 | `kento trace` | both stages in one go: an original to a trace, as JSON or SVG |
+| `kento decode` | an original's own pixels, as a PPM |
 | `kento rectify` | an original as kento sees it, at any size, as a PPM |
 | `kento draw` | a trace drawn as a PPM, or one of its layers as a PGM |
 | `kento svg` | a trace as a standalone SVG |
@@ -147,6 +148,14 @@ kento curves tests/fixtures/curves/jpeg-line-spray/settings.json out -o great-wa
 
 It prints how many times coarser than the settings the trace is, here `{"by":1.1204377524096065}` for 38,056 bytes where the settings alone give 46,267. `--finest 0.5` lets it try curves up to twice as fine as the settings', to use a larger budget. A budget even the coarsest trace is over is refused.
 
+**The original's pixels.** The original as kento decodes it, at its own size and with no settings applied, as a binary PPM:
+
+```bash
+kento decode tests/fixtures/great-wave.jpg -o great-wave-decoded.ppm && shasum -a 256 great-wave-decoded.ppm
+```
+
+The hash is of the pixels, not the file: it stays the same when a server changes a picture's metadata, or codes the same JPEG data another way, and a trace made with the same settings stays the same too. A picture compressed again or resized has other pixels, and another hash. A colour profile, an EXIF orientation and an alpha channel are left out, since kento ignores them.
+
 **The reference.** The original rectified as `pixels` rectifies it, and resized to 400 × 269 pixels (to the frame's size without `--size`), as a binary PPM:
 
 ```bash
@@ -212,7 +221,7 @@ It prints a line of JSON: `colour`, the middle pixel's chroma (max − min of it
 - `version`: 1;
 - `frame`: the width and height the trace is drawn at;
 - `inks`: the flat colours as `#RRGGBB`, the paper first;
-- `blocks`: the size the picture is sorted into inks at, and its `median` and `mode` windows (`inks` and `blocks` are needed by `pixels`, `curves` and `trace`, and by `score` without a trace; `rectify`, `survey` and `measure` don't need them, and `draw` reads no settings);
+- `blocks`: the size the picture is sorted into inks at, and its `median` and `mode` windows (`inks` and `blocks` are needed by `pixels`, `curves` and `trace`, and by `score` without a trace; `rectify`, `survey` and `measure` don't need them, and `decode` and `draw` read no settings);
 - optionally `space`, the colour space the nearest ink is found in (`sRGB` or `Oklab`), and `rectify` (crop, perspective, levels, saturation);
 - optionally `key` (how the picture is read for the masks), and `line` and `spray`, the masks themselves;
 - `names` (each ink's layer name) and `curves` (how finely each layer is traced, and in `focus`, boxes to trace finer still), which `curves` and `trace` read and `pixels` ignores.
