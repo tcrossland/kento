@@ -154,7 +154,7 @@ It prints how many times coarser than the settings the trace is, here `{"by":1.1
 kento decode tests/fixtures/great-wave.jpg -o great-wave-decoded.ppm && shasum -a 256 great-wave-decoded.ppm
 ```
 
-The hash is of the pixels, not the file: it stays the same when a server changes a picture's metadata, or codes the same JPEG data another way, and a trace made with the same settings stays the same too. A picture compressed again or resized has other pixels, and another hash. A colour profile, an EXIF orientation and an alpha channel are left out, since kento ignores them.
+The hash is of the pixels, not the file: it stays the same when a server changes a picture's metadata, or codes the same JPEG data another way, and a trace made with the same settings stays the same too. A picture resized, or compressed again with loss (a JPEG saved again, say), has other pixels, and another hash. A colour profile, an EXIF orientation and an alpha channel are left out, since kento ignores them.
 
 **The reference.** The original rectified as `pixels` rectifies it, and resized to 400 × 269 pixels (to the frame's size without `--size`), as a binary PPM:
 

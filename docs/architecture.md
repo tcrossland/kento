@@ -86,12 +86,14 @@ don't. Everything kento makes from an original it makes from these pixels, so tw
 trace from the same settings. The PPM's header holds the size, so a hash of the whole file covers that too.
 
 What kento ignores, the PPM leaves out: a colour profile, an EXIF orientation and a PNG's alpha channel. Two files that
-differ only in those give one PPM, though a viewer may show them differently. A picture compressed again, resized or
-converted by a lossy encoder has other pixels, and another PPM.
+differ only in those give one PPM, though a viewer may show them differently. A JPEG's Adobe marker is different: it
+says how the colour is coded, so a file that loses it can have other pixels. A picture resized, or compressed again
+with loss (a JPEG saved again, say), has other pixels too, and another PPM.
 
-A JPEG's pixels are fixed by kento-jpeg's reference, so for a grey, YCbCr or RGB file the PPM is the one libjpeg-turbo
-3.2.2's `djpeg -rgb -ppm` writes. kento writes no hash itself: a caller has a program or a library for that, and the
-PPM can also be compared or looked at.
+A hash of the PPM can be stored. A JPEG's pixels are fixed by kento-jpeg's reference and not by a release of kento: for
+a grey, YCbCr or RGB file the PPM is the one libjpeg-turbo 3.2.2's `djpeg -rgb -ppm` writes. An 8-bit PNG's are the
+file's own. Only a 16-bit PNG's could move, with the pinned `image` that reduces them to 8 bits. kento writes no hash
+itself: a caller has a program or a library for that, and the PPM can also be compared or looked at.
 
 ## The measures
 
@@ -864,7 +866,8 @@ which is pure Rust.
   made from the same grids, kept beside the case, and that is checked while blessing too, so the hashes can't
   drift from Python unnoticed. `tests/curves.rs` adds each case without and with a focus, and the refusals.
 - **The decode cases:** each pixel case's `1-decoded.ppm` must equal what `kento decode` writes. A JPEG with a comment
-  added and a PNG of the same pixels must give the same PPM, and a PNG a pixel apart another.
+  added, a JPEG re-coded without loss as progressive, and a PNG of a JPEG's pixels must each give the PPM of the file
+  they were made from, and a PNG a pixel apart another.
 - **The rectify cases** rectify the Great Wave with no inks or blocks, at the frame's size, larger and smaller,
   then with a photograph's settings and from a crop with corners, and hash each picture. Each pixel case's
   `3-blocks-sized.ppm` must also equal what `kento rectify` writes at the blocks' size.
