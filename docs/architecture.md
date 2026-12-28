@@ -9,7 +9,7 @@ are under Invariants in [`CLAUDE.md`](../CLAUDE.md). The reasons behind the larg
 [coarseness search](plans/archive/coarseness-search.md) and the
 [advisory measures](plans/archive/advisory-measures.md).
 
-Last updated 2026-12-21, with both stages, `kento trace`, the coarseness search, `kento rectify`, `kento draw`,
+Last updated 2026-12-28, with both stages, `kento trace`, the coarseness search, `kento rectify`, `kento draw`,
 `kento svg`, `kento compare`, `kento score`, `kento survey` and `kento measure` complete, hashed, and checked in
 Wasm too: the measures that guide a person's choice of settings ([ADR 0003](design/0003-kento-takes-the-advisory-measures.md)).
 `kento init` writes starter settings, which `kento trace` uses when it is given no settings file.
@@ -868,6 +868,9 @@ which is pure Rust.
   settings `settings::parse` reads among the fixtures and the test's own, and name every key the parser knows and
   no other. A table of refused settings holds it to the parser: those both refuse, and those only the parser
   refuses, which the schema must pass.
+- **The README test**, `tests/readme.rs`, runs the README's budget and comparison examples as it gives them, and
+  looks there for the figures they print and the sizes of the traces they write, so a change that moves one can't
+  leave the README behind.
 - **The fuzz targets**, in `fuzz/`, feed arbitrary bytes to the three readers of untrusted input: `decode`
   (an original, JPEG or PNG), `draw` (a trace, drawn at 64 × 48, so the time goes to the parser and the
   drawing's steps, and written as an SVG) and `read_pgm` (a grid). A fourth, `entry`, parses settings, changes

@@ -125,7 +125,7 @@ kento pixels tests/fixtures/curves/jpeg-line-spray/settings.json tests/fixtures/
 kento curves tests/fixtures/curves/jpeg-line-spray/settings.json out -o great-wave-small.json --budget 40000
 ```
 
-It prints how many times coarser than the settings the trace is, here `{"by":1.1204377524096065}` for 38,334 bytes where the settings alone give 46,137. `--finest 0.5` lets it try curves up to twice as fine as the settings', to use a larger budget. A budget even the coarsest trace is over is refused.
+It prints how many times coarser than the settings the trace is, here `{"by":1.1204377524096065}` for 38,056 bytes where the settings alone give 46,267. `--finest 0.5` lets it try curves up to twice as fine as the settings', to use a larger budget. A budget even the coarsest trace is over is refused.
 
 **The reference.** The original rectified as `pixels` rectifies it, and resized to 400 × 269 pixels (to the frame's size without `--size`), as a binary PPM:
 
@@ -145,7 +145,7 @@ kento draw great-wave.json -o great-wave-drawn.ppm --size 400x269 && kento draw 
 kento svg great-wave.json -o great-wave.svg
 ```
 
-**Two traces compared.** Two of the test traces of the same picture, one with its points rounded to whole units and one to tenths, drawn at 600 × 400 and compared: the first is faded toward white where the second draws the same pixel, and marked in red where it doesn't. It prints the pixels that differ and their share of the whole, here `{"changed":18287,"share":0.07619583333333334}`. Traces of different sizes need `--size`:
+**Two traces compared.** Two of the test traces of the same picture, one with its points rounded to whole units and one to tenths, drawn at 600 × 400 and compared: the first is faded toward white where the second draws the same pixel, and marked in red where it doesn't. It prints the pixels that differ and their share of the whole, here `{"changed":18355,"share":0.07647916666666667}`. Traces of different sizes need `--size`:
 
 ```bash
 kento compare tests/fixtures/curves/jpeg-line-spray/trace-0.json tests/fixtures/curves/jpeg-line-spray/trace-1.json -o great-wave-compared.ppm --size 600x400
