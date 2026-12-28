@@ -4,11 +4,14 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-28
+
 ### Changed
 
-- **Every trace of a JPEG changes, once:** kento now decodes JPEGs with its own crate, kento-jpeg, to libjpeg-turbo 3.2.2's pixels. Traces of PNGs are the same bytes.
+- **Traces of JPEGs change, once:** kento now decodes them with its own crate, kento-jpeg, to libjpeg-turbo 3.2.2's pixels. Scores and suggested inks can change too; PNGs give the same bytes.
 - Some rare JPEGs are now refused, and the message says why: chroma stored at 4:1:1 and other uncommon layouts, unfinished progressive files, and files that break the format's rules.
 - kento no longer pins zune-jpeg, so a library user's project can depend on any version of it beside kento.
+- kento now includes kento-jpeg, licensed `Apache-2.0 AND IJG`, so a project that checks its dependencies' licences must allow `IJG`. kento itself stays Apache-2.0.
 
 ## [0.7.0] - 2026-12-21
 
@@ -124,7 +127,8 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - A `curves.focus` box with no area, its left not left of its right or its top not above its bottom, is refused.
 - Each release carries `kento.wasm`, kento built for WebAssembly (`wasm32-wasip2`), and its SHA-256 in `kento.wasm.sha256`.
 
-[Unreleased]: https://github.com/tcrossland/kento/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/tcrossland/kento/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/tcrossland/kento/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/tcrossland/kento/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/tcrossland/kento/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/tcrossland/kento/compare/v0.4.0...v0.5.0
