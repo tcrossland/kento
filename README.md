@@ -69,7 +69,7 @@ It is not a general image library, and it does not use the GPU: floating-point r
 | `kento draw` | a trace drawn as a PPM, or one of its layers as a PGM |
 | `kento svg` | a trace as a standalone SVG |
 | `kento compare` | where two traces differ, as a PPM and a line of JSON |
-| `kento score` | traces scored against their original, as JSON |
+| `kento score` | traces, the ink grid or a picture scored against their original, as JSON |
 | `kento survey` | a first palette for an original, as JSON |
 | `kento measure` | what kind of picture an original is, as JSON |
 
