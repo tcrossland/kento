@@ -70,7 +70,9 @@ def page(art: dict, levels: dict[str, dict], commit: str) -> str:
                     f'    {got["bytes"]:,} bytes of trace, colour {got["colour"]:.2f}, structure '
                     f'{got["structure"]:.4f}. [The settings]({name}-{level}.json)\n'
                     + ("" if got["same"] else
-                       "\n    This trace differs from the one comic-spec has committed for these settings.\n"))
+                       "\n    This trace differs from the one comic-spec has committed for these settings, which was made with "
+                       "the release of kento it pins: [a later release may trace differently]"
+                       "(https://github.com/tcrossland/kento#why-it-gives-the-same-bytes-everywhere).\n"))
     return f"""# {title(art)}
 
 {artist(art['work'])}. The original, rectified as kento sees it, beside kento's trace at each of four levels of
