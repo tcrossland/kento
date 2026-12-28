@@ -4,9 +4,11 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-28
+
 ### Added
 
-- `kento decode <original> -o <picture.ppm>` writes an original's own pixels. Files that differ only in metadata or coding give the same PPM, so its hash tells whether two are the same picture.
+- `kento decode <original> -o <picture.ppm>` writes an original's own pixels. Files that differ only in metadata or lossless coding give the same PPM, so its hash tells if two are the same picture.
 
 ## [0.8.0] - 2026-12-28
 
@@ -131,7 +133,8 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - A `curves.focus` box with no area, its left not left of its right or its top not above its bottom, is refused.
 - Each release carries `kento.wasm`, kento built for WebAssembly (`wasm32-wasip2`), and its SHA-256 in `kento.wasm.sha256`.
 
-[Unreleased]: https://github.com/tcrossland/kento/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/tcrossland/kento/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/tcrossland/kento/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/tcrossland/kento/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/tcrossland/kento/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/tcrossland/kento/compare/v0.5.0...v0.6.0
