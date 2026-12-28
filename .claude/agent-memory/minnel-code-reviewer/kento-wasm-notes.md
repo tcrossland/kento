@@ -18,12 +18,10 @@ tests/stages.rs or the `wasm` job in ci.yml has moved. See [[kento-curves-notes]
   the new one only compares files kento wrote. Any "can't drift from Python" claim holds for content, not for the set.
 - libtest hides a passing test's output, so "print a skip line" does not show in a Wasm job's results.
 - Wasmtime releases: the `releases/latest` tag on GitHub can be an old line's patch (48.0.11 on 2026-12-04, minutes
-  after 51.0.1). The bytecodealliance setup action adds the `v` itself, so `version: "51.0.1"` works (source read).
-  It downloads by tag with no hash pin, unlike the SHA-pinned actions.
+  after 51.0.1).
 - The no-NaN claim in architecture.md holds for src/fit.rs (every `/` guarded: unit, simplify, corners, det, by_chord,
   reparameterise; `acos` argument clamped); `to_bits` is used for output only in `cubics_line`; no `total_cmp` or
   `partial_cmp` in src. Tolerance is 0 to 1e7 and detail 1 to 16 by validation, so no infinity either.
-- No Actions run existed for the branch at review time (no PR, not pushed): Linux and the Wasm job were untested in CI.
 
 Stage 6 (claude/curves-hookup, b1ab971, 2026-12-16): release.yml, local `.github/actions/wasmtime`, ADR 0002.
 - Peak RSS understates the 4 GiB cap in Wasm. The ADR's near-limits case (12,000 x 12,500 PNG, blocks and key
@@ -42,7 +40,8 @@ Stage 6 (claude/curves-hookup, b1ab971, 2026-12-16): release.yml, local `.github
 
 CI `stable` job (PR 61, 2026-12-19): RUSTUP_TOOLCHAIN=stable over rust-toolchain.toml. Verified from the run log
 (`gh run view --job <id> --log`, filter the "Downloaded" noise): the install step printed rustc 1.100.1 and the
-release tests (259 + 21 unit, 26 curves, 10 stages) ran on it. Branch protection on main requires only `test` x2 and
-`wasm`; `stable`, `web`, `gallery` are advisory (`gh api repos/<o>/<r>/branches/main/protection`). The version check
-`rustc --version` = `rustc +stable --version` is sound: if the env var were ignored the pin would differ from stable.
-Local `stable` toolchain can lag the runner's (1.100.0 here vs 1.100.1), so a local run may not test the new compiler.
+release tests (259 + 21 unit, 26 curves, 10 stages) ran on it. Branch protection on main requires all six jobs, read
+2026-12-28: `test` x2, `wasm`, `web`, `gallery` and `stable` (`gh api repos/<o>/<r>/branches/main/protection`). The
+version check `rustc --version` = `rustc +stable --version` is sound: if the env var were ignored the pin would differ
+from stable. Local `stable` toolchain can lag the runner's (1.100.0 here vs 1.100.1), so a local run may not test the
+new compiler.

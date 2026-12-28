@@ -32,5 +32,5 @@ bullet in docs/architecture.md has moved. See [[kento-wasm-notes]] for the other
   tooling, never linked into kento); arbitrary, cc, jobserver, shlex 2.0.1, find-msvc-tools MIT OR Apache-2.0.
 - The nightly name and cargo-fuzz version sit in fuzz.yml env, a fuzz/Cargo.toml comment and the architecture.md
   command; pointer comments now name all three.
-- Open nits left (re-review): the architecture.md CI bullet doesn't mention the lock-drift step; the draw target's
-  `size = None`/mask paths are unfuzzed on purpose (author's reason: legal runs reach the frame limits' time).
+- The draw target's `size = None`/mask paths are unfuzzed on purpose (author's reason: legal runs reach the frame
+  limits' time).

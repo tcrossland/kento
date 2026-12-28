@@ -1,25 +1,20 @@
 ---
 name: kento-review-notes
-description: Recurring checks and verified facts for reviewing kento (Rust, determinism-focused pixel tracer); dated 2026-12-15
+description: Recurring checks and verified facts for reviewing kento (Rust, determinism-focused pixel tracer); dated 2026-12-15, the decoder 2026-12-21
 metadata:
   type: project
 ---
 
 Facts verified on 2026-12-15 against 8bb4a26 (feat/pixel-stage, Stage 1); recheck if the code has moved.
 
-Decoder (src/decode.rs, JPEG through zune-jpeg 0.5.15 directly, PNG through `image`):
-- Strict mode refuses truncation of more than about 9 bytes. A cut of 4 to 9 bytes still exits 0 with the last
-  MCU decoded from padded bits (about 280 sample bytes differ at the bottom right); 1 to 3 bytes decode the same.
-  Docs saying "a damaged JPEG is refused" overstate this. Missing EOI and trailing garbage are accepted.
-- Colour: grey, CMYK, progressive, 4:4:4 / 4:2:2 / 4:4:0, odd sizes, restart markers, ICC and EXIF files all gave
-  byte-identical stage output between `image`'s old path and the direct path. `set_use_unsafe(false)` turns off
-  AVX2 and NEON together. NEON == scalar on all of those and on 3000 mutated files, no panics. Only the
-  two 4:2:0 fixtures are in the unit test; x86 AVX2 is covered by CI for those two only.
-- Limits work before pixel decode for both formats (checked with real 12000x9000 and 30000x30000 files and the
-  header-only PNG test). Peak RSS at the 100 MP limit measured 1.2 GB (baseline JPEG), 1.5 GB (progressive),
-  1.7 GB (CMYK progressive), 2.0 GB (16-bit RGBA PNG), against the "300 MB decoded" in the plan.
-- zune's own width/height refusal gives a message with "If use `set_limits`..." and Debug-quoted text; kento's
-  own limit message differs. Licences read: zune-jpeg and zune-core MIT OR Apache-2.0 OR Zlib; png MIT OR Apache-2.0.
+Decoder (src/decode.rs): JPEG through kento-jpeg since 54f255b, reviewed 2026-12-21 on 2dfe361..31da484; PNG through
+`image`.
+- kento-jpeg 0.1.0 licence read from its own Cargo.toml: `Apache-2.0 AND IJG`, no dependencies, `forbid(unsafe_code)`.
+  `open(file, Limits)` reads headers only, so kento's wide-open limits then `within` is safe (pixels product is u64).
+- JPEG memory: 12000x12500 4:4:4 progressive noise JPEG (88 MiB), `kento rectify --size 100x100`: 1.46 GB, 4.5 s.
+  Docs' memory claim (decoder raises none) holds; kento-jpeg's own doc says 6 to 9 B/px progressive, 11 for CMYK.
+- PNG: limits work before pixel decode (the header-only PNG test). Peak RSS at the 100 MP limit of 2026-12-15 was
+  2.0 GB (16-bit RGBA). Licence read: png MIT OR Apache-2.0.
 
 CLI: arguments are `OsString`; `-o` followed by anything starting with `-` is refused.
 
@@ -31,11 +26,10 @@ debug as well as release; check `gh pr checks` and the run's steps for the secon
 cross-platform claim; compare settings validation with comic-spec's `scripts/trace_art.py`; to compare against an
 older commit or try a mutant, `git archive <sha> | tar -x` into a scratch folder and build there with `--offline`
 and its own CARGO_TARGET_DIR (`cargo test --offline --lib <module>::` for a mutant); check the PR body and plan
-"Dependencies" line when a dependency is added (both went stale after zune-jpeg and png were added).
+"Dependencies" line when a dependency is added (both have gone stale after one was).
 
-Shell on this Mac: BSD sed needs `sed -i ''` and fails on edits with `&` and `|`, so write mutants with Python. zsh
-doesn't word-split an unquoted `$f`: pass flags as separate words. There is no numpy; make test PNGs with PIL's
-`Image.frombytes` or stdlib zlib. `python3 -I` can't import a sibling script.
+Shell on this Mac: sed fails on edits with `&` and `|`, so write mutants with Python. There is no numpy; make test
+PNGs with PIL's `Image.frombytes` or stdlib zlib. `python3 -I` can't import a sibling script.
 
 Stage 2 (rectify) facts verified 2026-12-15 on the uncommitted tree over 7f632f0; recheck if src/rectify.rs has moved:
 - `levelled` and `saturated` match ImageMagick 7.1.2-38 (Q16-HDRI) byte for byte on 65,536 random RGB pixels, for

@@ -22,7 +22,7 @@ See [[kento-review-notes]].
 - To compare with a base commit, build a scratch copy ([[kento-review-notes]], Habits). Craft PNGs with stdlib
   zlib; no PIL needed.
 - Memory ceilings written in the plan were understated at three reviews that measured (pixel Stage 3 and 7,
-  curve Stage 2): the author measures typical worst cases, so build the adversarial one.
+  curve Stage 2): derive the ceiling from the validated limits, or report it as an open question.
 - Curve stage, cefdf03 (2026-12-16): a 16,384 x 6,103 comb (top row plus every other column) is one loop of 1e8
   corners, 1.1 GB peak for `loops::loops` alone against the plan's "200 MB on every grid". With `--stages`,
   1,000 x 1,000 noise of 256 inks takes 1.3 GB and writes 1.2 GB (all layers' texts are held until the end).
