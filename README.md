@@ -8,7 +8,7 @@ A command-line program that traces a scanned artwork into flat vector shapes, an
 
 The name is from Japanese woodblock printing: *kentō* are the registration marks cut into every block, so that each colour prints in exactly the same place.
 
-**Status:** early. kento runs from the command line, as WebAssembly, in the browser and as a Rust library. A later release may trace the same original and settings differently.
+**Status:** early. kento runs from the command line, as WebAssembly, in the browser and as a Rust library. A later release [may trace differently](#why-it-gives-the-same-bytes-everywhere).
 
 **In the browser:** [tcrossland.github.io/kento](https://tcrossland.github.io/kento/) runs kento's library on your own machine. Open a picture, move the settings, and see the trace beside the picture, where they differ, and the scores; then take away the SVG and the settings that made it, or open settings written elsewhere to tune them by eye. [The gallery](https://tcrossland.github.io/kento/docs/artworks/) shows paintings and prints traced at four levels of detail.
 
