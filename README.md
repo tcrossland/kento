@@ -1,6 +1,6 @@
 # kento
 
-A command-line program that traces a scanned artwork into flat vector shapes, and gives the same bytes on every machine. It is for anyone who needs a trace made on one computer to match a trace made on another.
+A command-line program that traces a scanned artwork into flat vector shapes, and gives [the same bytes on every machine](#why-it-gives-the-same-bytes-everywhere). It is for anyone who needs a trace made on one computer to match a trace made on another.
 
 [![The Great Wave as kento traces it, in flat shapes of a few colours](https://tcrossland.github.io/kento/docs/artworks/great-wave/medium.svg)](https://tcrossland.github.io/kento/docs/artworks/great-wave/)
 
@@ -29,7 +29,7 @@ kento owns its operations instead:
 
 - integer arithmetic up to the ink grid, with resize kernels in fixed point and medians and modes on integers;
 - where floats remain (resize weights, Oklab colour, perspective correction, curve fitting), the same operations in the same order, and pure-Rust maths in place of the platform's;
-- CI that compares the bytes of every stage on Linux aarch64 and x86_64 and in WebAssembly (`wasm32-wasip2`) for each change; on macOS aarch64 for each merge; and on Linux x86_64 again with the latest stable Rust in place of the pinned one.
+- [CI](https://github.com/tcrossland/kento/actions/workflows/ci.yml) that compares the bytes of every stage on Linux aarch64 and x86_64 and in WebAssembly (`wasm32-wasip2`) for each change; on macOS aarch64 for each merge; and on Linux x86_64 again with the latest stable Rust in place of the pinned one. [`tests/stages.rs`](https://github.com/tcrossland/kento/blob/main/tests/stages.rs) holds each file a test case writes to its hash in [`stages.sha256`](https://github.com/tcrossland/kento/blob/main/tests/fixtures/stages.sha256).
 
 The promise holds across machines for one release of kento, not across releases: a later release may trace the same original and settings differently. To keep stored traces stable, pin the release that made them, as comic-spec pins `kento.wasm` by its SHA-256, and check a new release against them before taking it.
 
