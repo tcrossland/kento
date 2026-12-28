@@ -51,7 +51,7 @@ It also makes the measures that guide a person's choice of settings, so that the
 | Reference | the rectified original at any size |
 | Drawing | a trace drawn as a picture, each layer filled and laid in turn |
 | Comparison | two traces drawn and compared a pixel at a time, as a picture and a count of the pixels that differ |
-| Scores | a drawn trace, or the picture mapped to the inks, against the reference: colour, structure, the most saturated pixels, the line and the focus boxes, and a picture of where the trace differs |
+| Scores | a drawn trace, or the picture mapped to the inks, against the reference: colour, structure, the most saturated pixels, the line and the **focus boxes** (parts of the picture the settings ask to be traced finer), and a picture of where the trace differs |
 | Palette survey | the picture reduced to a few colours, as a first palette |
 | Kind | the colour, line and gradients that suggest what kind of picture an artwork is |
 
@@ -117,7 +117,7 @@ cargo install kento --locked
 kento trace tests/fixtures/great-wave.jpg -o great-wave.svg
 ```
 
-With no settings file, `trace` uses the settings `kento init` writes: the frame from the picture, at most 1600 pixels on its longest side, and four inks from a survey of it, laid lightest first, the lightest as the paper, each pixel going to its nearest ink in Oklab. `--inks N` asks for another number. To tune them, write them to a file, edit it, and trace with it:
+With no settings file, `trace` uses the settings `kento init` writes: the **frame** (the size the trace is drawn at) from the picture, at most 1600 pixels on its longest side, and four inks from a survey of it, laid lightest first, the lightest as the paper, each pixel going to its nearest ink in Oklab. `--inks N` asks for another number. To tune them, write them to a file, edit it, and trace with it:
 
 ```bash
 kento init tests/fixtures/great-wave.jpg -o great-wave-settings.json --inks 6 && kento trace great-wave-settings.json tests/fixtures/great-wave.jpg -o great-wave.svg
@@ -215,7 +215,7 @@ It prints a line of JSON: `colour`, the middle pixel's chroma (max − min of it
 - `blocks`: the size the picture is sorted into inks at, and its `median` and `mode` windows (`inks` and `blocks` are needed by `pixels`, `curves` and `trace`, and by `score` without a trace; `rectify`, `survey` and `measure` don't need them, and `draw` reads no settings);
 - optionally `space`, the colour space the nearest ink is found in (`sRGB` or `Oklab`), and `rectify` (crop, perspective, levels, saturation);
 - optionally `key` (how the picture is read for the masks), and `line` and `spray`, the masks themselves;
-- `names` (each ink's layer name) and `curves` (how finely each layer is traced), which `curves` and `trace` read and `pixels` ignores.
+- `names` (each ink's layer name) and `curves` (how finely each layer is traced, and in `focus`, boxes to trace finer still), which `curves` and `trace` read and `pixels` ignores.
 
 `kento init` writes a first set to start from. Unknown keys are refused, as is a file over 1 MiB. Each field is described in [`src/settings.rs`](https://github.com/tcrossland/kento/blob/main/src/settings.rs), and `tests/fixtures/curves/*/settings.json` hold examples.
 
