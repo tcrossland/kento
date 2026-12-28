@@ -2,9 +2,13 @@
 
 A command-line program that traces a scanned artwork into flat vector shapes, and gives the same bytes on every machine. It is for anyone who needs a trace made on one computer to match a trace made on another.
 
+[![The Great Wave as kento traces it, in flat shapes of a few colours](https://tcrossland.github.io/kento/docs/artworks/great-wave/medium.svg)](https://tcrossland.github.io/kento/docs/artworks/great-wave/)
+
+*The Great Wave*, traced by kento. [Its page in the gallery](https://tcrossland.github.io/kento/docs/artworks/great-wave/) shows the original beside it.
+
 The name is from Japanese woodblock printing: *kentō* are the registration marks cut into every block, so that each colour prints in exactly the same place.
 
-**Status:** early. `kento init` writes starter settings for an original. `kento pixels` decodes a JPEG or PNG original, rectifies and resizes it, and sorts its pixels into inks, writing the ink grid, and finds the line (the pixels darker than their neighbourhood) and the spray (the lighter ones, over chosen inks). `kento curves` traces those grids as JSON layers of SVG path data, and `kento trace` runs both stages in one go, on starter settings when it is given no settings file. `kento rectify` writes the rectified original at any size, `kento draw` draws a trace, `kento svg` writes it as a standalone SVG, `kento compare` shows where two traces differ, `kento score` scores it against its original, `kento survey` suggests a first palette, and `kento measure` measures what kind of picture an original is.
+**Status:** early. kento runs from the command line, as WebAssembly, in the browser and as a Rust library. A later release may trace the same original and settings differently.
 
 **In the browser:** [tcrossland.github.io/kento](https://tcrossland.github.io/kento/) runs kento's library on your own machine. Open a picture, move the settings, and see the trace beside the picture, where they differ, and the scores; then take away the SVG and the settings that made it, or open settings written elsewhere to tune them by eye. [The gallery](https://tcrossland.github.io/kento/docs/artworks/) shows paintings and prints traced at four levels of detail.
 
@@ -12,10 +16,10 @@ The name is from Japanese woodblock printing: *kentō* are the registration mark
 
 Tracing an artwork means redrawing it as flat vector shapes in a few colours. kento does it in two stages:
 
-1. **Pixel work.** Straighten and resize the scan, map each pixel to one of a few **inks** (the flat colours the trace is drawn in), and find the key lines and tones. The result is an **ink grid**, one ink per cell, plus masks for the line and the spray.
+1. **Pixel work.** Straighten and resize the scan (**rectify** it), and map each pixel to one of a few **inks**, the flat colours the trace is drawn in. The result is an **ink grid**, one ink per cell, plus masks for the **line** (the pixels darker than their neighbourhood) and the **spray** (the lighter ones, over chosen inks).
 2. **Curve fitting.** Follow the edges of each ink and mask, and fit them with Bézier curves to give SVG path data.
 
-It reads the tracing settings as JSON and the original image, and writes the trace. [`schema/settings.schema.json`](https://github.com/tcrossland/kento/blob/main/schema/settings.schema.json) describes the settings, so an editor or a caller can check a file before running kento. Either stage can also be run on its own: the pixel stage writes the ink grid and masks as raw bytes, for inspection, for comparing two machines' output, or for a curve fitter of your own.
+It reads the tracing settings as JSON and the original as a JPEG or PNG, and writes the trace. [`schema/settings.schema.json`](https://github.com/tcrossland/kento/blob/main/schema/settings.schema.json) describes the settings, so an editor or a caller can check a file before running kento. Either stage can also be run on its own: the pixel stage writes the ink grid and masks as raw bytes, for inspection, for comparing two machines' output, or for a curve fitter of your own.
 
 ## Why it gives the same bytes everywhere
 
@@ -54,6 +58,20 @@ Each is available, as `kento rectify`, `kento draw`, `kento compare`, `kento sco
 It is not a general image library, and it does not use the GPU: floating-point results on a GPU vary by driver and hardware, which is the drift this program exists to remove.
 
 ## Try it
+
+| Command | What it writes |
+|---|---|
+| `kento init` | starter settings for an original, as JSON |
+| `kento pixels` | an original's ink grid and masks, as [netpbm](https://netpbm.sourceforge.net/doc/) files: uncompressed pictures, PGM for grey and PPM for colour |
+| `kento curves` | the grids `pixels` wrote, traced as JSON layers of SVG path data |
+| `kento trace` | both stages in one go: an original to a trace, as JSON or SVG |
+| `kento rectify` | an original as kento sees it, at any size, as a PPM |
+| `kento draw` | a trace drawn as a PPM, or one of its layers as a PGM |
+| `kento svg` | a trace as a standalone SVG |
+| `kento compare` | where two traces differ, as a PPM and a line of JSON |
+| `kento score` | traces scored against their original, as JSON |
+| `kento survey` | a first palette for an original, as JSON |
+| `kento measure` | what kind of picture an original is, as JSON |
 
 kento comes as a native binary for Linux and macOS, as `kento.wasm`, one WebAssembly file that runs the same on every machine, or as a crate on crates.io to build with Rust. To try it without installing anything, open [the page](https://tcrossland.github.io/kento/), which also gives the commands that make the same trace here. To see what it makes first, [the gallery](https://tcrossland.github.io/kento/docs/artworks/) shows paintings and prints traced.
 
