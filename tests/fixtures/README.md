@@ -31,6 +31,15 @@ same hashes must come out on every platform CI runs on; that is the test that ke
   - `magick great-wave.jpg -resize 201x -colorspace Gray -strip great-wave-grey.jpg`: one grey channel, 9,849
     bytes, SHA-256 `712870a37c6680310e9050abad88068d92f919ccee7ec763e00e172e0021c232`.
 
+## great-wave-444-progressive.jpg
+
+The same coefficients as `great-wave-444.jpg`, coded another way, for `kento decode` to give the same pixels for.
+
+- **Work, source and licence:** as `great-wave.jpg`.
+- **File:** made from `great-wave-444.jpg` with libjpeg-turbo 3.2.2's `jpegtran`,
+  `jpegtran -progressive -copy none great-wave-444.jpg > great-wave-444-progressive.jpg`: progressive, 201 × 135,
+  13,876 bytes, SHA-256 `12a6bf7a9fd35c01e2c8da9e5a20e401ea69c554814160f9e68a9ba27f41658b`.
+
 ## great-wave-422.jpg, great-wave-cmyk.jpg and great-wave-restart.jpg
 
 JPEGs that take the decoder's other upsampling, colour and entropy-decoding paths.

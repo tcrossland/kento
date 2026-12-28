@@ -22,6 +22,7 @@ usage: kento init <original> -o <settings.json> [--inks N]
                     [--finest <by>]
        kento trace [<settings.json>] <original> -o <trace.json|picture.svg>
                    [--inks N]
+       kento decode <original> -o <picture.ppm>
        kento rectify <settings.json> <original> -o <picture.ppm> [--size WxH]
        kento draw <trace.json> -o <picture.ppm> [--size WxH] [--mask <layer>]
        kento svg <trace.json> -o <picture.svg>
@@ -42,7 +43,7 @@ struct Command {
     help: &'static str,
 }
 
-const COMMANDS: [Command; 11] = [
+const COMMANDS: [Command; 12] = [
     Command {
         name: "init",
         line: "starter settings for an original, as JSON",
@@ -107,6 +108,20 @@ does, and otherwise as JSON.
   --inks N  without a settings file, how many inks, as init takes it
 
 See \"Two stages\" and \"Starter settings\" in docs/architecture.md.",
+    },
+    Command {
+        name: "decode",
+        line: "an original's own pixels, as a PPM",
+        help: "\
+Decodes an original and writes its pixels as a binary PPM, 8-bit RGB at its own
+size: the picture pixels rectifies. It takes no settings. No colour profile or
+orientation is applied, and an alpha channel is dropped.
+
+Files that differ only in their metadata, or in how the same pixels are coded,
+give the same bytes, so a hash of the PPM tells whether two files are the same
+picture to kento.
+
+See \"The original's pixels\" in docs/architecture.md.",
     },
     Command {
         name: "rectify",
@@ -307,6 +322,10 @@ enum Asked {
     /// With no settings file, the starter settings for `inks`.
     Trace {
         settings: Given,
+        original: PathBuf,
+        out: PathBuf,
+    },
+    Decode {
         original: PathBuf,
         out: PathBuf,
     },
@@ -744,6 +763,19 @@ fn asked(args: &[OsString]) -> Result<Asked, String> {
                 original,
                 out,
             })
+        }
+        Some("decode") => {
+            let Parsed {
+                paths, out, stages, ..
+            } = parsed(&args[1..], "file", PLAIN)?;
+            if stages.is_some() {
+                return Err("decode keeps no stages: run pixels --stages for them".into());
+            }
+            let [original] = <[PathBuf; 1]>::try_from(paths).map_err(|given| {
+                format!("decode takes one path, an original; {} given", given.len())
+            })?;
+            let out = out.ok_or("decode needs -o <picture.ppm>")?;
+            Ok(Asked::Decode { original, out })
         }
         Some("rectify") => {
             let Parsed {
@@ -1227,6 +1259,13 @@ fn is_settings(path: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("json"))
 }
 
+/// The original's pixels as kento decodes them, written as a PPM.
+fn decode(original: &Path, out: &Path) -> Result<(), Failed> {
+    // the file's bytes are dropped once decoded, before the PPM is made beside the pixels
+    let made = kento::decode::decode(&read_at_most(original, MOST_BYTES)?)?;
+    std::fs::write(out, kento::netpbm::ppm(&made)).map_err(|e| Failed::file(out, e))
+}
+
 /// The original rectified and resized, written as a PPM.
 fn rectify(
     settings: &Path,
@@ -1535,6 +1574,7 @@ fn main() -> ExitCode {
             original,
             out,
         }) => finished(trace(&settings, &original, &out)),
+        Ok(Asked::Decode { original, out }) => finished(decode(&original, &out)),
         Ok(Asked::Rectify {
             settings,
             original,
@@ -1945,6 +1985,36 @@ mod tests {
             asked(&args("pixels s.json o.jpg -o out --size 4x3")),
             Err("unknown option --size".into())
         );
+    }
+
+    #[test]
+    fn decode_takes_an_original_and_a_file() {
+        assert_eq!(
+            asked(&args("decode o.jpg -o o.ppm")),
+            Ok(Asked::Decode {
+                original: "o.jpg".into(),
+                out: "o.ppm".into(),
+            })
+        );
+        for (line, said) in [
+            ("decode o.jpg", "decode needs -o <picture.ppm>"),
+            (
+                "decode -o o.ppm",
+                "decode takes one path, an original; 0 given",
+            ),
+            // it reads no settings, which the commands beside it take first
+            (
+                "decode s.json o.jpg -o o.ppm",
+                "decode takes one path, an original; 2 given",
+            ),
+            (
+                "decode o.jpg -o o.ppm --stages",
+                "decode keeps no stages: run pixels --stages for them",
+            ),
+            ("decode o.jpg -o o.ppm --size 4x3", "unknown option --size"),
+        ] {
+            assert_eq!(asked(&args(line)).unwrap_err(), said, "{line}");
+        }
     }
 
     #[test]

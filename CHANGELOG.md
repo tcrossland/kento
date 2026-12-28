@@ -4,6 +4,10 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ## [Unreleased]
 
+### Added
+
+- `kento decode <original> -o <picture.ppm>` writes an original's own pixels. Files that differ only in metadata or coding give the same PPM, so its hash tells whether two are the same picture.
+
 ## [0.8.0] - 2026-12-28
 
 ### Changed

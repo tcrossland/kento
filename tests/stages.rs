@@ -1,5 +1,5 @@
-//! Both stages, the measures (`rectify`, `draw`, `score`, `survey` and `measure`) and `init` run as a user runs
-//! them, through the `kento` binary, on the test pictures. Every file or line of JSON each case writes is hashed, and
+//! Both stages, the measures (`rectify`, `draw`, `score`, `survey` and `measure`), `decode` and `init` run as a user
+//! runs them, through the `kento` binary, on the test pictures. Every file or line of JSON each case writes is hashed, and
 //! the hashes must match `tests/fixtures/stages.sha256` on every platform.
 //!
 //! After a change meant to alter the output, rewrite the hashes with `KENTO_BLESS=1 cargo test --test stages`,
@@ -199,7 +199,8 @@ fn kento(args: &[&Path]) -> Output {
 }
 
 /// Runs `kento pixels --stages` on one case, and gives each file it wrote with its hash, in name order.
-/// `kento rectify` at the blocks' size must write the bytes of `3-blocks-sized.ppm`.
+/// `kento decode` must write the bytes of `1-decoded.ppm`, and `kento rectify` at the blocks' size those of
+/// `3-blocks-sized.ppm`.
 fn hashed(name: &str, original: &str, settings: &str) -> Vec<(String, String)> {
     let dir = scratch(name);
     let settings_file = dir.join("settings.json");
@@ -217,6 +218,12 @@ fn hashed(name: &str, original: &str, settings: &str) -> Vec<(String, String)> {
         ran.status.success(),
         "{name}: {}",
         String::from_utf8_lossy(&ran.stderr)
+    );
+    let decoded = decoded(&Path::new(FIXTURES).join(original), &dir);
+    // not `assert_eq!`, which would print both pictures whole
+    assert!(
+        decoded == std::fs::read(out.join("1-decoded.ppm")).unwrap(),
+        "{name}: decode differs from 1-decoded.ppm"
     );
     let blocks = &serde_json::from_str::<serde_json::Value>(settings).unwrap()["blocks"];
     let size = format!("{}x{}", blocks["width"], blocks["height"]);
@@ -241,6 +248,19 @@ fn hashed(name: &str, original: &str, settings: &str) -> Vec<(String, String)> {
         "{name}: rectify at {size} differs from 3-blocks-sized.ppm"
     );
     hashes_in(&out)
+}
+
+/// What `kento decode` writes for `original`, through a file in `dir`.
+fn decoded(original: &Path, dir: &Path) -> Vec<u8> {
+    let out = dir.join("decoded.ppm");
+    let ran = kento(&[Path::new("decode"), original, Path::new("-o"), &out]);
+    assert!(
+        ran.status.success(),
+        "{}: {}",
+        original.display(),
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    std::fs::read(&out).unwrap()
 }
 
 /// Each `rectify` case: its name, its original, its settings and the sizes it is made at, `None` for the frame's.
@@ -973,6 +993,86 @@ fn every_stage_hashes_as_recorded() {
         std::env::consts::OS,
         std::env::consts::ARCH
     );
+}
+
+/// The PPM is the same for every file of the same pixels, and another for a picture a pixel apart, so its hash tells
+/// one picture from another where the files' own can't.
+#[test]
+fn decode_gives_the_same_bytes_however_the_pixels_are_stored() {
+    let dir = scratch("decode-same");
+    let jpeg = std::fs::read(Path::new(FIXTURES).join("great-wave.jpg")).unwrap();
+    let given = |name: &str, bytes: &[u8]| {
+        let file = dir.join(name);
+        std::fs::write(&file, bytes).unwrap();
+        decoded(&file, &dir)
+    };
+    let ppm = given("original.jpg", &jpeg);
+    // a comment after the start-of-image marker, its length counting its own two bytes: metadata, as a server may add
+    let comment = b"\xFF\xFE\x00\x08served";
+    let commented = [&jpeg[..2], comment, &jpeg[2..]].concat();
+    assert!(
+        given("commented.jpg", &commented) == ppm,
+        "a comment changed the pixels"
+    );
+    // the same coefficients coded another way, which no metadata stripped from both files would show
+    let fixture = |name: &str| decoded(&Path::new(FIXTURES).join(name), &dir);
+    assert!(
+        fixture("great-wave-444-progressive.jpg") == fixture("great-wave-444.jpg"),
+        "a lossless re-code changed the pixels"
+    );
+    // the same pixels stored as a PNG
+    let header = b"P6\n1200 806\n255\n";
+    assert!(ppm.starts_with(header));
+    let png_of = |pixels: &[u8]| {
+        let mut file = Vec::new();
+        let mut encoder = png::Encoder::new(&mut file, 1200, 806);
+        encoder.set_color(png::ColorType::Rgb);
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(pixels).unwrap();
+        writer.finish().unwrap();
+        file
+    };
+    let mut pixels = ppm[header.len()..].to_vec();
+    assert!(
+        given("stored.png", &png_of(&pixels)) == ppm,
+        "a PNG of the same pixels gives others"
+    );
+    *pixels.last_mut().unwrap() ^= 1;
+    assert!(
+        given("changed.png", &png_of(&pixels)) != ppm,
+        "a changed pixel wasn't seen"
+    );
+}
+
+#[test]
+fn decode_refuses_what_kento_doesnt_read_and_writes_nothing() {
+    let dir = scratch("decode-refused");
+    let out = dir.join("out.ppm");
+    let short = dir.join("short.jpg");
+    let jpeg = std::fs::read(Path::new(FIXTURES).join("great-wave.jpg")).unwrap();
+    std::fs::write(&short, &jpeg[..5000]).unwrap();
+    let text = dir.join("page.html");
+    std::fs::write(&text, "<!doctype html>").unwrap();
+    for (original, why) in [
+        (short, "original: JPEG: it stops early"),
+        (text, "original: The image format could not be determined"),
+        (
+            Path::new(FIXTURES).join("too-wide.jpg"),
+            "original: it is 20000 × 10: kento reads up to 16384 pixels a side",
+        ),
+    ] {
+        let args = [Path::new("decode"), &original, Path::new("-o"), &out];
+        let ran = kento(&args);
+        assert_eq!(ran.status.code(), Some(1), "{why}");
+        let said = String::from_utf8(ran.stderr).unwrap();
+        assert!(said.starts_with(&format!("kento: {why}")), "{said}");
+        let ran = kento(&[&args[..], &[Path::new("--errors"), Path::new("json")]].concat());
+        assert_eq!(ran.status.code(), Some(1), "{why}");
+        let line: serde_json::Value = serde_json::from_slice(&ran.stderr).unwrap();
+        assert_eq!(line["refused"], "original", "{line}");
+        assert!(line["message"].as_str().unwrap().starts_with(why), "{line}");
+        assert!(!out.exists(), "{why}");
+    }
 }
 
 #[test]

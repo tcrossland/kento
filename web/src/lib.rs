@@ -223,6 +223,16 @@ pub fn checked(settings_text: &str) -> Result<(), JsValue> {
     run().map_err(refused)
 }
 
+/// `kento decode`: the original's own pixels, as a PPM.
+#[wasm_bindgen]
+pub fn decode(original: Vec<u8>) -> Result<Made, JsValue> {
+    let run = || {
+        let made = kento::decode::decode(&original)?;
+        Ok(Made::written(kento::netpbm::ppm(&made)))
+    };
+    run().map_err(refused)
+}
+
 /// `kento rectify`: the original rectified at `width` × `height`, or the frame, as a PPM.
 #[wasm_bindgen]
 pub fn rectify(

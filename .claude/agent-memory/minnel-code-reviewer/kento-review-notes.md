@@ -44,3 +44,7 @@ Stage 2 (rectify) facts verified 2026-12-15 on the uncommitted tree over 7f632f0
   0.2 with 0.3 scaled) can pass; the map then returns flat garbage without an error.
 
 Memory at the 150 MP limit, and what bounds the file's length: [[kento-memory-notes]].
+
+`kento decode` (reviewed 2026-12-28 on 48e1b91): the PPM is `decode::decode` alone. `great-wave-progressive.jpg` and
+`great-wave-restart.jpg` are resized or re-encoded pictures, not lossless re-codes of `great-wave.jpg` (see
+`tests/fixtures/README.md`), so they cannot stand in for a "same data, coded another way" test.
