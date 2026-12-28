@@ -1,4 +1,4 @@
-- [kento review notes](kento-review-notes.md) — verified decoder, CLI and settings facts for kento, review habits, dated 2026-12-15
+- [kento review notes](kento-review-notes.md) — decoder (kento-jpeg's licence and memory, PNG), CLI and settings facts, review habits, dated 2026-12-21
 - [kento resize notes](kento-resize-notes.md) — Stage 3 resize, libm, IM comparison, dated 2026-12-15
 - [kento blocks notes](kento-blocks-notes.md) — Stage 4 median/mode/nearest/only, cbrt fma check, timing, test gaps, dated 2026-12-15
 - [kento key notes](kento-key-notes.md) — Stage 5 line/spray/kept_over, brute-force and ImageMagick checks, memory at limit, dated 2026-12-15
@@ -18,11 +18,10 @@
 - [kento settings-size notes](kento-settings-size-notes.md) — settings file 1 MiB bound: settings_at/within_file checks, /dev/zero probe, dated 2026-12-17
 - [kento compare notes](kento-compare-notes.md) — compare/score --diff: memory of two traces (2.35 GB Wasm), comic-spec re-run, surviving rounding mutant, dated 2026-12-17
 - [kento web notes](kento-web-notes.md) — Stage 2 web/ crate, kento.mjs stand-in, web job, lock guard mutation check, JS u32 wrap, dated 2026-12-17
-- [kento gallery notes](kento-gallery-notes.md) — bench/gallery review: pip wheel check method, unescaped titles, cache claim, timing, dated 2026-12-19
+- [kento gallery notes](kento-gallery-notes.md) — bench/gallery review: pip wheel check method, unescaped titles, cache claim, dated 2026-12-19
 - [kento crate notes](kento-crate-notes.md) — crates.io prep: `=` pins vs library users, unpinned transitive crates, dated 2026-12-19
 - [kento publish notes](kento-publish-notes.md) — release.yml publish job: action source checked, release environment/crates.io settings carry the security, dated 2026-12-20
 - [kento starter notes](kento-starter-notes.md) — kento init/settings-free trace review: memory 150 MP, edge shapes, one-path trace ambiguity, dated 2026-12-20
 - [kento binaries notes](kento-binaries-notes.md) — binaries.yml/attach: cargo test rebuilds the binary, attach-wasm and attach-binaries, archive checks, dated 2026-12-20
 - [kento picture notes](kento-picture-notes.md) — score --picture: alpha refused (`decode_opaque`), check order fixed, doc numbers verified, dated 2026-12-20
 - [kento engine notes](kento-engine-notes.md) — library API, Stages 1 to 4: what the entry-point table and fuzz target miss, shared guards, refusals after `check`, dated 2026-12-21
-- [kento jpeg-swap notes](kento-jpeg-swap-notes.md) — feat/kento-jpeg review: kento-jpeg licence, 150 MP progressive memory, caret range, dated 2026-12-21

@@ -102,14 +102,11 @@ other, so keep them consistent.
 - **Review before merge.** Run `/minnel:premerge`, which starts the `minnel:code-reviewer`
   subagent, once on the final branch diff before any merge to the main branch, not after every
   change. Re-run it only where that skill says; check any other fix against its finding yourself,
-  and new work after the last re-run against the Definition of Done. There is no second reviewer;
-  this is it. Run the reviewer on Sonnet (`model: sonnet`). Commit the reviewer's memory notes
-  (`.claude/agent-memory/`) on the branch: in a worktree, uncommitted notes are lost when the
-  worktree is removed.
+  and new work after the last re-run against the Definition of Done. Run the reviewer on Sonnet
+  (`model: sonnet`). Commit the reviewer's memory notes (`.claude/agent-memory/`) on the branch: in
+  a worktree, uncommitted notes are lost when the worktree is removed.
 - **Reviewer: bounds are derived, not probed.** When a risk depends on a bound, derive the bound from the
   validated limits or report it as an open question. Don't search for an input that triggers it.
-- **Verify, don't assume.** Run the commands in `CLAUDE.md` to confirm a change works,
-  and check it against the Definition of Done, before reporting it done.
 
 ## Where to find more
 

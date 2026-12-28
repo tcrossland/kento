@@ -18,9 +18,8 @@ Stage 1 (boundary) verified on 6790a9c, Stage 2 (loops) on cefdf03, both 2026-12
   copy of `tests/` (Python 3.15.3).
 - A loop's start corner never holds two edges (exhaustive to 4 x 5 and 5 x 4), so the start branch for two in
   `walk` is never taken; it mirrors Python's `ends.pop()`.
-- comic-spec commits that kento's docs pin can be unpushed: 15e0d66 (Stage 2 fixtures) was only on the local
-  `main` on 2026-12-16, and `read_pgm` was missing at origin's. Check any pinned SHA with `git branch -r
-  --contains` and `git ls-remote origin` in ../comic-spec.
+- A comic-spec commit that kento's docs pin can be unpushed: check any pinned SHA with `git branch -r --contains` and
+  `git ls-remote origin` in ../comic-spec.
 - comic-spec claims in the plan/ADR held (2026-12-16): 108 committed traces, keys only width, height, layers.
 - Settings: `inks` is 2 to 256; `focus.boxes` are not checked for x0 < x1 (the plan said decide before Stage 3);
   `expect("a line or a spray has a key")` in `curves` is backed by `checked`.

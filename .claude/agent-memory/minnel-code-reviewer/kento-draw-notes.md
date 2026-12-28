@@ -21,8 +21,7 @@ Verified 2026-12-17 on 7cb73a6, re-run on c1b4f93 (claude/draw); recheck if src/
 - Mutants: removing the y-clip x interpolation, or the y of the x-edge cuts, survives the unit tests; only the
   stage hashes (fixtures cross the frame at --size 333x250) kill them. No unit test clips at top or bottom.
 - Memory: 7.2M empty layers (37 bytes each, 266 MB, canvas 10,000 x 10,000) is refused after 2 s at 1.19 GB
-  native, 1.42 GB Wasm, against the doc's "most memory a drawing holds" 926 MB / 1,245 MB. Still far under 4 GiB.
-  Parsed layers are all held before any is drawn.
+  native, 1.42 GB Wasm. Still far under 4 GiB. Parsed layers are all held before any is drawn.
 - Reads wider than the schema: lower-case hex fills (shared `settings::Ink`), `layers: []`. Own size over
   u32::MAX is clamped, so the message names 4294967295.
 

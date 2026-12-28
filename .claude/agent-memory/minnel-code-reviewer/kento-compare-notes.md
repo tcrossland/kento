@@ -13,8 +13,7 @@ Verified 2026-12-17 on 6611994 / bd072d6 (claude/compare); recheck if `compare_w
   layer 21. Single `draw` of one: 1.45 GB native, 1.56 GB Wasm. `compare` of two: 2.50 GB native, 2.35 GB Wasm
   (55% of 4 GiB), about 1.6x, not 2x, as the 700 MB canvas (300 picture + 400 cells) is shared. Both files and both
   parsed traces are held before either is drawn; `main::compare` also keeps both file Vecs through the drawing.
-  Other mixes (first draws fully, second huge; path data not layers) come to 1.8 GB or less. The architecture's
-  "most memory a drawing holds" (1,423 MB Wasm) is no longer the most a command holds.
+  Other mixes (first draws fully, second huge; path data not layers) come to 1.8 GB or less.
 - Re-ran the fixtures/README command against comic-spec 4697c93 (`../comic-spec` from the worktree): `compare.json`
   reproduces byte for byte, so `difference_pixels` equals kento's compare on the 8 cases at their frame.
 - `score::difference` unit test pins four values whose product has a fraction under .5 (82.1, 129.1, 253.15), so

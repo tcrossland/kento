@@ -16,11 +16,7 @@ src/lib.rs, `found`/`refitted` in src/trace.rs or `outlined_at`/`sharp` in src/f
   trace_art.py: `python3 -I -B make.py trace_art.py target/release/kento` from the copy's root.
 - Monotonicity the search leans on (areas and `least` never fall as coarseness grows, so a loop left out at the
   floor is left out later; `corners` takes no tolerance) was re-derived and holds for `least`, `speck` and neither.
-- The assert in `Kept::tried` (`coarseness >= floor`) rests on `sqrt(lo*lo) == lo`, false once `lo*lo` underflows
-  (finest under about 1.5e-154, which `--finest` accepts). Unreachable in practice (a try at 1e-85 traces as the
-  finest does, so `hi` never falls that far), but the comment says "at least" without that, and validation does
-  not ensure it. Fixed in b682825: `Kept::find` refuses a finest outside `FINEST` (0.001) to 8, and the re-run
-  confirmed it.
+- `Kept::tried`'s assert could fail on a tiny `--finest`; since b682825 one outside `FINEST` to `COARSEST` is refused.
 - Kept per loop: `Found` is 72 bytes (an enum, so `Held` costs the same) plus a middles allocation; at most
   2^24/4 = 4,194,304 loops, so about 100 to 150 B a loop. The doc's "about 100 bytes a loop ... 150 MiB more" does
   not multiply out (4.19M x 100 B = 400 MB); the lone run's grid and edges are what the search frees.
