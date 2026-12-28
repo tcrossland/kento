@@ -127,3 +127,5 @@ Suggested model: Opus 5.5 (a judgement).
 
 ## Corrections
 - 2026-12-21 — the plan first proposed had kento change before kento-jpeg was published; the user put publishing first.
+- 2026-12-28 — retro: 1 escaped of 1 fix since 27bcb15 (a3a6108, repairing e27f5d9: the bench accepted one SHA-256
+  for each original, and the Met began serving other files of three pictures)
